@@ -1,0 +1,573 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{microtype}
+
+\geometry{margin=2.5cm}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=blue,
+    citecolor=black
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Bitácora de desarrollo -- SIWA Eclipse Plugin}
+\rhead{2026}
+\cfoot{\thepage}
+
+\definecolor{codegray}{RGB}{245,245,245}
+\definecolor{codegreen}{RGB}{20,120,60}
+\definecolor{codered}{RGB}{150,30,30}
+
+\lstdefinestyle{terminal}{
+    backgroundcolor=\color{codegray},
+    basicstyle=\ttfamily\small,
+    frame=single,
+    breaklines=true,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false
+}
+
+\lstdefinestyle{java}{
+    language=Java,
+    backgroundcolor=\color{codegray},
+    basicstyle=\ttfamily\small,
+    frame=single,
+    breaklines=true,
+    keywordstyle=\bfseries,
+    commentstyle=\color{codegreen},
+    stringstyle=\color{codered},
+    showstringspaces=false
+}
+
+\titleformat{\section}{\Large\bfseries}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.8em}{}
+
+\newcommand{\estado}[1]{\textbf{Estado:} #1}
+\newcommand{\evidencia}[1]{\textbf{Evidencia sugerida:} #1}
+\newcommand{\problema}[1]{\textbf{Problema encontrado:} #1}
+\newcommand{\solucion}[1]{\textbf{Solución aplicada:} #1}
+
+\begin{document}
+
+\begin{titlepage}
+    \centering
+    {\Large Instituto Tecnológico de Costa Rica\par}
+    \vspace{1.0cm}
+    {\LARGE \textbf{Bitácora de desarrollo del proyecto}\par}
+    \vspace{0.4cm}
+    {\Large \textbf{Plugin para validación de código en alto nivel orientado al microcontrolador SIWA}\par}
+    \vspace{1.5cm}
+
+    \begin{tabular}{rl}
+        \textbf{Desarrollador:} & Jean Paul Dobrosky Espinoza \\
+        \textbf{Periodo documentado:} & 03 de agosto -- 04 de septiembre de 2026 \\
+        \textbf{Entorno principal:} & Ubuntu + Eclipse PDE/CDT + GCC RISC-V \\
+        \textbf{Proyecto Eclipse:} & \texttt{cr.ac.tec.siwa.eclipse} \\
+    \end{tabular}
+
+    \vfill
+    {\large 04 de septiembre de 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section{Objetivo de la bitácora}
+
+Esta bitácora documenta cronológicamente la preparación del entorno, la implementación del plugin de Eclipse para SIWA, las pruebas realizadas, los principales problemas encontrados y las soluciones aplicadas. Se incluyen comandos de ejecución, rutas de configuración, clases implementadas y evidencias recomendadas para respaldar el avance del proyecto.
+
+Las fechas se organizan por semanas de trabajo. Cuando una actividad se desarrolló durante varios días, se registra el rango aproximado correspondiente. Para una trazabilidad estricta, estas fechas pueden ajustarse posteriormente utilizando los sellos de tiempo de los commits e Issues de GitHub.
+
+\section{Resumen cronológico}
+
+\begin{longtable}{p{2.3cm} p{2.7cm} p{8.0cm}}
+\toprule
+\textbf{Semana} & \textbf{Fechas} & \textbf{Trabajo principal} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Semana} & \textbf{Fechas} & \textbf{Trabajo principal} \\
+\midrule
+\endhead
+Semana 1 & 03--09 ago & Instalación y preparación de Linux como entorno principal de desarrollo. \\
+Semana 2 & 10--16 ago & Instalación/configuración de Eclipse, paquetes PDE/CDT, instalación y verificación de GCC RISC-V, carga del anteproyecto firmado e inicio formal del desarrollo. \\
+Semana 3 & 17--23 ago & Construcción del núcleo del plugin: Nature, Builder, diagnósticos, markers, arquitectura configurable mediante JSON y validadores SIWA. \\
+Semana 4 & 24--30 ago & Etapas 13--16: compatibilidad, elementos no reconocidos, autocompletado CDT, Memory Map y regresión funcional. \\
+Semana 5 & 31 ago--04 sep & Etapas 17--20.4: breakpoints, Project Properties, menú contextual SIWA y configuración del toolchain GCC. \\
+\bottomrule
+\end{longtable}
+
+
+\section{Inventario completo de etapas y bloques desarrollados}
+
+Para esta bitácora se documentan \textbf{todas las actividades de desarrollo realizadas hasta el 04 de septiembre de 2026}. Las etapas numeradas que se conservan explícitamente en el historial de desarrollo comienzan en la Etapa 13; el trabajo previo se registra como bloques fundacionales para no asignar una numeración que no haya sido utilizada formalmente durante el proyecto.
+
+\begin{longtable}{p{1.7cm} p{4.8cm} p{6.8cm}}
+\toprule
+\textbf{Bloque} & \textbf{Nombre} & \textbf{Resultado principal} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Bloque} & \textbf{Nombre} & \textbf{Resultado principal} \\
+\midrule
+\endhead
+Inicial & Preparación de Linux & Sistema operativo y entorno base listos para el desarrollo. \\
+Inicial & Eclipse PDE/CDT & Eclipse configurado para desarrollo de plugins y soporte C/C++. \\
+Inicial & GCC RISC-V & \texttt{riscv64-unknown-elf-gcc} instalado y verificado. \\
+Fundacional & Estructura del plugin & Activator, paquetes, recursos y estructura PDE del proyecto. \\
+Fundacional & SIWA Project Nature & Habilitación/deshabilitación de soporte SIWA por proyecto. \\
+Fundacional & SIWA Builder & Validación automática e incremental de archivos soportados. \\
+Fundacional & Diagnósticos y markers & Creación y limpieza de problemas SIWA en Eclipse. \\
+Fundacional & Núcleo de validación & \texttt{SiwaValidator} como coordinador de validadores. \\
+Fundacional & Arquitectura configurable & Modelos y carga desde \texttt{instructions.json}, \texttt{csr.json}, \texttt{memory.json}, \texttt{functions.json} y \texttt{libraries.json}. \\
+Fundacional & Validación de memoria & Verificación de rangos, regiones válidas/inválidas, alineación y espacio direccionable. \\
+Fundacional & Validación de CSR & Comprobación de CSR definidos en la configuración SIWA. \\
+Fundacional & Validación de ensamblador & Validación de instrucciones SIWA e inline assembly. \\
+13 & Elementos no reconocidos & Detección de funciones y librerías no registradas como compatibles. \\
+14 & Compatibilidad SIWA & Registro, edición, eliminación y persistencia por proyecto. \\
+15 & Autocompletado CDT & Propuestas contextuales de funciones, librerías, instrucciones y CSR. \\
+16 & SIWA Memory Map & Vista gráfica y clasificación de direcciones/regiones. \\
+Regresión & Pruebas integradas & Verificación conjunta de Nature, Builder, validadores, compatibilidad, CDT y Memory Map. \\
+17 & SIWA Breakpoints & Modelo, manager, vista, markers, enable/disable, remove y persistencia. \\
+18 & SIWA Project Properties & Página \texttt{Properties -> SIWA} con estado del proyecto y arquitectura. \\
+19 & Menú contextual SIWA & Menú dinámico según SIWA Nature e integración de comandos. \\
+20.1 & Detección GCC & Búsqueda en PATH, ruta, versión y estado del compilador. \\
+20.2 & Modelo del toolchain & Configuración \texttt{AUTO\_DETECT}/\texttt{MANUAL}. \\
+20.3 & Persistencia toolchain & Archivo \texttt{.siwa/toolchain.json} por proyecto. \\
+20.4 & Toolchain editable & Selección automática/manual, Browse, validación y guardado; pruebas funcionales en proceso al cierre de esta bitácora. \\
+\bottomrule
+\end{longtable}
+
+\section{Semana 1: preparación del entorno Linux}
+\textbf{Fechas:} 03--09 de agosto de 2026
+
+\subsection{Actividades realizadas}
+\begin{itemize}[leftmargin=*]
+    \item Instalación de Linux como sistema principal de desarrollo.
+    \item Verificación del funcionamiento general del sistema operativo.
+    \item Preparación del espacio de trabajo para el proyecto SIWA.
+    \item Organización de carpetas y repositorios de trabajo.
+\end{itemize}
+
+\subsection{Problemas y observaciones}
+Durante esta semana el objetivo principal no fue desarrollar código del plugin, sino establecer un entorno reproducible y estable. La principal consideración fue asegurar compatibilidad entre Ubuntu, Eclipse, Java y las herramientas de compilación para RISC-V.
+
+
+\section{Semana 2: Eclipse, dependencias, GCC y formalización del proyecto}
+\textbf{Fechas:} 10--16 de agosto de 2026
+
+\subsection{Configuración de Eclipse}
+Se instaló Eclipse y se configuró el entorno PDE para el desarrollo de plugins. Posteriormente se añadieron dependencias necesarias para trabajar con proyectos C/C++ mediante Eclipse CDT.
+
+El repositorio de instalación utilizado para CDT fue:
+
+\begin{lstlisting}[style=terminal]
+https://download.eclipse.org/releases/2026-06/
+\end{lstlisting}
+
+Durante la instalación apareció una ventana de confianza de artefactos para un componente sin firma. Se seleccionó la opción de confiar en el artefacto requerido para completar la instalación, evitando habilitar confianza global innecesaria.
+
+\problema{CDT no estaba disponible inicialmente como dependencia del proyecto.}
+
+\solucion{Se instaló C/C++ Development Tools (CDT) desde el repositorio oficial de Eclipse 2026-06 y luego se añadieron \texttt{org.eclipse.cdt.core} y \texttt{org.eclipse.cdt.ui} como Required Plug-ins.}
+
+\subsection{Instalación y verificación de GCC RISC-V}
+Se instaló el compilador bare-metal para RISC-V y se verificó su disponibilidad desde terminal.
+
+\begin{lstlisting}[style=terminal]
+which riscv64-unknown-elf-gcc
+/usr/bin/riscv64-unknown-elf-gcc
+
+riscv64-unknown-elf-gcc --version
+riscv64-unknown-elf-gcc (14.2.0+19) 14.2.0
+\end{lstlisting}
+
+También se utilizaron comandos de compilación y desensamblado para verificar la generación de código RISC-V de 32 bits:
+
+\begin{lstlisting}[style=terminal]
+riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -c main.c -o main.o
+riscv64-unknown-elf-objdump -d main.o
+\end{lstlisting}
+
+\estado{GCC RISC-V detectado correctamente en \texttt{/usr/bin/riscv64-unknown-elf-gcc}, versión 14.2.0.}
+
+\subsection{Anteproyecto e inicio formal}
+Durante esta semana se subió el anteproyecto firmado por el profesor asesor y se dio inicio formal al desarrollo del plugin. Se creó el proyecto PDE:
+
+\begin{lstlisting}[style=terminal]
+cr.ac.tec.siwa.eclipse
+\end{lstlisting}
+
+
+\section{Semana 3: núcleo del plugin y arquitectura SIWA}
+\textbf{Fechas:} 17--23 de agosto de 2026
+
+\subsection{Implementación del núcleo}
+Se implementaron los componentes base para que Eclipse pudiera reconocer un proyecto como SIWA y ejecutar validaciones automáticamente.
+
+Componentes principales:
+\begin{itemize}[leftmargin=*]
+    \item \texttt{SiwaProjectNature}
+    \item \texttt{SiwaBuilder}
+    \item \texttt{SiwaDiagnostic}
+    \item \texttt{SiwaDiagnosticType}
+    \item \texttt{SiwaMarkerManager}
+    \item \texttt{SiwaValidator}
+    \item servicio de validación manual del proyecto
+\end{itemize}
+
+El identificador del Builder quedó definido como:
+
+\begin{lstlisting}[style=java]
+public static final String BUILDER_ID =
+        "cr.ac.tec.siwa.eclipse.siwaBuilder";
+\end{lstlisting}
+
+\subsection{Configuración de arquitectura mediante JSON}
+Se migró la configuración de SIWA a archivos JSON incluidos en el plugin:
+
+\begin{lstlisting}[style=terminal]
+resources/siwa/
+|-- instructions.json
+|-- csr.json
+|-- memory.json
+|-- functions.json
+`-- libraries.json
+\end{lstlisting}
+
+Se implementaron \texttt{SiwaConfigurationLoader} y \texttt{SiwaArchitecture} para cargar la información de arquitectura sin mantener valores principales hardcodeados en los validadores.
+
+\subsection{Validadores implementados}
+Se integraron los siguientes validadores:
+\begin{itemize}[leftmargin=*]
+    \item \texttt{MemoryValidator}
+    \item \texttt{CSRValidator}
+    \item \texttt{SiwaAssemblyValidator}
+    \item validación de elementos externos/no soportados
+\end{itemize}
+
+Pruebas representativas de memoria:
+
+\begin{lstlisting}[style=terminal]
+0x00000004 -> General Memory -> valido
+0x00002020 -> Undefined Region -> invalido
+0x02000000 -> fuera del espacio direccionable SIWA
+\end{lstlisting}
+
+Pruebas representativas de CSR y ensamblador:
+
+\begin{lstlisting}[style=terminal]
+csrr t0, mepc          -> valido
+addi t0, t0, 1         -> valido
+mul t0, t1, t2         -> no soportado por el perfil SIWA actual
+\end{lstlisting}
+
+\section{Semana 4: etapas 13--16 y regresión}
+\textbf{Fechas:} 24--30 de agosto de 2026
+
+\subsection{Etapa 13: detección de funciones y librerías no reconocidas}
+Se implementó \texttt{UnsupportedElementAnalyzer} para detectar funciones y librerías locales no registradas como compatibles.
+
+Ejemplo de diagnóstico:
+
+\begin{lstlisting}[style=terminal]
+SIWA: Library 'archivo_que_no_existe.h' is not registered as compatible.
+\end{lstlisting}
+
+\problema{La expresión usada para detectar llamadas a funciones interpretó \texttt{volatile(...)} dentro de \texttt{asm volatile(...)} como una llamada a función.}
+
+\solucion{Se añadió \texttt{volatile} y \texttt{\_\_volatile\_\_} a la lista de nombres ignorados por el analizador de funciones.}
+
+\subsection{Etapa 14: gestión de compatibilidad}
+Se añadió persistencia por proyecto para funciones y librerías compatibles:
+
+\begin{lstlisting}[style=terminal]
+<Project>/.siwa/
+|-- functions.json
+`-- libraries.json
+\end{lstlisting}
+
+Se implementaron acciones de Register, Edit y Remove mediante una vista de Eclipse.
+
+\problema{Se produjo un \texttt{StackOverflowError} en la vista de compatibilidad debido a listeners de selección recíprocos entre dos \texttt{TreeViewer}.}
+
+\solucion{Se eliminó la modificación cruzada de selección entre viewers y se mantuvo únicamente la actualización del estado de los botones.}
+
+\subsection{Etapa 15: autocompletado contextual con CDT}
+Se implementó \texttt{SiwaCompletionProposalComputer} utilizando el extension point de CDT. El autocompletado se volvió contextual:
+
+\begin{itemize}[leftmargin=*]
+    \item código C normal: funciones SIWA;
+    \item directivas \texttt{\#include}: librerías;
+    \item inline assembly: instrucciones y CSR;
+    \item archivos \texttt{.S}/\texttt{.s}: instrucciones y CSR.
+\end{itemize}
+
+Ejemplos de propuestas:
+
+\begin{lstlisting}[style=terminal]
+external_driver_init - SIWA Project Function
+custom_driver.h      - SIWA Project Library
+EBREAK               - SIWA Instruction
+mepc                 - SIWA CSR
+\end{lstlisting}
+
+\problema{Inicialmente se sospechó que la ausencia de \texttt{.cproject} explicaba diferencias de integración CDT entre proyectos.}
+
+\solucion{Se comparó un proyecto convertido manualmente con uno preparado automáticamente y ambos carecían de \texttt{.cproject}; se descartó esa hipótesis y no se forzó la creación del archivo.}
+
+\subsection{Etapa 16: SIWA Memory Map}
+Se implementó una vista gráfica del mapa de memoria. La vista muestra regiones, rangos, tipo, validez y mapeo cercano al cursor.
+
+Regiones mostradas durante las pruebas:
+
+\begin{lstlisting}[style=terminal]
+General Memory
+mtimecmp
+mtime
+Undefined Region
+Charge Injectors
+UART
+SPI
+\end{lstlisting}
+
+\problema{El Memory Map reconocía expresiones como \texttt{volatile unsigned int *}, mientras que \texttt{MemoryValidator} solo aceptaba un conjunto más limitado de tipos.}
+
+\solucion{Se amplió la expresión regular del validador para reconocer tipos C compuestos y calificadores, incluyendo \texttt{unsigned int}, \texttt{signed int}, \texttt{short}, \texttt{long}, \texttt{const}, \texttt{volatile} y \texttt{restrict}.}
+
+\subsection{Regresión funcional}
+Se creó el proyecto \texttt{SIWA\_Regression\_Test} para ejecutar pruebas repetibles de Nature, Builder, memoria, CSR, assembly, compatibilidad, autocompletado, Memory Map y Enable/Disable SIWA.
+
+Una parte importante de la regresión fue verificar que al deshabilitar SIWA se eliminaran los markers de problemas, pero se conservaran las configuraciones del proyecto.
+
+\section{Semana 5: etapas 17--20.4}
+\textbf{Fechas:} 31 de agosto -- 04 de septiembre de 2026
+
+\subsection{Etapa 17: SIWA Breakpoints}
+Se implementó un sistema de puntos de prueba basado en Eclipse markers persistentes.
+
+Clases principales:
+\begin{itemize}[leftmargin=*]
+    \item \texttt{SiwaBreakpoint}
+    \item \texttt{SiwaBreakpointManager}
+    \item \texttt{SiwaBreakpointsView}
+    \item handlers para abrir la vista y agregar breakpoints
+\end{itemize}
+
+Funcionalidades validadas:
+\begin{itemize}[leftmargin=*]
+    \item agregar breakpoint en la línea actual;
+    \item evitar duplicados;
+    \item habilitar/deshabilitar;
+    \item eliminar;
+    \item soportar archivos C y assembly;
+    \item persistir después de cerrar y reabrir Eclipse;
+    \item ocultar breakpoints cuando SIWA está deshabilitado y recuperarlos al habilitarlo.
+\end{itemize}
+
+\problema{La vista utilizaba \texttt{LabelProvider} como proveedor de columnas, pero \texttt{TableViewerColumn.setLabelProvider()} requiere \texttt{CellLabelProvider}.}
+
+\solucion{Se reemplazó \texttt{LabelProvider} por \texttt{ColumnLabelProvider} en las columnas Project, File, Line y Status.}
+
+\subsection{Etapa 18: SIWA Project Properties}
+Se creó una página propia en:
+
+\begin{lstlisting}[style=terminal]
+Right click project -> Properties -> SIWA
+\end{lstlisting}
+
+La página muestra:
+\begin{itemize}[leftmargin=*]
+    \item nombre del proyecto;
+    \item SIWA Support;
+    \item soporte CDT;
+    \item SIWA Builder;
+    \item cantidad de regiones, CSR, instrucciones, funciones y librerías;
+    \item cantidad de breakpoints;
+    \item estado del toolchain.
+\end{itemize}
+
+\problema{Los atributos \texttt{adaptable} y \texttt{objectClass} del extension point \texttt{org.eclipse.ui.propertyPages} aparecieron como deprecados.}
+
+\solucion{Se sustituyeron por una expresión \texttt{enabledWhen} usando \texttt{instanceof} y \texttt{org.eclipse.core.resources.projectNature}.}
+
+\subsection{Etapa 19: menú contextual SIWA}
+Se reorganizó el menú contextual del Project Explorer para que responda a la naturaleza del proyecto.
+
+Proyecto SIWA:
+
+\begin{lstlisting}[style=terminal]
+SIWA
+|-- Disable SIWA Support
+|-- Validate SIWA Project
+|-- Add SIWA Assembly Code...
+|-- Open SIWA Compatibility
+|-- Open SIWA Memory Map
+|-- Open SIWA Breakpoints
+`-- Add SIWA Breakpoint at Current Line
+\end{lstlisting}
+
+Proyecto sin SIWA:
+
+\begin{lstlisting}[style=terminal]
+SIWA
+`-- Enable SIWA Support
+\end{lstlisting}
+
+\subsection{Etapa 20.1: detección automática de GCC}
+Se implementó \texttt{SiwaToolchainDetector} para buscar \texttt{riscv64-unknown-elf-gcc} en el \texttt{PATH} del Runtime de Eclipse y ejecutar \texttt{--version}.
+
+Resultado observado desde Properties:
+
+\begin{lstlisting}[style=terminal]
+RISC-V GCC: Detected
+Executable: /usr/bin/riscv64-unknown-elf-gcc
+Version: riscv64-unknown-elf-gcc (14.2.0+19) 14.2.0
+Status: RISC-V GCC detected successfully.
+\end{lstlisting}
+
+\subsection{Etapa 20.2: modelo de configuración del toolchain}
+Se creó \texttt{SiwaToolchainConfiguration} con soporte para:
+
+\begin{lstlisting}[style=terminal]
+AUTO_DETECT
+MANUAL
+\end{lstlisting}
+
+El modelo permite representar el ejecutable configurado, verificar si existe y diferenciar entre selección automática y manual.
+
+\subsection{Etapa 20.3: persistencia por proyecto}
+Se creó \texttt{SiwaToolchainStore}. La configuración se guarda en:
+
+\begin{lstlisting}[style=terminal]
+<Project>/.siwa/toolchain.json
+\end{lstlisting}
+
+Para modo automático:
+
+\begin{lstlisting}[style=terminal]
+{
+  "author": "Jean Paul Dobrosky Espinoza",
+  "compilerMode": "AUTO_DETECT"
+}
+\end{lstlisting}
+
+La ruta absoluta no se almacena en modo automático, de modo que el proyecto pueda detectar GCC desde el \texttt{PATH} de otra computadora.
+
+\problema{Java mostró un warning indicando que el campo \texttt{author} de la clase de persistencia no era leído directamente.}
+
+\solucion{Se mantuvo el campo porque Gson lo utiliza mediante reflexión y se añadió \texttt{@SuppressWarnings("unused")} únicamente a dicho campo.}
+
+\subsection{Etapa 20.4: configuración editable del toolchain}
+Se amplió la página de Properties para seleccionar entre:
+
+\begin{lstlisting}[style=terminal]
+Automatic (PATH)
+Manual
+\end{lstlisting}
+
+En modo manual se permite seleccionar el ejecutable utilizando \texttt{Browse...}; el detector comprueba que el archivo exista, sea ejecutable y responda correctamente a \texttt{--version}. También se implementaron Apply, Apply and Close, Cancel y Restore Defaults.
+
+Pruebas previstas/realizadas para esta etapa:
+\begin{itemize}[leftmargin=*]
+    \item carga de configuración persistida;
+    \item detección automática;
+    \item selección manual de \texttt{/usr/bin/riscv64-unknown-elf-gcc};
+    \item persistencia MANUAL y AUTO\_DETECT;
+    \item cancelación de cambios;
+    \item restauración de valores por defecto;
+    \item rechazo de rutas inexistentes;
+    \item independencia entre proyectos.
+\end{itemize}
+
+\section{Comandos y acciones recurrentes durante el desarrollo}
+
+\subsection{Verificación del toolchain}
+\begin{lstlisting}[style=terminal]
+which riscv64-unknown-elf-gcc
+riscv64-unknown-elf-gcc --version
+riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -c main.c -o main.o
+riscv64-unknown-elf-objdump -d main.o
+\end{lstlisting}
+
+\subsection{Acciones frecuentes en Eclipse}
+\begin{lstlisting}[style=terminal]
+Project -> Clean... -> Clean all projects
+Run -> Eclipse Application
+Right click project -> SIWA -> Enable SIWA Support
+Right click project -> SIWA -> Disable SIWA Support
+Right click project -> SIWA -> Validate SIWA Project
+Right click project -> Properties -> SIWA
+Window -> Show View -> Other... -> SIWA
+Ctrl + Space   (Content Assist)
+Ctrl + Shift + S   (Save All)
+F5   (Refresh)
+\end{lstlisting}
+
+\section{Problemas técnicos relevantes y solución}
+
+\begin{longtable}{p{5.0cm} p{8.5cm}}
+\toprule
+\textbf{Problema} & \textbf{Solución aplicada} \\
+\midrule
+CDT no disponible inicialmente & Instalación de C/C++ Development Tools y agregado de \texttt{org.eclipse.cdt.core} y \texttt{org.eclipse.cdt.ui}. \\
+\addlinespace
+StackOverflowError en Compatibility View & Eliminación de listeners que modificaban recíprocamente la selección de dos viewers. \\
+\addlinespace
+\texttt{volatile} detectado como función & Incorporación de \texttt{volatile} y \texttt{\_\_volatile\_\_} a nombres ignorados. \\
+\addlinespace
+\texttt{unsigned int} no detectado por MemoryValidator & Ampliación de la expresión regular para tipos compuestos y calificadores. \\
+\addlinespace
+Error en columnas de SIWA Breakpoints & Sustitución de \texttt{LabelProvider} por \texttt{ColumnLabelProvider}. \\
+\addlinespace
+Markers SIWA permanecían después de Disable & Limpieza de markers SIWA en \texttt{disableSiwaSupport()}, conservando CDT y la carpeta \texttt{.siwa}. \\
+\addlinespace
+Atributos deprecados en Property Pages & Sustitución por \texttt{enabledWhen} y prueba de \texttt{projectNature}. \\
+\addlinespace
+Warning de campo \texttt{author} no utilizado & Uso de \texttt{@SuppressWarnings("unused")} porque Gson accede al campo por reflexión. \\
+\addlinespace
+Creación accidental de clase en default package & Definición explícita del paquete \texttt{cr.ac.tec.siwa.eclipse.toolchain}. \\
+\addlinespace
+Hipótesis incorrecta sobre \texttt{.cproject} & Comparación entre proyectos manuales y automáticos; se descartó forzar el archivo. \\
+\bottomrule
+\end{longtable}
+
+
+
+\section{Estado actual del proyecto al 04 de septiembre de 2026}
+
+\begin{itemize}[leftmargin=*]
+    \item Entorno Linux configurado.
+    \item Eclipse PDE/CDT operativo.
+    \item GCC RISC-V instalado y detectado.
+    \item Builder y Nature SIWA funcionales.
+    \item Arquitectura SIWA cargada desde JSON.
+    \item Validadores de memoria, CSR, assembly y compatibilidad operativos.
+    \item Autocompletado SIWA integrado con CDT.
+    \item SIWA Memory Map operativo.
+    \item SIWA Breakpoints persistentes y visibles en el editor.
+    \item SIWA Project Properties implementado.
+    \item Menú contextual SIWA implementado.
+    \item Toolchain GCC detectado, modelado y persistido por proyecto; la interfaz editable de la Etapa 20.4 se encuentra implementada y en validación funcional.
+\end{itemize}
+
+El siguiente bloque de trabajo corresponde a continuar con la integración de GCC desde Eclipse, incluyendo ejecución real del compilador, salida en Console, generación de archivos objeto, configuración de ISA/ABI, procesamiento de errores y posterior preparación de ELF/objdump.
+
+\end{document}
