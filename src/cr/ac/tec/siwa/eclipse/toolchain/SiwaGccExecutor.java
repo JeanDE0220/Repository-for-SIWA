@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import java.util.concurrent.TimeoutException;
 
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IResource;
 
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.Status;
@@ -28,19 +30,13 @@ import org.eclipse.core.runtime.Status;
  * for SIWA projects.
  *
  * Stage 20.5:
+ * Performs real GCC syntax checking.
  *
- * This stage performs a real GCC syntax check
- * over C source files using:
+ * Stage 20.7:
+ * Generates object files from C source files.
  *
- * -std=gnu11
- * -ffreestanding
- * -fsyntax-only
- *
- * Object files are intentionally not generated
- * yet. Object generation is handled in Stage 20.7.
- *
- * ISA and ABI flags are also intentionally deferred
- * to Stage 20.8.
+ * ISA and ABI configuration are intentionally
+ * deferred to Stage 20.8.
  */
 public final class SiwaGccExecutor {
 
@@ -54,16 +50,15 @@ public final class SiwaGccExecutor {
         // Utility class.
     }
 
+    // =========================================================
+    // STAGE 20.5 - GCC SYNTAX CHECK
+    // =========================================================
+
     /**
      * Executes GCC syntax checking for every
      * C source file contained in the project.
      *
-     * @param project SIWA Eclipse project
-     * @return complete GCC check result
-     * @throws CoreException if project/toolchain
-     *         information cannot be accessed
-     * @throws InterruptedException if execution
-     *         is interrupted
+     * No object files are generated.
      */
     public static ProjectCheckResult checkProject(
             IProject project)
@@ -158,57 +153,7 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Collects every .c source file from the
-     * selected project.
-     */
-    private static List<IFile> collectCFiles(
-            IProject project)
-            throws CoreException {
-
-        List<IFile> files =
-                new ArrayList<>();
-
-        project.accept(
-                resource -> {
-
-                    /*
-                     * Ignore derived resources.
-                     */
-                    if (resource.isDerived()) {
-                        return false;
-                    }
-
-                    if (resource
-                            instanceof IFile file
-                            && isCSourceFile(
-                                    file)) {
-
-                        files.add(
-                                file);
-                    }
-
-                    return true;
-                });
-
-        return files;
-    }
-
-    /**
-     * Returns true for C source files.
-     */
-    private static boolean isCSourceFile(
-            IFile file) {
-
-        String extension =
-                file.getFileExtension();
-
-        return extension != null
-                && extension.equalsIgnoreCase(
-                        "c");
-    }
-
-    /**
-     * Executes GCC for one C source file.
+     * Executes -fsyntax-only for one C file.
      */
     private static FileCheckResult checkFile(
             IProject project,
@@ -231,8 +176,7 @@ public final class SiwaGccExecutor {
                     false,
                     -1,
                     List.of(),
-                    "Unable to resolve the source file "
-                            + "location.");
+                    "Unable to resolve the source file location.");
         }
 
         if (projectDirectory == null) {
@@ -256,19 +200,399 @@ public final class SiwaGccExecutor {
                         projectDirectory.toString(),
                         source.toString());
 
+        ProcessExecutionResult execution =
+                executeCommand(
+                        command,
+                        projectDirectory);
+
+        String output =
+                execution.output();
+
+        if (execution.exitCode() == 0
+                && output.isBlank()) {
+
+            output =
+                    "GCC completed without diagnostics.";
+        }
+
+        return new FileCheckResult(
+                file,
+                execution.exitCode() == 0,
+                execution.exitCode(),
+                command,
+                output);
+    }
+
+    // =========================================================
+    // STAGE 20.7 - OBJECT FILE GENERATION
+    // =========================================================
+
+    /**
+     * Compiles every C source file in the project
+     * into a corresponding object file.
+     *
+     * Example:
+     *
+     * main.c -> main.o
+     *
+     * Object files are generated next to their
+     * corresponding source files.
+     *
+     * Stage 20.8 will later add explicit ISA and ABI
+     * flags for the SIWA target.
+     *
+     * @param project SIWA Eclipse project
+     * @return object build result
+     */
+    public static ProjectObjectBuildResult
+            buildObjectFiles(
+                    IProject project)
+                    throws CoreException,
+                    InterruptedException {
+
+        validateProject(
+                project);
+
+        SiwaToolchainConfiguration configuration =
+                SiwaToolchainStore
+                        .loadOrCreate(
+                                project);
+
+        Path compiler =
+                configuration
+                        .getCompilerExecutable();
+
+        if (compiler == null) {
+
+            return new ProjectObjectBuildResult(
+                    false,
+                    false,
+                    null,
+                    List.of(),
+                    "RISC-V GCC is not currently available.");
+        }
+
+        if (!configuration
+                .isExecutableAvailable()) {
+
+            return new ProjectObjectBuildResult(
+                    false,
+                    false,
+                    compiler,
+                    List.of(),
+                    "The configured RISC-V GCC executable "
+                            + "is not available.");
+        }
+
+        List<IFile> cFiles =
+                collectCFiles(
+                        project);
+
+        if (cFiles.isEmpty()) {
+
+            return new ProjectObjectBuildResult(
+                    false,
+                    false,
+                    compiler,
+                    List.of(),
+                    "No C source files were found "
+                            + "in the project.");
+        }
+
+        List<ObjectBuildResult> results =
+                new ArrayList<>();
+
+        for (IFile file : cFiles) {
+
+            if (Thread.currentThread()
+                    .isInterrupted()) {
+
+                throw new InterruptedException(
+                        "SIWA object build interrupted.");
+            }
+
+            results.add(
+                    buildObjectFile(
+                            project,
+                            compiler,
+                            file));
+        }
+
+        /*
+         * GCC creates files directly on disk.
+         *
+         * Eclipse must refresh its resource model
+         * so generated .o files become visible in
+         * Project Explorer.
+         */
+        project.refreshLocal(
+                IResource.DEPTH_INFINITE,
+                null);
+
+        boolean success =
+                results.stream()
+                        .allMatch(
+                                ObjectBuildResult::success);
+
+        String message =
+                success
+                        ? "Object files generated successfully."
+                        : "Object file generation completed with errors.";
+
+        return new ProjectObjectBuildResult(
+                true,
+                success,
+                compiler,
+                Collections.unmodifiableList(
+                        results),
+                message);
+    }
+
+    /**
+     * Compiles one C file into one object file.
+     */
+    private static ObjectBuildResult buildObjectFile(
+            IProject project,
+            Path compiler,
+            IFile file)
+            throws InterruptedException {
+
+        Path source =
+                resolveFileLocation(
+                        file);
+
+        Path projectDirectory =
+                resolveProjectLocation(
+                        project);
+
+        if (source == null) {
+
+            return new ObjectBuildResult(
+                    file,
+                    null,
+                    false,
+                    -1,
+                    List.of(),
+                    "Unable to resolve source file location.");
+        }
+
+        if (projectDirectory == null) {
+
+            return new ObjectBuildResult(
+                    file,
+                    null,
+                    false,
+                    -1,
+                    List.of(),
+                    "Unable to resolve project location.");
+        }
+
+        Path objectFile =
+                createObjectPath(
+                        source);
+
+        /*
+         * Remove a previous object first.
+         *
+         * This prevents a stale .o from remaining
+         * visible when a later compilation fails.
+         */
+        try {
+
+            Files.deleteIfExists(
+                    objectFile);
+
+        } catch (IOException exception) {
+
+            return new ObjectBuildResult(
+                    file,
+                    objectFile,
+                    false,
+                    -1,
+                    List.of(),
+                    "Unable to remove previous object file: "
+                            + exception.getMessage());
+        }
+
+        /*
+         * Stage 20.7 command:
+         *
+         * GCC -c source.c -o source.o
+         *
+         * -march and -mabi intentionally remain
+         * outside this stage.
+         */
+        List<String> command =
+                List.of(
+                        compiler.toString(),
+                        "-std=gnu11",
+                        "-ffreestanding",
+                        "-I",
+                        projectDirectory.toString(),
+                        "-c",
+                        source.toString(),
+                        "-o",
+                        objectFile.toString());
+
+        ProcessExecutionResult execution =
+                executeCommand(
+                        command,
+                        projectDirectory);
+
+        boolean generated =
+                execution.exitCode() == 0
+                        && Files.isRegularFile(
+                                objectFile);
+
+        String output =
+                execution.output();
+
+        if (generated
+                && output.isBlank()) {
+
+            output =
+                    "Object file generated successfully.";
+        }
+
+        /*
+         * A failed build must never leave behind
+         * an object file that could be mistaken for
+         * a valid current build.
+         */
+        if (!generated) {
+
+            try {
+
+                Files.deleteIfExists(
+                        objectFile);
+
+            } catch (IOException exception) {
+
+                output =
+                        appendMessage(
+                                output,
+                                "Unable to remove incomplete "
+                                        + "object file: "
+                                        + exception.getMessage());
+            }
+        }
+
+        return new ObjectBuildResult(
+                file,
+                objectFile,
+                generated,
+                execution.exitCode(),
+                command,
+                output);
+    }
+
+    /**
+     * Creates the output object path.
+     *
+     * Example:
+     *
+     * main.c -> main.o
+     */
+    private static Path createObjectPath(
+            Path source) {
+
+        String filename =
+                source
+                        .getFileName()
+                        .toString();
+
+        int extensionIndex =
+                filename.lastIndexOf(
+                        '.');
+
+        String baseName =
+                extensionIndex > 0
+                        ? filename.substring(
+                                0,
+                                extensionIndex)
+                        : filename;
+
+        return source
+                .resolveSibling(
+                        baseName + ".o")
+                .toAbsolutePath()
+                .normalize();
+    }
+
+    // =========================================================
+    // SOURCE COLLECTION
+    // =========================================================
+
+    /**
+     * Collects every non-derived .c source file
+     * in the Eclipse project.
+     */
+    private static List<IFile> collectCFiles(
+            IProject project)
+            throws CoreException {
+
+        List<IFile> files =
+                new ArrayList<>();
+
+        project.accept(
+                resource -> {
+
+                    if (resource.isDerived()) {
+
+                        return false;
+                    }
+
+                    if (resource
+                            instanceof IFile file
+                            && isCSourceFile(
+                                    file)) {
+
+                        files.add(
+                                file);
+                    }
+
+                    return true;
+                });
+
+        return files;
+    }
+
+    private static boolean isCSourceFile(
+            IFile file) {
+
+        String extension =
+                file.getFileExtension();
+
+        return extension != null
+                && extension.equalsIgnoreCase(
+                        "c");
+    }
+
+    // =========================================================
+    // PROCESS EXECUTION
+    // =========================================================
+
+    /**
+     * Executes one external command and captures
+     * merged stdout/stderr.
+     */
+    private static ProcessExecutionResult
+            executeCommand(
+                    List<String> command,
+                    Path workingDirectory)
+                    throws InterruptedException {
+
         ProcessBuilder processBuilder =
                 new ProcessBuilder(
                         command);
 
         processBuilder.directory(
-                projectDirectory
+                workingDirectory
                         .toFile());
 
         /*
-         * Merge stderr into stdout.
-         *
-         * Eclipse Console integration is intentionally
-         * deferred to Stage 20.6.
+         * stderr and stdout are merged so all GCC
+         * diagnostics can be presented together.
          */
         processBuilder.redirectErrorStream(
                 true);
@@ -282,11 +606,8 @@ public final class SiwaGccExecutor {
 
         } catch (IOException exception) {
 
-            return new FileCheckResult(
-                    file,
-                    false,
+            return new ProcessExecutionResult(
                     -1,
-                    command,
                     "Unable to start GCC: "
                             + exception.getMessage());
         }
@@ -308,11 +629,8 @@ public final class SiwaGccExecutor {
                     getProcessOutput(
                             outputFuture);
 
-            return new FileCheckResult(
-                    file,
-                    false,
+            return new ProcessExecutionResult(
                     -1,
-                    command,
                     appendMessage(
                             output,
                             "GCC command timed out."));
@@ -325,28 +643,14 @@ public final class SiwaGccExecutor {
                 getProcessOutput(
                         outputFuture);
 
-        boolean success =
-                exitCode == 0;
-
-        if (success
-                && output.isBlank()) {
-
-            output =
-                    "GCC completed without diagnostics.";
-        }
-
-        return new FileCheckResult(
-                file,
-                success,
+        return new ProcessExecutionResult(
                 exitCode,
-                command,
                 output);
     }
 
     /**
-     * Reads process output on another thread so
-     * GCC cannot block because its output pipe
-     * becomes full.
+     * Reads GCC output asynchronously to prevent
+     * the process pipe from becoming blocked.
      */
     private static CompletableFuture<String>
             readOutputAsync(
@@ -375,9 +679,6 @@ public final class SiwaGccExecutor {
                         });
     }
 
-    /**
-     * Retrieves asynchronous process output.
-     */
     private static String getProcessOutput(
             CompletableFuture<String> outputFuture) {
 
@@ -401,10 +702,10 @@ public final class SiwaGccExecutor {
         }
     }
 
-    /**
-     * Resolves one workspace file to its
-     * filesystem path.
-     */
+    // =========================================================
+    // PATH RESOLUTION
+    // =========================================================
+
     private static Path resolveFileLocation(
             IFile file) {
 
@@ -422,9 +723,6 @@ public final class SiwaGccExecutor {
                 .normalize();
     }
 
-    /**
-     * Resolves the project root directory.
-     */
     private static Path resolveProjectLocation(
             IProject project) {
 
@@ -442,10 +740,10 @@ public final class SiwaGccExecutor {
                 .normalize();
     }
 
-    /**
-     * Appends an additional message to command
-     * output without losing previous diagnostics.
-     */
+    // =========================================================
+    // MESSAGE HELPERS
+    // =========================================================
+
     private static String appendMessage(
             String current,
             String additional) {
@@ -461,9 +759,10 @@ public final class SiwaGccExecutor {
                 + additional;
     }
 
-    /**
-     * Validates project access.
-     */
+    // =========================================================
+    // PROJECT VALIDATION
+    // =========================================================
+
     private static void validateProject(
             IProject project)
             throws CoreException {
@@ -478,9 +777,10 @@ public final class SiwaGccExecutor {
         }
     }
 
-    /**
-     * Result for one source file.
-     */
+    // =========================================================
+    // STAGE 20.5 RESULTS
+    // =========================================================
+
     public record FileCheckResult(
             IFile file,
             boolean success,
@@ -489,9 +789,6 @@ public final class SiwaGccExecutor {
             String output) {
     }
 
-    /**
-     * Result for an entire project.
-     */
     public record ProjectCheckResult(
             boolean executed,
             boolean success,
@@ -499,17 +796,11 @@ public final class SiwaGccExecutor {
             List<FileCheckResult> fileResults,
             String message) {
 
-        /**
-         * Number of checked files.
-         */
         public int checkedFiles() {
 
             return fileResults.size();
         }
 
-        /**
-         * Number of failed files.
-         */
         public long failedFiles() {
 
             return fileResults
@@ -519,5 +810,71 @@ public final class SiwaGccExecutor {
                                     !result.success())
                     .count();
         }
+    }
+
+    // =========================================================
+    // STAGE 20.7 RESULTS
+    // =========================================================
+
+    /**
+     * Result of compiling one C source into
+     * one object file.
+     */
+    public record ObjectBuildResult(
+            IFile sourceFile,
+            Path objectFile,
+            boolean success,
+            int exitCode,
+            List<String> command,
+            String output) {
+    }
+
+    /**
+     * Result of object generation for an
+     * entire SIWA project.
+     */
+    public record ProjectObjectBuildResult(
+            boolean executed,
+            boolean success,
+            Path compiler,
+            List<ObjectBuildResult> fileResults,
+            String message) {
+
+        public int processedFiles() {
+
+            return fileResults.size();
+        }
+
+        public long generatedFiles() {
+
+            return fileResults
+                    .stream()
+                    .filter(
+                            ObjectBuildResult::success)
+                    .count();
+        }
+
+        public long failedFiles() {
+
+            return fileResults
+                    .stream()
+                    .filter(
+                            result ->
+                                    !result.success())
+                    .count();
+        }
+    }
+
+    // =========================================================
+    // INTERNAL RESULT
+    // =========================================================
+
+    /**
+     * Internal representation of one external
+     * process execution.
+     */
+    private record ProcessExecutionResult(
+            int exitCode,
+            String output) {
     }
 }

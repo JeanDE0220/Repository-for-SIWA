@@ -122,6 +122,11 @@
             id="cr.ac.tec.siwa.eclipse.command.runGccCheck"
             name="Run SIWA GCC Check">
       </command>
+      
+      <command
+	      id="cr.ac.tec.siwa.eclipse.command.buildObjects"
+	      name="Build SIWA Object Files">
+	  </command>
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.addAssembly"
@@ -147,6 +152,7 @@
             id="cr.ac.tec.siwa.eclipse.command.addBreakpoint"
             name="Add SIWA Breakpoint at Current Line">
       </command>
+      
 
    </extension>
 
@@ -173,11 +179,15 @@
             commandId="cr.ac.tec.siwa.eclipse.command.validateProject">
       </handler>
 
-      <!-- Stage 20.5 -->
       <handler
             class="cr.ac.tec.siwa.eclipse.ui.RunSiwaGccCheckHandler"
             commandId="cr.ac.tec.siwa.eclipse.command.runGccCheck">
       </handler>
+
+	  <handler
+		    class="cr.ac.tec.siwa.eclipse.ui.BuildSiwaObjectsHandler"
+		    commandId="cr.ac.tec.siwa.eclipse.command.buildObjects">
+	  </handler>
 
       <handler
             class="cr.ac.tec.siwa.eclipse.ui.AddSiwaAssemblyHandler"
@@ -403,7 +413,36 @@
                </visibleWhen>
 
             </command>
-
+			<!-- ====================================================== -->
+			<!-- STAGE 20.7 - GCC OBJECT BUILD                          -->
+			<!-- ====================================================== -->
+			
+			<command
+			      commandId="cr.ac.tec.siwa.eclipse.command.buildObjects"
+			      label="Build SIWA Object Files"
+			      style="push">
+			
+			   <visibleWhen>
+			
+			      <with
+			            variable="selection">
+			
+			         <iterate
+			               ifEmpty="false"
+			               operator="and">
+			
+			            <test
+			                  property="org.eclipse.core.resources.projectNature"
+			                  value="cr.ac.tec.siwa.eclipse.siwaNature">
+			            </test>
+			
+			         </iterate>
+			
+			      </with>
+			
+			   </visibleWhen>
+			
+			</command>
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.addAssembly"
