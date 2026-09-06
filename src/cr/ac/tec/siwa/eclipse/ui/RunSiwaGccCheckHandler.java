@@ -2,6 +2,14 @@
 
 package cr.ac.tec.siwa.eclipse.ui;
 
+import java.io.IOException;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
 import org.eclipse.core.commands.AbstractHandler;
 import org.eclipse.core.commands.ExecutionEvent;
 import org.eclipse.core.commands.ExecutionException;
@@ -22,29 +30,42 @@ import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Shell;
 
+import org.eclipse.ui.console.MessageConsole;
+import org.eclipse.ui.console.MessageConsoleStream;
+
 import org.eclipse.ui.handlers.HandlerUtil;
 
 import cr.ac.tec.siwa.eclipse.core.SiwaProjectService;
 
+import cr.ac.tec.siwa.eclipse.toolchain.SiwaGccConsole;
 import cr.ac.tec.siwa.eclipse.toolchain.SiwaGccExecutor;
+
 import cr.ac.tec.siwa.eclipse.toolchain.SiwaGccExecutor.FileCheckResult;
 import cr.ac.tec.siwa.eclipse.toolchain.SiwaGccExecutor.ProjectCheckResult;
 
 /**
- * Runs a real RISC-V GCC syntax check for the
- * selected SIWA project.
+ * Runs a real RISC-V GCC check for the selected
+ * SIWA project and sends the complete output to
+ * the Eclipse SIWA GCC Console.
  *
- * Stage 20.5:
+ * Stage 20.6:
  *
- * Output is temporarily summarized in a dialog.
- * Full Eclipse Console integration is handled
- * in Stage 20.6.
+ * Normal compiler results are no longer displayed
+ * in MessageDialog windows.
+ *
+ * Compiler commands, stdout/stderr, exit codes and
+ * summaries are written to the SIWA GCC Console.
+ *
+ * Dialogs are reserved for failures that prevent
+ * the operation itself from starting.
  */
 public final class RunSiwaGccCheckHandler
         extends AbstractHandler {
 
-    private static final int MAX_DIALOG_OUTPUT =
-            6000;
+    private static final DateTimeFormatter
+            TIME_FORMAT =
+                    DateTimeFormatter.ofPattern(
+                            "yyyy-MM-dd HH:mm:ss");
 
     @Override
     public Object execute(
@@ -91,6 +112,24 @@ public final class RunSiwaGccCheckHandler
                     exception);
         }
 
+        /*
+         * Stage 20.6:
+         *
+         * Prepare and display the SIWA GCC Console
+         * before starting the background job.
+         */
+        MessageConsole console =
+                SiwaGccConsole
+                        .prepareForRun();
+
+        MessageConsoleStream stream =
+                console
+                        .newMessageStream();
+
+        writeHeader(
+                stream,
+                project);
+
         Job job =
                 new Job(
                         "SIWA GCC Check - "
@@ -102,6 +141,12 @@ public final class RunSiwaGccCheckHandler
 
                         if (monitor.isCanceled()) {
 
+                            writeCancelled(
+                                    stream);
+
+                            closeStream(
+                                    stream);
+
                             return Status.CANCEL_STATUS;
                         }
 
@@ -112,13 +157,18 @@ public final class RunSiwaGccCheckHandler
                                             .checkProject(
                                                     project);
 
-                            Display.getDefault()
-                                    .asyncExec(
-                                            () ->
-                                                showResult(
-                                                        shell,
-                                                        result));
+                            writeProjectResult(
+                                    stream,
+                                    result);
 
+                            /*
+                             * Compiler errors are not plugin
+                             * execution failures.
+                             *
+                             * GCC exit code 1 is a valid result
+                             * from the compiler, so the Eclipse
+                             * Job itself finishes normally.
+                             */
                             return Status.OK_STATUS;
 
                         } catch (InterruptedException exception) {
@@ -126,21 +176,64 @@ public final class RunSiwaGccCheckHandler
                             Thread.currentThread()
                                     .interrupt();
 
+                            writeLine(
+                                    stream,
+                                    "");
+
+                            writeLine(
+                                    stream,
+                                    "[CANCELLED] "
+                                            + "SIWA GCC execution "
+                                            + "was interrupted.");
+
                             return Status.CANCEL_STATUS;
 
                         } catch (CoreException exception) {
 
-                            Display.getDefault()
-                                    .asyncExec(
-                                            () ->
-                                                MessageDialog.openError(
-                                                        shell,
-                                                        "SIWA GCC Check",
-                                                        exception.getMessage()));
+                            writeLine(
+                                    stream,
+                                    "");
+
+                            writeLine(
+                                    stream,
+                                    "[SIWA ERROR] "
+                                            + safeMessage(
+                                                    exception));
+
+                            showFatalError(
+                                    shell,
+                                    safeMessage(
+                                            exception));
 
                             return Status.error(
                                     "SIWA GCC check failed.",
                                     exception);
+
+                        } catch (RuntimeException exception) {
+
+                            writeLine(
+                                    stream,
+                                    "");
+
+                            writeLine(
+                                    stream,
+                                    "[SIWA ERROR] "
+                                            + safeMessage(
+                                                    exception));
+
+                            showFatalError(
+                                    shell,
+                                    safeMessage(
+                                            exception));
+
+                            return Status.error(
+                                    "Unexpected SIWA GCC failure.",
+                                    exception);
+
+                        } finally {
+
+                            closeStream(
+                                    stream);
                         }
                     }
                 };
@@ -153,6 +246,10 @@ public final class RunSiwaGccCheckHandler
         return null;
     }
 
+    // =========================================================
+    // PROJECT SELECTION
+    // =========================================================
+
     /**
      * Resolves the project selected in
      * Project Explorer.
@@ -163,13 +260,15 @@ public final class RunSiwaGccCheckHandler
         if (!(HandlerUtil
                 .getCurrentSelection(
                         event)
-                instanceof IStructuredSelection selection)) {
+                instanceof IStructuredSelection
+                        selection)) {
 
             return null;
         }
 
         Object selected =
-                selection.getFirstElement();
+                selection
+                        .getFirstElement();
 
         if (selected
                 instanceof IProject project) {
@@ -180,150 +279,450 @@ public final class RunSiwaGccCheckHandler
         if (selected
                 instanceof IResource resource) {
 
-            return resource.getProject();
+            return resource
+                    .getProject();
         }
 
         return null;
     }
 
-    /**
-     * Shows the temporary Stage 20.5 result.
-     */
-    private void showResult(
-            Shell shell,
+    // =========================================================
+    // CONSOLE HEADER
+    // =========================================================
+
+    private void writeHeader(
+            MessageConsoleStream stream,
+            IProject project) {
+
+        writeLine(
+                stream,
+                "============================================================");
+
+        writeLine(
+                stream,
+                "SIWA GCC CHECK");
+
+        writeLine(
+                stream,
+                "============================================================");
+
+        writeLine(
+                stream,
+                "Project: "
+                        + project.getName());
+
+        writeLine(
+                stream,
+                "Started: "
+                        + LocalDateTime
+                                .now()
+                                .format(
+                                        TIME_FORMAT));
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "Running RISC-V GCC...");
+
+        writeLine(
+                stream,
+                "");
+    }
+
+    // =========================================================
+    // PROJECT RESULT
+    // =========================================================
+
+    private void writeProjectResult(
+            MessageConsoleStream stream,
             ProjectCheckResult result) {
 
-        String message =
-                buildMessage(
-                        result);
+        writeLine(
+                stream,
+                "------------------------------------------------------------");
 
-        if (!result.executed()
-                || !result.success()) {
+        writeLine(
+                stream,
+                "TOOLCHAIN");
 
-            MessageDialog.openError(
-                    shell,
-                    "SIWA GCC Check",
-                    message);
+        writeLine(
+                stream,
+                "------------------------------------------------------------");
+
+        if (result.compiler() != null) {
+
+            writeLine(
+                    stream,
+                    "Compiler: "
+                            + result.compiler());
+
+        } else {
+
+            writeLine(
+                    stream,
+                    "Compiler: unavailable");
+        }
+
+        writeLine(
+                stream,
+                "");
+
+        if (!result.executed()) {
+
+            writeLine(
+                    stream,
+                    "[NOT EXECUTED] "
+                            + result.message());
+
+            writeSummary(
+                    stream,
+                    result);
 
             return;
         }
 
-        MessageDialog.openInformation(
-                shell,
-                "SIWA GCC Check",
-                message);
+        writeLine(
+                stream,
+                "------------------------------------------------------------");
+
+        writeLine(
+                stream,
+                "FILES");
+
+        writeLine(
+                stream,
+                "------------------------------------------------------------");
+
+        List<FileCheckResult> fileResults =
+                result.fileResults();
+
+        for (int index = 0;
+                index < fileResults.size();
+                index++) {
+
+            FileCheckResult fileResult =
+                    fileResults.get(
+                            index);
+
+            writeFileResult(
+                    stream,
+                    fileResult,
+                    index + 1,
+                    fileResults.size());
+        }
+
+        writeSummary(
+                stream,
+                result);
+    }
+
+    // =========================================================
+    // FILE RESULT
+    // =========================================================
+
+    private void writeFileResult(
+            MessageConsoleStream stream,
+            FileCheckResult result,
+            int current,
+            int total) {
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "["
+                        + current
+                        + "/"
+                        + total
+                        + "] "
+                        + result
+                                .file()
+                                .getProjectRelativePath());
+
+        writeLine(
+                stream,
+                result.success()
+                        ? "Result: SUCCESS"
+                        : "Result: ERROR");
+
+        writeLine(
+                stream,
+                "Exit code: "
+                        + result.exitCode());
+
+        if (result.command() != null
+                && !result.command()
+                        .isEmpty()) {
+
+            writeLine(
+                    stream,
+                    "Command:");
+
+            writeLine(
+                    stream,
+                    "  "
+                            + formatCommand(
+                                    result.command()));
+        }
+
+        writeLine(
+                stream,
+                "Output:");
+
+        String output =
+                result.output();
+
+        if (output == null
+                || output.isBlank()) {
+
+            writeLine(
+                    stream,
+                    "  <no output>");
+
+        } else {
+
+            writeIndentedOutput(
+                    stream,
+                    output);
+        }
+    }
+
+    // =========================================================
+    // SUMMARY
+    // =========================================================
+
+    private void writeSummary(
+            MessageConsoleStream stream,
+            ProjectCheckResult result) {
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "============================================================");
+
+        writeLine(
+                stream,
+                "SUMMARY");
+
+        writeLine(
+                stream,
+                "============================================================");
+
+        writeLine(
+                stream,
+                "Files checked: "
+                        + result.checkedFiles());
+
+        writeLine(
+                stream,
+                "Failed files: "
+                        + result.failedFiles());
+
+        writeLine(
+                stream,
+                "Result: "
+                        + (result.success()
+                                ? "SUCCESS"
+                                : "FAILED"));
+
+        writeLine(
+                stream,
+                "Message: "
+                        + result.message());
+
+        writeLine(
+                stream,
+                "Finished: "
+                        + LocalDateTime
+                                .now()
+                                .format(
+                                        TIME_FORMAT));
+
+        writeLine(
+                stream,
+                "============================================================");
+    }
+
+    // =========================================================
+    // COMMAND FORMATTING
+    // =========================================================
+
+    /**
+     * Converts the command list used by
+     * ProcessBuilder into a human-readable
+     * shell-like command.
+     */
+    private String formatCommand(
+            List<String> command) {
+
+        return command
+                .stream()
+                .map(
+                        this::quoteIfRequired)
+                .collect(
+                        Collectors.joining(
+                                " "));
     }
 
     /**
-     * Builds a readable summary.
+     * Adds quotation marks around arguments
+     * containing whitespace.
      */
-    private String buildMessage(
-            ProjectCheckResult result) {
+    private String quoteIfRequired(
+            String argument) {
 
-        StringBuilder builder =
-                new StringBuilder();
+        if (argument == null) {
 
-        builder.append(
-                result.message());
-
-        builder.append(
-                System.lineSeparator());
-
-        if (result.compiler() != null) {
-
-            builder.append(
-                    "Compiler: ");
-
-            builder.append(
-                    result.compiler());
-
-            builder.append(
-                    System.lineSeparator());
+            return "";
         }
 
-        builder.append(
-                "Files checked: ");
+        if (argument.contains(
+                " ")
+                || argument.contains(
+                        "\t")) {
 
-        builder.append(
-                result.checkedFiles());
-
-        builder.append(
-                System.lineSeparator());
-
-        builder.append(
-                "Failed files: ");
-
-        builder.append(
-                result.failedFiles());
-
-        builder.append(
-                System.lineSeparator());
-
-        builder.append(
-                System.lineSeparator());
-
-        if (result.fileResults()
-                .isEmpty()) {
-
-            return builder
-                    .toString()
-                    .trim();
+            return "\""
+                    + argument
+                            .replace(
+                                    "\"",
+                                    "\\\"")
+                    + "\"";
         }
 
-        for (FileCheckResult fileResult
-                : result.fileResults()) {
+        return argument;
+    }
 
-            builder.append(
-                    fileResult.success()
-                            ? "[OK] "
-                            : "[ERROR] ");
+    // =========================================================
+    // OUTPUT FORMATTING
+    // =========================================================
 
-            builder.append(
-                    fileResult
-                            .file()
-                            .getProjectRelativePath());
+    private void writeIndentedOutput(
+            MessageConsoleStream stream,
+            String output) {
 
-            builder.append(
-                    System.lineSeparator());
+        String[] lines =
+                output.split(
+                        "\\R",
+                        -1);
 
-            builder.append(
-                    "Exit code: ");
+        for (String line : lines) {
 
-            builder.append(
-                    fileResult.exitCode());
+            writeLine(
+                    stream,
+                    "  "
+                            + line);
+        }
+    }
 
-            builder.append(
-                    System.lineSeparator());
+    private void writeCancelled(
+            MessageConsoleStream stream) {
 
-            if (!fileResult
-                    .output()
-                    .isBlank()) {
+        writeLine(
+                stream,
+                "");
 
-                builder.append(
-                        fileResult.output());
+        writeLine(
+                stream,
+                "[CANCELLED] "
+                        + "SIWA GCC execution "
+                        + "was cancelled.");
+    }
 
-                builder.append(
-                        System.lineSeparator());
-            }
+    private void writeLine(
+            MessageConsoleStream stream,
+            String text) {
 
-            builder.append(
-                    System.lineSeparator());
+        if (stream == null) {
+            return;
         }
 
-        String complete =
-                builder.toString()
-                        .trim();
+        stream.println(
+                text == null
+                        ? ""
+                        : text);
+    }
 
-        if (complete.length()
-                <= MAX_DIALOG_OUTPUT) {
+    // =========================================================
+    // STREAM
+    // =========================================================
 
-            return complete;
+    private void closeStream(
+            MessageConsoleStream stream) {
+
+        if (stream == null) {
+            return;
         }
 
-        return complete.substring(
-                0,
-                MAX_DIALOG_OUTPUT)
-                + System.lineSeparator()
-                + "... output truncated.";
+        try {
+
+            stream.close();
+
+        } catch (IOException exception) {
+
+            /*
+             * Console closing failure must not cause
+             * the GCC execution itself to fail.
+             */
+        }
+    }
+
+    // =========================================================
+    // FATAL ERROR DIALOG
+    // =========================================================
+
+    private void showFatalError(
+            Shell shell,
+            String message) {
+
+        Display.getDefault()
+                .asyncExec(
+                        () -> {
+
+                            if (shell == null
+                                    || shell.isDisposed()) {
+
+                                return;
+                            }
+
+                            MessageDialog.openError(
+                                    shell,
+                                    "SIWA GCC Check",
+                                    message);
+                        });
+    }
+
+    // =========================================================
+    // SAFE MESSAGE
+    // =========================================================
+
+    private String safeMessage(
+            Throwable throwable) {
+
+        if (throwable == null) {
+
+            return "Unknown error.";
+        }
+
+        String message =
+                throwable
+                        .getMessage();
+
+        if (message == null
+                || message.isBlank()) {
+
+            return throwable
+                    .getClass()
+                    .getSimpleName();
+        }
+
+        return message;
     }
 }
