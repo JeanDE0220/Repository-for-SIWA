@@ -1,0 +1,685 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+
+<plugin>
+
+   <!-- ====================================================== -->
+   <!-- SIWA PROBLEM MARKER                                    -->
+   <!-- ====================================================== -->
+
+   <extension
+         id="problem"
+         name="SIWA Problem"
+         point="org.eclipse.core.resources.markers">
+
+      <super
+            type="org.eclipse.core.resources.problemmarker">
+      </super>
+
+      <persistent
+            value="true">
+      </persistent>
+
+   </extension>
+
+
+   <!-- ====================================================== -->
+   <!-- SIWA BREAKPOINT MARKER                                 -->
+   <!-- ====================================================== -->
+
+   <extension
+         id="siwaBreakpoint"
+         name="SIWA Breakpoint"
+         point="org.eclipse.core.resources.markers">
+
+      <super
+            type="org.eclipse.core.resources.textmarker">
+      </super>
+
+      <persistent
+            value="true">
+      </persistent>
+
+      <attribute
+            name="cr.ac.tec.siwa.eclipse.breakpoint.enabled">
+      </attribute>
+
+   </extension>
+
+
+   <!-- ====================================================== -->
+   <!-- SIWA BUILDER                                           -->
+   <!-- ====================================================== -->
+
+   <extension
+         id="siwaBuilder"
+         name="SIWA Builder"
+         point="org.eclipse.core.resources.builders">
+
+      <builder
+            callOnEmptyDelta="false"
+            hasNature="true"
+            isConfigurable="false"
+            supportsConfigurations="false">
+
+         <run
+               class="cr.ac.tec.siwa.eclipse.build.SiwaBuilder">
+         </run>
+
+      </builder>
+
+   </extension>
+
+
+   <!-- ====================================================== -->
+   <!-- SIWA PROJECT NATURE                                    -->
+   <!-- ====================================================== -->
+
+   <extension
+         id="siwaNature"
+         name="SIWA Project Nature"
+         point="org.eclipse.core.resources.natures">
+
+      <runtime>
+
+         <run
+               class="cr.ac.tec.siwa.eclipse.core.SiwaProjectNature">
+         </run>
+
+      </runtime>
+
+      <builder
+            id="cr.ac.tec.siwa.eclipse.siwaBuilder">
+      </builder>
+
+   </extension>
+
+
+   <!-- ====================================================== -->
+   <!-- COMMANDS                                               -->
+   <!-- ====================================================== -->
+
+   <extension
+         point="org.eclipse.ui.commands">
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.enableSupport"
+            name="Enable SIWA Support">
+      </command>
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.disableSupport"
+            name="Disable SIWA Support">
+      </command>
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.validateProject"
+            name="Validate SIWA Project">
+      </command>
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.addAssembly"
+            name="Add SIWA Assembly Code">
+      </command>
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.openUnsupportedElements"
+            name="Open SIWA Compatibility">
+      </command>
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.openMemoryMap"
+            name="Open SIWA Memory Map">
+      </command>
+
+
+      <!-- Stage 17 -->
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.openBreakpoints"
+            name="Open SIWA Breakpoints">
+      </command>
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.addBreakpoint"
+            name="Add SIWA Breakpoint at Current Line">
+      </command>
+
+   </extension>
+
+
+   <!-- ====================================================== -->
+   <!-- HANDLERS                                               -->
+   <!-- ====================================================== -->
+
+   <extension
+         point="org.eclipse.ui.handlers">
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.EnableSiwaSupportHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.enableSupport">
+      </handler>
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.DisableSiwaSupportHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.disableSupport">
+      </handler>
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.ValidateSiwaProjectHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.validateProject">
+      </handler>
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.AddSiwaAssemblyHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.addAssembly">
+      </handler>
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.OpenSiwaUnsupportedElementsHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.openUnsupportedElements">
+      </handler>
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.OpenSiwaMemoryMapHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.openMemoryMap">
+      </handler>
+
+
+      <!-- Stage 17 -->
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.OpenSiwaBreakpointsHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.openBreakpoints">
+      </handler>
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.AddSiwaBreakpointHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.addBreakpoint">
+      </handler>
+
+   </extension>
+
+
+	<!-- ====================================================== -->
+	<!-- PROJECT EXPLORER SIWA MENU                             -->
+	<!-- ====================================================== -->
+	
+	<extension
+	      point="org.eclipse.ui.menus">
+	
+	   <menuContribution
+	         allPopups="false"
+	         locationURI="popup:org.eclipse.ui.navigator.ProjectExplorer#PopupMenu?after=additions">
+	
+	      <menu
+	            id="cr.ac.tec.siwa.eclipse.menu.siwa"
+	            label="SIWA">
+	
+	         <!--
+	              Show the SIWA menu only when exactly
+	              one Eclipse project is selected.
+	         -->
+	         <visibleWhen>
+	
+	            <with
+	                  variable="selection">
+	
+	               <count
+	                     value="1">
+	               </count>
+	
+	               <iterate
+	                     ifEmpty="false"
+	                     operator="and">
+	
+	                  <instanceof
+	                        value="org.eclipse.core.resources.IProject">
+	                  </instanceof>
+	
+	               </iterate>
+	
+	            </with>
+	
+	         </visibleWhen>
+	
+	
+	         <!-- ================================================= -->
+	         <!-- PROJECT SUPPORT                                   -->
+	         <!-- ================================================= -->
+	
+	         <command
+	               commandId="cr.ac.tec.siwa.eclipse.command.enableSupport"
+	               label="Enable SIWA Support"
+	               style="push">
+	
+	            <visibleWhen>
+	
+	               <with
+	                     variable="selection">
+	
+	                  <iterate
+	                        ifEmpty="false"
+	                        operator="and">
+	
+	                     <and>
+	
+	                        <instanceof
+	                              value="org.eclipse.core.resources.IProject">
+	                        </instanceof>
+	
+	                        <not>
+	
+	                           <test
+	                                 property="org.eclipse.core.resources.projectNature"
+	                                 value="cr.ac.tec.siwa.eclipse.siwaNature">
+	                           </test>
+	
+	                        </not>
+	
+	                     </and>
+	
+	                  </iterate>
+	
+	               </with>
+	
+	            </visibleWhen>
+	
+	         </command>
+	
+	
+	         <command
+	               commandId="cr.ac.tec.siwa.eclipse.command.disableSupport"
+	               label="Disable SIWA Support"
+	               style="push">
+	
+	            <visibleWhen>
+	
+	               <with
+	                     variable="selection">
+	
+	                  <iterate
+	                        ifEmpty="false"
+	                        operator="and">
+	
+	                     <and>
+	
+	                        <instanceof
+	                              value="org.eclipse.core.resources.IProject">
+	                        </instanceof>
+	
+	                        <test
+	                              property="org.eclipse.core.resources.projectNature"
+	                              value="cr.ac.tec.siwa.eclipse.siwaNature">
+	                        </test>
+	
+	                     </and>
+	
+	                  </iterate>
+	
+	               </with>
+	
+	            </visibleWhen>
+	
+	         </command>
+	
+	
+	         <separator
+	               name="cr.ac.tec.siwa.eclipse.menu.separator.validation"
+	               visible="true">
+	         </separator>
+	
+	
+	         <!-- ================================================= -->
+	         <!-- VALIDATION / SOURCE                               -->
+	         <!-- ================================================= -->
+	
+	         <command
+	               commandId="cr.ac.tec.siwa.eclipse.command.validateProject"
+	               label="Validate SIWA Project"
+	               style="push">
+	
+	            <visibleWhen>
+	
+	               <with
+	                     variable="selection">
+	
+	                  <iterate
+	                        ifEmpty="false"
+	                        operator="and">
+	
+	                     <test
+	                           property="org.eclipse.core.resources.projectNature"
+	                           value="cr.ac.tec.siwa.eclipse.siwaNature">
+	                     </test>
+	
+	                  </iterate>
+	
+	               </with>
+	
+	            </visibleWhen>
+	
+	         </command>
+	
+	
+	         <command
+	               commandId="cr.ac.tec.siwa.eclipse.command.addAssembly"
+	               label="Add SIWA Assembly Code..."
+	               style="push">
+	
+	            <visibleWhen>
+	
+	               <with
+	                     variable="selection">
+	
+	                  <iterate
+	                        ifEmpty="false"
+	                        operator="and">
+	
+	                     <test
+	                           property="org.eclipse.core.resources.projectNature"
+	                           value="cr.ac.tec.siwa.eclipse.siwaNature">
+	                     </test>
+	
+	                  </iterate>
+	
+	               </with>
+	
+	            </visibleWhen>
+	
+	         </command>
+	
+	
+	         <separator
+	               name="cr.ac.tec.siwa.eclipse.menu.separator.tools"
+	               visible="true">
+	         </separator>
+	
+	
+	         <!-- ================================================= -->
+	         <!-- SIWA TOOLS                                       -->
+	         <!-- ================================================= -->
+	
+	         <command
+	               commandId="cr.ac.tec.siwa.eclipse.command.openUnsupportedElements"
+	               label="Open SIWA Compatibility"
+	               style="push">
+	
+	            <visibleWhen>
+	
+	               <with
+	                     variable="selection">
+	
+	                  <iterate
+	                        ifEmpty="false"
+	                        operator="and">
+	
+	                     <test
+	                           property="org.eclipse.core.resources.projectNature"
+	                           value="cr.ac.tec.siwa.eclipse.siwaNature">
+	                     </test>
+	
+	                  </iterate>
+	
+	               </with>
+	
+	            </visibleWhen>
+	
+	         </command>
+	
+	
+	         <command
+	               commandId="cr.ac.tec.siwa.eclipse.command.openMemoryMap"
+	               label="Open SIWA Memory Map"
+	               style="push">
+	
+	            <visibleWhen>
+	
+	               <with
+	                     variable="selection">
+	
+	                  <iterate
+	                        ifEmpty="false"
+	                        operator="and">
+	
+	                     <test
+	                           property="org.eclipse.core.resources.projectNature"
+	                           value="cr.ac.tec.siwa.eclipse.siwaNature">
+	                     </test>
+	
+	                  </iterate>
+	
+	               </with>
+	
+	            </visibleWhen>
+	
+	         </command>
+	
+	
+	         <command
+	               commandId="cr.ac.tec.siwa.eclipse.command.openBreakpoints"
+	               label="Open SIWA Breakpoints"
+	               style="push">
+	
+	            <visibleWhen>
+	
+	               <with
+	                     variable="selection">
+	
+	                  <iterate
+	                        ifEmpty="false"
+	                        operator="and">
+	
+	                     <test
+	                           property="org.eclipse.core.resources.projectNature"
+	                           value="cr.ac.tec.siwa.eclipse.siwaNature">
+	                     </test>
+	
+	                  </iterate>
+	
+	               </with>
+	
+	            </visibleWhen>
+	
+	         </command>
+	
+	
+	         <separator
+	               name="cr.ac.tec.siwa.eclipse.menu.separator.breakpoints"
+	               visible="true">
+	         </separator>
+	
+	
+	         <!-- ================================================= -->
+	         <!-- BREAKPOINT ACTION                                 -->
+	         <!-- ================================================= -->
+	
+	         <command
+	               commandId="cr.ac.tec.siwa.eclipse.command.addBreakpoint"
+	               label="Add SIWA Breakpoint at Current Line"
+	               style="push">
+	
+	            <visibleWhen>
+	
+	               <with
+	                     variable="selection">
+	
+	                  <iterate
+	                        ifEmpty="false"
+	                        operator="and">
+	
+	                     <test
+	                           property="org.eclipse.core.resources.projectNature"
+	                           value="cr.ac.tec.siwa.eclipse.siwaNature">
+	                     </test>
+	
+	                  </iterate>
+	
+	               </with>
+	
+	            </visibleWhen>
+	
+	         </command>
+	
+	      </menu>
+	
+	   </menuContribution>
+	
+	</extension>
+
+
+   <!-- ====================================================== -->
+   <!-- SIWA VIEWS                                             -->
+   <!-- ====================================================== -->
+
+   <extension
+         point="org.eclipse.ui.views">
+
+      <category
+            id="cr.ac.tec.siwa.eclipse.views.category"
+            name="SIWA">
+      </category>
+
+      <view
+            allowMultiple="false"
+            category="cr.ac.tec.siwa.eclipse.views.category"
+            class="cr.ac.tec.siwa.eclipse.memory.SiwaMemoryMapView"
+            id="cr.ac.tec.siwa.eclipse.views.memoryMap"
+            name="SIWA Memory Map"
+            restorable="true">
+      </view>
+
+      <view
+            allowMultiple="false"
+            category="cr.ac.tec.siwa.eclipse.views.category"
+            class="cr.ac.tec.siwa.eclipse.compatibility.SiwaUnsupportedElementsView"
+            id="cr.ac.tec.siwa.eclipse.views.unsupportedElements"
+            name="SIWA Compatibility"
+            restorable="true">
+      </view>
+
+
+      <!-- Stage 17 -->
+
+      <view
+            allowMultiple="false"
+            category="cr.ac.tec.siwa.eclipse.views.category"
+            class="cr.ac.tec.siwa.eclipse.breakpoints.SiwaBreakpointsView"
+            id="cr.ac.tec.siwa.eclipse.views.breakpoints"
+            name="SIWA Breakpoints"
+            restorable="true">
+      </view>
+
+   </extension>
+
+
+   <!-- ====================================================== -->
+   <!-- SIWA BREAKPOINT ANNOTATION TYPE                        -->
+   <!-- ====================================================== -->
+
+   <extension
+         point="org.eclipse.ui.editors.annotationTypes">
+
+      <type
+            markerType="cr.ac.tec.siwa.eclipse.siwaBreakpoint"
+            name="cr.ac.tec.siwa.eclipse.breakpointAnnotation">
+      </type>
+
+   </extension>
+
+
+   <!-- ====================================================== -->
+   <!-- SIWA BREAKPOINT VISUAL PRESENTATION                    -->
+   <!-- ====================================================== -->
+
+   <extension
+         point="org.eclipse.ui.editors.markerAnnotationSpecification">
+
+      <specification
+            annotationType="cr.ac.tec.siwa.eclipse.breakpointAnnotation"
+            colorPreferenceKey="cr.ac.tec.siwa.eclipse.breakpoint.color"
+            colorPreferenceValue="255,0,0"
+            includeOnPreferencePage="true"
+            label="SIWA Breakpoint"
+            overviewRulerPreferenceKey="cr.ac.tec.siwa.eclipse.breakpoint.overview"
+            overviewRulerPreferenceValue="true"
+            presentationLayer="4"
+            symbolicIcon="bookmark"
+            textPreferenceKey="cr.ac.tec.siwa.eclipse.breakpoint.text"
+            textPreferenceValue="false"
+            verticalRulerPreferenceKey="cr.ac.tec.siwa.eclipse.breakpoint.vertical"
+            verticalRulerPreferenceValue="true">
+      </specification>
+
+   </extension>
+
+
+   <!-- ====================================================== -->
+   <!-- SIWA CDT CONTENT ASSIST                                -->
+   <!-- ====================================================== -->
+
+   <extension
+         id="siwaCompletionProposalComputer"
+         name="SIWA Completion Proposals"
+         point="org.eclipse.cdt.ui.completionProposalComputer">
+
+      <completionProposalComputer
+            activate="true"
+            categoryId="org.eclipse.cdt.ui.defaultProposalCategory"
+            class="cr.ac.tec.siwa.eclipse.completion.SiwaCompletionProposalComputer">
+
+         <!-- Normal C source code -->
+
+         <partition
+               type="__dftl_partition_content_type">
+         </partition>
+
+         <!-- Preprocessor directives such as #include -->
+
+         <partition
+               type="__c_preprocessor">
+         </partition>
+
+         <!-- C strings, required for inline assembly -->
+
+         <partition
+               type="__c_string">
+         </partition>
+
+      </completionProposalComputer>
+
+   </extension>
+
+	<!-- ====================================================== -->
+	<!-- SIWA PROJECT PROPERTIES                                -->
+	<!-- ====================================================== -->
+	
+	<extension
+	      point="org.eclipse.ui.propertyPages">
+	
+	   <page
+	         class="cr.ac.tec.siwa.eclipse.preferences.SiwaProjectPropertiesPage"
+	         id="cr.ac.tec.siwa.eclipse.properties.siwa"
+	         name="SIWA">
+	
+	      <enabledWhen>
+	
+	         <and>
+	
+	            <instanceof
+	                  value="org.eclipse.core.resources.IProject">
+	            </instanceof>
+	
+	            <test
+	                  property="org.eclipse.core.resources.projectNature"
+	                  value="cr.ac.tec.siwa.eclipse.siwaNature">
+	            </test>
+	
+	         </and>
+	
+	      </enabledWhen>
+	
+	   </page>
+	
+	</extension>
+</plugin>

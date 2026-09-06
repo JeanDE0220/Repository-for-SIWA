@@ -1,0 +1,53 @@
+{
+  "author": "Jean Paul Dobrosky Espinoza",
+  "csrs": [
+    {
+      "name": "config",
+      "address": "0x00"
+    },
+    {
+      "name": "mepc",
+      "address": "0x01"
+    },
+    {
+      "name": "Interrup1",
+      "address": "0x02"
+    },
+    {
+      "name": "Interrupt2",
+      "address": "0x03"
+    },
+    {
+      "name": "GPIO",
+      "address": "0x04"
+    },
+    {
+      "name": "mvtec",
+      "address": "0x05"
+    },
+    {
+      "name": "timer_compare",
+      "address": "0x06"
+    },
+    {
+      "name": "timer_value",
+      "address": "0x07"
+    },
+    {
+      "name": "full_range_level_shifter",
+      "address": "0x08"
+    },
+    {
+      "name": "IS_Valr",
+      "address": "0x09"
+    },
+    {
+      "name": "IS_Config",
+      "address": "0x10"
+    },
+    {
+      "name": "IS_Trigger",
+      "address": "0x11"
+    }
+  ]
+}

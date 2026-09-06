@@ -1,0 +1,54 @@
+{
+  "author": "Jean Paul Dobrosky Espinoza",
+  "regions": [
+    {
+      "name": "General Memory",
+      "start": "0x00000000",
+      "end": "0x00001FFF",
+      "type": "RAM",
+      "valid": true
+    },
+    {
+      "name": "mtimecmp",
+      "start": "0x00002000",
+      "end": "0x00002007",
+      "type": "MMIO_TIMER",
+      "valid": true
+    },
+    {
+      "name": "mtime",
+      "start": "0x00002008",
+      "end": "0x0000200F",
+      "type": "MMIO_TIMER",
+      "valid": true
+    },
+    {
+      "name": "Undefined Region",
+      "start": "0x00002020",
+      "end": "0x003FFFFF",
+      "type": "INVALID",
+      "valid": false
+    },
+    {
+      "name": "Charge Injectors",
+      "start": "0x00400000",
+      "end": "0x007FFFFF",
+      "type": "IO",
+      "valid": true
+    },
+    {
+      "name": "UART",
+      "start": "0x00800000",
+      "end": "0x00FFFFFF",
+      "type": "IO",
+      "valid": true
+    },
+    {
+      "name": "SPI",
+      "start": "0x01000000",
+      "end": "0x01FFFFFF",
+      "type": "IO",
+      "valid": true
+    }
+  ]
+}

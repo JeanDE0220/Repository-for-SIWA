@@ -1,0 +1,61 @@
+{
+  "author": "Jean Paul Dobrosky Espinoza",
+  "instructions": [
+    { "name": "LUI", "operation": "Supported by SIWA" },
+    { "name": "AUIPC", "operation": "Supported by SIWA" },
+
+    { "name": "JAL", "operation": "Supported by SIWA" },
+    { "name": "JALR", "operation": "Supported by SIWA" },
+
+    { "name": "BEQ", "operation": "Supported by SIWA" },
+    { "name": "BNE", "operation": "Supported by SIWA" },
+    { "name": "BLT", "operation": "Supported by SIWA" },
+    { "name": "BGE", "operation": "Supported by SIWA" },
+    { "name": "BLTU", "operation": "Supported by SIWA" },
+    { "name": "BGEU", "operation": "Supported by SIWA" },
+
+    { "name": "LB", "operation": "Supported by SIWA" },
+    { "name": "LH", "operation": "Supported by SIWA" },
+    { "name": "LW", "operation": "Supported by SIWA" },
+    { "name": "LBU", "operation": "Supported by SIWA" },
+    { "name": "LHU", "operation": "Supported by SIWA" },
+
+    { "name": "SB", "operation": "Supported by SIWA" },
+    { "name": "SH", "operation": "Supported by SIWA" },
+    { "name": "SW", "operation": "Supported by SIWA" },
+
+    { "name": "ADDI", "operation": "Supported by SIWA" },
+    { "name": "SLTI", "operation": "Supported by SIWA" },
+    { "name": "SLTIU", "operation": "Supported by SIWA" },
+    { "name": "XORI", "operation": "Supported by SIWA" },
+    { "name": "ORI", "operation": "Supported by SIWA" },
+    { "name": "ANDI", "operation": "Supported by SIWA" },
+
+    { "name": "SLLI", "operation": "Supported by SIWA" },
+    { "name": "SRLI", "operation": "Supported by SIWA" },
+    { "name": "SRAI", "operation": "Supported by SIWA" },
+
+    { "name": "ADD", "operation": "Supported by SIWA" },
+    { "name": "SUB", "operation": "Supported by SIWA" },
+    { "name": "SLL", "operation": "Supported by SIWA" },
+    { "name": "SLT", "operation": "Supported by SIWA" },
+    { "name": "SLTU", "operation": "Supported by SIWA" },
+    { "name": "XOR", "operation": "Supported by SIWA" },
+    { "name": "SRL", "operation": "Supported by SIWA" },
+    { "name": "SRA", "operation": "Supported by SIWA" },
+    { "name": "OR", "operation": "Supported by SIWA" },
+    { "name": "AND", "operation": "Supported by SIWA" },
+
+    { "name": "ECALL", "operation": "Supported by SIWA" },
+    { "name": "EBREAK", "operation": "Supported by SIWA" },
+    { "name": "MRET", "operation": "Supported by SIWA" },
+    { "name": "WFI", "operation": "Supported by SIWA" },
+
+    { "name": "CSRRW", "operation": "Supported by SIWA" },
+    { "name": "CSRRS", "operation": "Supported by SIWA" },
+    { "name": "CSRRC", "operation": "Supported by SIWA" },
+    { "name": "CSRRWI", "operation": "Supported by SIWA" },
+    { "name": "CSRRSI", "operation": "Supported by SIWA" },
+    { "name": "CSRRCI", "operation": "Supported by SIWA" }
+  ]
+}
