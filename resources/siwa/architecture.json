@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "1.0",
+  "profileId": "siwa-current-single-core",
+  "displayName": "SIWA Current Single-Core Architecture",
+
+  "coreCount": 1,
+  "xlen": 32,
+  "endianness": "LITTLE",
+  "abi": "ILP32",
+
+  "isa": {
+    "description": "RV32I-based SIWA subset with Zicsr",
+    "gccMarch": "rv32i_zicsr",
+    "extensions": [
+      "I",
+      "Zicsr"
+    ]
+  },
+
+  "physicalMemories": [
+    {
+      "id": "MAIN_SRAM",
+      "capacityBytes": 16384,
+      "organization": "DUAL_PORT",
+      "ports": [
+        {
+          "name": "A",
+          "role": "FETCH"
+        },
+        {
+          "name": "B",
+          "role": "DATA"
+        }
+      ]
+    }
+  ],
+
+  "resources": {
+    "instructions": "resources/siwa/instructions.json",
+    "csrs": "resources/siwa/csr.json",
+    "memory": "resources/siwa/memory.json",
+    "functions": "resources/siwa/functions.json",
+    "libraries": "resources/siwa/libraries.json"
+  }
+}

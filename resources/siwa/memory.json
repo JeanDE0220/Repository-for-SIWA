@@ -1,54 +1,208 @@
 {
-  "author": "Jean Paul Dobrosky Espinoza",
   "regions": [
     {
-      "name": "General Memory",
+      "name": "Instruction Local",
       "start": "0x00000000",
-      "end": "0x00001FFF",
-      "type": "RAM",
-      "valid": true
+      "declaredEnd": "0x000007FF",
+      "type": "INSTRUCTION_LOCAL",
+      "description": "Architectural local instruction/FETCH region.",
+      "routingWindow": false,
+      "routingWindowSizeBytes": null,
+      "physicalCapacityBytes": null,
+      "backingMemoryId": "MAIN_SRAM",
+      "readable": false,
+      "writable": false,
+      "executable": true,
+      "accessWidths": [
+        "WORD"
+      ],
+      "alignmentPolicy": "NATURAL_BY_WIDTH",
+      "busEndpoint": null,
+      "knownIssues": [],
+      "specialAccessSemantics": []
     },
+
     {
-      "name": "mtimecmp",
+      "name": "Data Local",
+      "start": "0x00000800",
+      "declaredEnd": "0x00001FFF",
+      "type": "DATA_LOCAL",
+      "description": "Architecturally declared local data region.",
+      "routingWindow": false,
+      "routingWindowSizeBytes": null,
+      "physicalCapacityBytes": null,
+      "backingMemoryId": "MAIN_SRAM",
+      "readable": true,
+      "writable": true,
+      "executable": false,
+      "accessWidths": [
+        "BYTE",
+        "HALFWORD",
+        "WORD"
+      ],
+      "alignmentPolicy": "NATURAL_BY_WIDTH",
+      "busEndpoint": null,
+      "knownIssues": [
+        {
+          "id": "DATA_UPPER_LIMIT_OFF_BY_ONE",
+          "status": "PROBABLE_RTL_ISSUE",
+          "description": "The architectural end remains 0x00001FFF, while current RTL rejects an access whose starting address is exactly 0x00001FFF."
+        }
+      ],
+      "specialAccessSemantics": []
+    },
+
+    {
+      "name": "Invalid Local",
       "start": "0x00002000",
-      "end": "0x00002007",
-      "type": "MMIO_TIMER",
-      "valid": true
+      "declaredEnd": "0x007FFFFF",
+      "type": "INVALID_LOCAL",
+      "description": "Local addresses outside the currently implemented architectural data range.",
+      "routingWindow": false,
+      "routingWindowSizeBytes": null,
+      "physicalCapacityBytes": null,
+      "backingMemoryId": null,
+      "readable": false,
+      "writable": false,
+      "executable": false,
+      "accessWidths": [],
+      "alignmentPolicy": "NONE",
+      "busEndpoint": null,
+      "knownIssues": [],
+      "specialAccessSemantics": []
     },
-    {
-      "name": "mtime",
-      "start": "0x00002008",
-      "end": "0x0000200F",
-      "type": "MMIO_TIMER",
-      "valid": true
-    },
-    {
-      "name": "Undefined Region",
-      "start": "0x00002020",
-      "end": "0x003FFFFF",
-      "type": "INVALID",
-      "valid": false
-    },
-    {
-      "name": "Charge Injectors",
-      "start": "0x00400000",
-      "end": "0x007FFFFF",
-      "type": "IO",
-      "valid": true
-    },
-    {
-      "name": "UART",
-      "start": "0x00800000",
-      "end": "0x00FFFFFF",
-      "type": "IO",
-      "valid": true
-    },
+
     {
       "name": "SPI",
+      "start": "0x00800000",
+      "declaredEnd": "0x00FFFFFF",
+      "type": "SPI_ENDPOINT",
+      "description": "SIWA SPI routing window. Access width selects the SPI-side operation and must not be interpreted as ordinary RAM semantics.",
+      "routingWindow": true,
+      "routingWindowSizeBytes": 8388608,
+      "physicalCapacityBytes": 1048576,
+      "backingMemoryId": null,
+      "readable": true,
+      "writable": true,
+      "executable": false,
+      "accessWidths": [
+        "BYTE",
+        "HALFWORD",
+        "WORD"
+      ],
+      "alignmentPolicy": "ENDPOINT_DEFINED",
+      "busEndpoint": "SPI",
+      "knownIssues": [],
+      "specialAccessSemantics": [
+        {
+          "operation": "READ",
+          "accessWidth": "WORD",
+          "semantic": "READ_4BYTE",
+          "risk": "NORMAL"
+        },
+        {
+          "operation": "READ",
+          "accessWidth": "BYTE",
+          "semantic": "ERASE_4KB",
+          "risk": "DESTRUCTIVE"
+        },
+        {
+          "operation": "READ",
+          "accessWidth": "HALFWORD",
+          "semantic": "MEM_POINTER",
+          "risk": "SPECIAL"
+        },
+        {
+          "operation": "WRITE",
+          "accessWidth": "WORD",
+          "semantic": "WRITE_4BYTE",
+          "risk": "NORMAL"
+        },
+        {
+          "operation": "WRITE",
+          "accessWidth": "BYTE",
+          "semantic": "ERASE_64KB",
+          "risk": "DESTRUCTIVE"
+        },
+        {
+          "operation": "WRITE",
+          "accessWidth": "HALFWORD",
+          "semantic": "ERASE_FULL_CHIP",
+          "risk": "DESTRUCTIVE"
+        }
+      ]
+    },
+
+    {
+      "name": "UART",
       "start": "0x01000000",
-      "end": "0x01FFFFFF",
-      "type": "IO",
-      "valid": true
+      "declaredEnd": "0x017FFFFF",
+      "type": "UART_ENDPOINT",
+      "description": "SIWA UART bus endpoint and routing window.",
+      "routingWindow": true,
+      "routingWindowSizeBytes": 8388608,
+      "physicalCapacityBytes": null,
+      "backingMemoryId": null,
+      "readable": true,
+      "writable": true,
+      "executable": false,
+      "accessWidths": [
+        "BYTE",
+        "HALFWORD",
+        "WORD"
+      ],
+      "alignmentPolicy": "ENDPOINT_DEFINED",
+      "busEndpoint": "UART",
+      "knownIssues": [
+        {
+          "id": "UART_PACKET_WIDTH",
+          "status": "NEEDS_ADDITIONAL_SIMULATION",
+          "description": "Current implementation requires dedicated simulation to resolve the apparent 66-bit bus packet versus 64-bit visible serialization behavior."
+        }
+      ],
+      "specialAccessSemantics": []
+    },
+
+    {
+      "name": "Self-FETCH Endpoint",
+      "start": "0x01800000",
+      "declaredEnd": "0x01FFFFFF",
+      "type": "SELF_FETCH_ENDPOINT",
+      "description": "Bus routing endpoint targeting the current core FETCH memory. It is not the normal linker location for .text.",
+      "routingWindow": true,
+      "routingWindowSizeBytes": 8388608,
+      "physicalCapacityBytes": null,
+      "backingMemoryId": "MAIN_SRAM",
+      "readable": false,
+      "writable": false,
+      "executable": true,
+      "accessWidths": [
+        "WORD"
+      ],
+      "alignmentPolicy": "ENDPOINT_DEFINED",
+      "busEndpoint": "CORE0_FETCH",
+      "knownIssues": [],
+      "specialAccessSemantics": []
+    },
+
+    {
+      "name": "Invalid Single-Core Address Space",
+      "start": "0x02000000",
+      "declaredEnd": "0xFFFFFFFF",
+      "type": "INVALID_SINGLE_CORE",
+      "description": "Address space not valid for the currently configured single-core SIWA profile.",
+      "routingWindow": false,
+      "routingWindowSizeBytes": null,
+      "physicalCapacityBytes": null,
+      "backingMemoryId": null,
+      "readable": false,
+      "writable": false,
+      "executable": false,
+      "accessWidths": [],
+      "alignmentPolicy": "NONE",
+      "busEndpoint": null,
+      "knownIssues": [],
+      "specialAccessSemantics": []
     }
   ]
 }

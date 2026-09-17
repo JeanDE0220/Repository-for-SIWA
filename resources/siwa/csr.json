@@ -1,53 +1,280 @@
 {
-  "author": "Jean Paul Dobrosky Espinoza",
   "csrs": [
     {
-      "name": "config",
-      "address": "0x00"
+      "name": "mstatus",
+      "architecturalAddress": "0x300",
+      "internalIndex": 12,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "CURRENT",
+      "access": "READ_WRITE",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "STANDARD_RISCV",
+      "description": "Machine status CSR."
+    },
+    {
+      "name": "misa",
+      "architecturalAddress": "0x301",
+      "internalIndex": 19,
+      "width": 32,
+      "reset": "0x40000100",
+      "status": "CURRENT",
+      "access": "READ_WRITE",
+      "readOnlyMask": "0x00000000",
+      "alignment": null,
+      "source": "STANDARD_RISCV",
+      "description": "Machine ISA CSR. Writable in the current SIWA RTL."
+    },
+    {
+      "name": "mie",
+      "architecturalAddress": "0x304",
+      "internalIndex": 14,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "CURRENT",
+      "access": "READ_WRITE",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "STANDARD_RISCV",
+      "description": "Machine interrupt-enable CSR."
+    },
+    {
+      "name": "mtvec",
+      "architecturalAddress": "0x305",
+      "internalIndex": 15,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "CURRENT",
+      "access": "READ_WRITE",
+      "readOnlyMask": "0x0000000F",
+      "alignment": 16,
+      "source": "STANDARD_RISCV",
+      "description": "Machine trap-vector CSR. Current RTL protects the lowest four bits."
+    },
+    {
+      "name": "mscratch",
+      "architecturalAddress": "0x340",
+      "internalIndex": 16,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "CURRENT",
+      "access": "READ_WRITE",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "STANDARD_RISCV",
+      "description": "Machine scratch CSR."
     },
     {
       "name": "mepc",
-      "address": "0x01"
+      "architecturalAddress": "0x341",
+      "internalIndex": 1,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "CURRENT",
+      "access": "READ_WRITE",
+      "readOnlyMask": "0x00000003",
+      "alignment": 4,
+      "source": "STANDARD_RISCV",
+      "description": "Machine exception program counter."
     },
     {
-      "name": "Interrup1",
-      "address": "0x02"
+      "name": "mcause",
+      "architecturalAddress": "0x342",
+      "internalIndex": 3,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "CURRENT",
+      "access": "READ_WRITE",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "STANDARD_RISCV",
+      "description": "Machine trap-cause CSR. Also updated by trap handling."
     },
     {
-      "name": "Interrupt2",
-      "address": "0x03"
+      "name": "mtval",
+      "architecturalAddress": "0x343",
+      "internalIndex": 20,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "CURRENT",
+      "access": "READ_WRITE",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "STANDARD_RISCV",
+      "description": "Machine trap-value CSR. Also updated by trap handling."
     },
+    {
+      "name": "mip",
+      "architecturalAddress": "0x344",
+      "internalIndex": 13,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "CURRENT",
+      "access": "DYNAMIC",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "STANDARD_RISCV",
+      "description": "Machine interrupt-pending CSR with dynamic hardware state."
+    },
+
     {
       "name": "GPIO",
-      "address": "0x04"
+      "architecturalAddress": "0x004",
+      "internalIndex": 4,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "CURRENT",
+      "access": "READ_WRITE",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "SIWA_CUSTOM",
+      "description": "Current SIWA GPIO CSR."
+    },
+    {
+      "name": "mtimecmp_low",
+      "architecturalAddress": "0x006",
+      "internalIndex": 6,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "CURRENT",
+      "access": "READ_WRITE",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "SIWA_CUSTOM",
+      "description": "Lower 32 bits of the SIWA timer compare value."
+    },
+    {
+      "name": "mtime_low",
+      "architecturalAddress": "0x007",
+      "internalIndex": 7,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "CURRENT",
+      "access": "DYNAMIC",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "SIWA_CUSTOM",
+      "description": "Lower 32 bits of the SIWA timer. Hardware-updated and writable in current RTL."
+    },
+    {
+      "name": "mtimecmp_high",
+      "architecturalAddress": "0x011",
+      "internalIndex": 17,
+      "width": 32,
+      "reset": "0x80000000",
+      "status": "CURRENT",
+      "access": "READ_WRITE",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "SIWA_CUSTOM",
+      "description": "Upper 32 bits of the SIWA timer compare value."
+    },
+    {
+      "name": "mtime_high",
+      "architecturalAddress": "0x012",
+      "internalIndex": 18,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "CURRENT",
+      "access": "DYNAMIC",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "SIWA_CUSTOM",
+      "description": "Upper 32 bits of the SIWA timer. Hardware-updated and writable in current RTL."
+    },
+
+    {
+      "name": "Legacy CSR 0",
+      "architecturalAddress": "0x000",
+      "internalIndex": 0,
+      "width": 32,
+      "reset": "0x00010000",
+      "status": "LEGACY",
+      "access": "UNKNOWN",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "SIWA_LEGACY",
+      "description": "Legacy SIWA CSR retained physically in the current implementation."
+    },
+    {
+      "name": "Legacy CSR 2",
+      "architecturalAddress": "0x002",
+      "internalIndex": 2,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "LEGACY",
+      "access": "UNKNOWN",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "SIWA_LEGACY",
+      "description": "Legacy SIWA CSR retained physically in the current implementation."
     },
     {
       "name": "mvtec",
-      "address": "0x05"
+      "architecturalAddress": "0x005",
+      "internalIndex": 5,
+      "width": 32,
+      "reset": "0x00000000",
+      "status": "LEGACY",
+      "access": "UNKNOWN",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "SIWA_LEGACY",
+      "description": "Legacy SIWA trap-vector CSR. Physical storage remains present; use mtvec for current software."
     },
-    {
-      "name": "timer_compare",
-      "address": "0x06"
-    },
-    {
-      "name": "timer_value",
-      "address": "0x07"
-    },
+
     {
       "name": "full_range_level_shifter",
-      "address": "0x08"
+      "architecturalAddress": "0x008",
+      "internalIndex": 8,
+      "width": 32,
+      "reset": null,
+      "status": "NOT_IMPLEMENTED",
+      "access": "UNKNOWN",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "SIWA_LEGACY",
+      "description": "Legacy CSR no longer implemented in the current RTL."
     },
     {
-      "name": "IS_Valr",
-      "address": "0x09"
+      "name": "IS_Value",
+      "architecturalAddress": "0x009",
+      "internalIndex": 9,
+      "width": 32,
+      "reset": null,
+      "status": "NOT_IMPLEMENTED",
+      "access": "UNKNOWN",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "SIWA_LEGACY",
+      "description": "Legacy CSR no longer implemented in the current RTL."
     },
     {
       "name": "IS_Config",
-      "address": "0x10"
+      "architecturalAddress": "0x00A",
+      "internalIndex": 10,
+      "width": 32,
+      "reset": null,
+      "status": "NOT_IMPLEMENTED",
+      "access": "UNKNOWN",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "SIWA_LEGACY",
+      "description": "Legacy CSR no longer implemented in the current RTL."
     },
     {
       "name": "IS_Trigger",
-      "address": "0x11"
+      "architecturalAddress": "0x00B",
+      "internalIndex": 11,
+      "width": 32,
+      "reset": null,
+      "status": "NOT_IMPLEMENTED",
+      "access": "UNKNOWN",
+      "readOnlyMask": null,
+      "alignment": null,
+      "source": "SIWA_LEGACY",
+      "description": "Legacy CSR no longer implemented in the current RTL."
     }
   ]
 }
