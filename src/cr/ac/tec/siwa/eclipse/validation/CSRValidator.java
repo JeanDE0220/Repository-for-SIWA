@@ -1,4 +1,5 @@
 /* Created by: Jean Paul Dobrosky Espinoza */
+
 package cr.ac.tec.siwa.eclipse.validation;
 
 import java.util.ArrayList;
@@ -10,19 +11,53 @@ import cr.ac.tec.siwa.eclipse.core.SiwaArchitecture;
 import cr.ac.tec.siwa.eclipse.model.SiwaCSR;
 
 /**
- * Validates CSR accesses according to the SIWA
- * CSR configuration.
+ * Validates CSR accesses according to the current
+ * SIWA architecture metadata.
+ *
+ * Stage 19.5-B:
+ *
+ * CSR validation uses a strict architectural whitelist.
+ *
+ * CURRENT
+ *     Valid.
+ *
+ * LEGACY
+ *     Accepted with warning.
+ *
+ * NOT_IMPLEMENTED
+ *     Error.
+ *
+ * UNKNOWN
+ *     Error.
+ *
+ * The validator always uses the architectural/programming
+ * CSR address. Internal SIWA CSR-bank indices are not valid
+ * software CSR addresses.
  */
 public final class CSRValidator {
 
     /*
      * Supported CSR access instructions.
      *
-     * Examples:
+     * Hardware instructions:
      *
-     * csrrw x5, 0x01, x6
-     * csrr  x5, 0x01
-     * csrw  0x04, x5
+     * csrrw
+     * csrrs
+     * csrrc
+     * csrrwi
+     * csrrsi
+     * csrrci
+     *
+     * GNU assembler pseudo-instructions already
+     * recognized by the existing plugin:
+     *
+     * csrr
+     * csrw
+     * csrs
+     * csrc
+     * csrwi
+     * csrsi
+     * csrci
      */
     private static final Pattern CSR_INSTRUCTION_PATTERN =
             Pattern.compile(
@@ -52,8 +87,16 @@ public final class CSRValidator {
         List<SiwaDiagnostic> diagnostics =
                 new ArrayList<>();
 
+        if (sourceCode == null
+                || sourceCode.isBlank()) {
+
+            return diagnostics;
+        }
+
         String[] lines =
-                sourceCode.split("\\R", -1);
+                sourceCode.split(
+                        "\\R",
+                        -1);
 
         for (int index = 0;
                 index < lines.length;
@@ -66,21 +109,26 @@ public final class CSRValidator {
             while (matcher.find()) {
 
                 String instruction =
-                        matcher.group("instruction")
-                               .toLowerCase();
+                        matcher
+                                .group("instruction")
+                                .toLowerCase();
 
                 String operandsText =
-                        matcher.group("operands");
+                        matcher.group(
+                                "operands");
 
                 String[] operands =
-                        operandsText.split(",");
+                        operandsText.split(
+                                ",");
 
                 String csrOperand =
                         extractCSROperand(
                                 instruction,
                                 operands);
 
-                if (csrOperand == null) {
+                if (csrOperand == null
+                        || csrOperand.isBlank()) {
+
                     continue;
                 }
 
@@ -94,6 +142,10 @@ public final class CSRValidator {
         return diagnostics;
     }
 
+    // =========================================================
+    // CSR OPERAND LOCATION
+    // =========================================================
+
     /**
      * Determines which operand contains the CSR.
      */
@@ -105,7 +157,14 @@ public final class CSRValidator {
          * Instructions such as:
          *
          * csrrw rd, csr, rs1
-         * csrr  rd, csr
+         * csrrs rd, csr, rs1
+         * csrrc rd, csr, rs1
+         *
+         * csrrwi rd, csr, imm
+         * csrrsi rd, csr, imm
+         * csrrci rd, csr, imm
+         *
+         * csrr rd, csr
          *
          * have the CSR as the second operand.
          */
@@ -118,6 +177,7 @@ public final class CSRValidator {
                 || instruction.equals("csrr")) {
 
             if (operands.length >= 2) {
+
                 return cleanOperand(
                         operands[1]);
             }
@@ -126,15 +186,20 @@ public final class CSRValidator {
         }
 
         /*
-         * Pseudo instructions such as:
+         * Pseudo-instructions such as:
          *
          * csrw csr, rs1
          * csrs csr, rs1
-         * csrwi csr, value
+         * csrc csr, rs1
+         *
+         * csrwi csr, imm
+         * csrsi csr, imm
+         * csrci csr, imm
          *
          * have the CSR as the first operand.
          */
         if (operands.length >= 1) {
+
             return cleanOperand(
                     operands[0]);
         }
@@ -142,8 +207,16 @@ public final class CSRValidator {
         return null;
     }
 
+    /**
+     * Removes syntax characters that may remain
+     * around an inline-assembly operand.
+     */
     private static String cleanOperand(
             String operand) {
+
+        if (operand == null) {
+            return "";
+        }
 
         return operand
                 .replace("\"", "")
@@ -151,61 +224,29 @@ public final class CSRValidator {
                 .trim();
     }
 
+    // =========================================================
+    // CSR VALIDATION
+    // =========================================================
+
     /**
-     * Validates either a hexadecimal CSR address
-     * or a CSR name.
+     * Validates either a hexadecimal architectural
+     * CSR address or a symbolic CSR name.
      */
     private static void validateCSR(
             String csrOperand,
             int line,
             List<SiwaDiagnostic> diagnostics) {
 
-        SiwaArchitecture architecture =
-                SiwaArchitecture.getInstance();
-
         /*
-         * Numerical CSR address.
+         * Numeric hexadecimal CSR address.
          */
         if (csrOperand.matches(
                 "0[xX][0-9a-fA-F]+")) {
 
-            int address;
-
-            try {
-
-                address =
-                        Integer.parseUnsignedInt(
-                                csrOperand.substring(2),
-                                16);
-
-            } catch (NumberFormatException exception) {
-
-                diagnostics.add(
-                        new SiwaDiagnostic(
-                                SiwaDiagnosticType.ERROR,
-                                "SIWA: Invalid CSR address "
-                                        + csrOperand
-                                        + ".",
-                                line));
-
-                return;
-            }
-
-            SiwaCSR csr =
-                    architecture.getCSRByAddress(
-                            address);
-
-            if (csr == null) {
-
-                diagnostics.add(
-                        new SiwaDiagnostic(
-                                SiwaDiagnosticType.ERROR,
-                                "SIWA: CSR address "
-                                        + csrOperand
-                                        + " is not supported "
-                                        + "by the current SIWA configuration.",
-                                line));
-            }
+            validateNumericCSR(
+                    csrOperand,
+                    line,
+                    diagnostics);
 
             return;
         }
@@ -213,20 +254,317 @@ public final class CSRValidator {
         /*
          * Symbolic CSR name.
          */
+        validateSymbolicCSR(
+                csrOperand,
+                line,
+                diagnostics);
+    }
+
+    /**
+     * Validates a hexadecimal architectural
+     * CSR address.
+     */
+    private static void validateNumericCSR(
+            String csrOperand,
+            int line,
+            List<SiwaDiagnostic> diagnostics) {
+
+        int address;
+
+        try {
+
+            address =
+                    Integer.parseUnsignedInt(
+                            csrOperand.substring(2),
+                            16);
+
+        } catch (NumberFormatException exception) {
+
+            diagnostics.add(
+                    new SiwaDiagnostic(
+                            SiwaDiagnosticType.ERROR,
+                            "SIWA: Invalid CSR address "
+                                    + csrOperand
+                                    + ".",
+                            line));
+
+            return;
+        }
+
+        SiwaArchitecture architecture =
+                SiwaArchitecture.getInstance();
+
+        /*
+         * Use complete CSR metadata.
+         *
+         * This is intentionally NOT getCSRByAddress(),
+         * because that compatibility method hides
+         * NOT_IMPLEMENTED CSR entries.
+         */
         SiwaCSR csr =
-                architecture.getCSRByName(
-                        csrOperand);
+                architecture
+                        .getCSRMetadataByAddress(
+                                address);
+
+        if (csr != null) {
+
+            validateResolvedCSR(
+                    csr,
+                    formatAddress(
+                            address),
+                    line,
+                    diagnostics);
+
+            return;
+        }
+
+        /*
+         * The supplied value is not an architectural
+         * CSR address.
+         *
+         * Check whether the user accidentally supplied
+         * an internal SIWA CSR-bank index.
+         */
+        SiwaCSR internalIndexMatch =
+                findCSRByInternalIndex(
+                        architecture,
+                        address);
+
+        if (internalIndexMatch != null) {
+
+            diagnostics.add(
+                    new SiwaDiagnostic(
+                            SiwaDiagnosticType.ERROR,
+                            "SIWA: CSR address "
+                                    + formatAddress(
+                                            address)
+                                    + " is not a valid "
+                                    + "architectural CSR address. "
+                                    + "It matches the internal SIWA "
+                                    + "index of '"
+                                    + internalIndexMatch.getName()
+                                    + "'. Use architectural address "
+                                    + formatAddress(
+                                            internalIndexMatch
+                                                    .getArchitecturalAddress())
+                                    + " instead.",
+                            line));
+
+            return;
+        }
+
+        /*
+         * Strict whitelist:
+         *
+         * Unknown CSR addresses are rejected.
+         *
+         * The plugin intentionally does not reproduce
+         * possible RTL truncation/aliasing behavior.
+         */
+        diagnostics.add(
+                new SiwaDiagnostic(
+                        SiwaDiagnosticType.ERROR,
+                        "SIWA: CSR address "
+                                + formatAddress(
+                                        address)
+                                + " is not recognized by "
+                                + "the current SIWA architecture.",
+                        line));
+    }
+
+    /**
+     * Validates a symbolic CSR name.
+     */
+    private static void validateSymbolicCSR(
+            String csrName,
+            int line,
+            List<SiwaDiagnostic> diagnostics) {
+
+        SiwaArchitecture architecture =
+                SiwaArchitecture.getInstance();
+
+        /*
+         * Use the complete metadata list so
+         * NOT_IMPLEMENTED names can be distinguished
+         * from completely unknown names.
+         */
+        SiwaCSR csr =
+                architecture
+                        .getCSRMetadataByName(
+                                csrName);
 
         if (csr == null) {
 
             diagnostics.add(
                     new SiwaDiagnostic(
-                            SiwaDiagnosticType.WARNING,
+                            SiwaDiagnosticType.ERROR,
                             "SIWA: CSR '"
-                                    + csrOperand
-                                    + "' is not recognized "
-                                    + "by the current SIWA configuration.",
+                                    + csrName
+                                    + "' is not recognized by "
+                                    + "the current SIWA architecture.",
                             line));
+
+            return;
         }
+
+        validateResolvedCSR(
+                csr,
+                "'"
+                        + csr.getName()
+                        + "'",
+                line,
+                diagnostics);
+    }
+
+    // =========================================================
+    // STATUS POLICY
+    // =========================================================
+
+    /**
+     * Applies the SIWA CSR status policy.
+     *
+     * CURRENT
+     *     No diagnostic.
+     *
+     * LEGACY
+     *     Warning.
+     *
+     * NOT_IMPLEMENTED
+     *     Error.
+     */
+    private static void validateResolvedCSR(
+            SiwaCSR csr,
+            String displayedOperand,
+            int line,
+            List<SiwaDiagnostic> diagnostics) {
+
+        if (csr == null
+                || csr.getStatus() == null) {
+
+            diagnostics.add(
+                    new SiwaDiagnostic(
+                            SiwaDiagnosticType.ERROR,
+                            "SIWA: CSR "
+                                    + displayedOperand
+                                    + " has incomplete architecture "
+                                    + "metadata.",
+                            line));
+
+            return;
+        }
+
+        switch (csr.getStatus()) {
+
+            case CURRENT:
+
+                /*
+                 * Valid current CSR.
+                 */
+                return;
+
+            case LEGACY:
+
+                diagnostics.add(
+                        new SiwaDiagnostic(
+                                SiwaDiagnosticType.WARNING,
+                                "SIWA: CSR "
+                                        + displayedOperand
+                                        + " ('"
+                                        + csr.getName()
+                                        + "', "
+                                        + formatAddress(
+                                                csr.getArchitecturalAddress())
+                                        + ") is legacy/deprecated "
+                                        + "in the current SIWA architecture.",
+                                line));
+
+                return;
+
+            case NOT_IMPLEMENTED:
+
+                diagnostics.add(
+                        new SiwaDiagnostic(
+                                SiwaDiagnosticType.ERROR,
+                                "SIWA: CSR "
+                                        + displayedOperand
+                                        + " ('"
+                                        + csr.getName()
+                                        + "', "
+                                        + formatAddress(
+                                                csr.getArchitecturalAddress())
+                                        + ") is not implemented "
+                                        + "by the current SIWA architecture.",
+                                line));
+
+                return;
+
+            default:
+
+                diagnostics.add(
+                        new SiwaDiagnostic(
+                                SiwaDiagnosticType.ERROR,
+                                "SIWA: CSR "
+                                        + displayedOperand
+                                        + " has an unsupported "
+                                        + "architecture status.",
+                                line));
+        }
+    }
+
+    // =========================================================
+    // INTERNAL INDEX CHECK
+    // =========================================================
+
+    /**
+     * Finds a CSR whose SIWA internal bank index
+     * matches the supplied value.
+     *
+     * This method is used only to provide a better
+     * diagnostic when a programmer accidentally uses
+     * the internal index as the software-visible
+     * CSR address.
+     */
+    private static SiwaCSR findCSRByInternalIndex(
+            SiwaArchitecture architecture,
+            int value) {
+
+        for (SiwaCSR csr
+                : architecture.getAllCSRs()) {
+
+            Integer internalIndex =
+                    csr.getInternalIndex();
+
+            if (internalIndex != null
+                    && internalIndex == value) {
+
+                return csr;
+            }
+        }
+
+        return null;
+    }
+
+    // =========================================================
+    // FORMATTING
+    // =========================================================
+
+    /**
+     * Formats CSR addresses as the 12-bit style
+     * normally used by RISC-V CSR notation.
+     */
+    private static String formatAddress(
+            int address) {
+
+        if (address >= 0
+                && address <= 0xFFF) {
+
+            return String.format(
+                    "0x%03X",
+                    address);
+        }
+
+        return String.format(
+                "0x%X",
+                address);
     }
 }
