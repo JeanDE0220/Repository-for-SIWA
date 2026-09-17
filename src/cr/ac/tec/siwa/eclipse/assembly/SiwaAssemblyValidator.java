@@ -4,30 +4,37 @@ package cr.ac.tec.siwa.eclipse.assembly;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
+
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import cr.ac.tec.siwa.eclipse.core.SiwaArchitecture;
+
 import cr.ac.tec.siwa.eclipse.validation.SiwaDiagnostic;
 import cr.ac.tec.siwa.eclipse.validation.SiwaDiagnosticType;
 
 /**
- * Validates assembly instructions according to the
- * instruction set supported by SIWA.
+ * Validates Assembly source according to the current
+ * SIWA hardware profile and the accepted GNU assembler
+ * syntax profile.
+ *
+ * Stage 19.5-D:
+ *
+ * The validator explicitly distinguishes:
+ *
+ * 1. SIWA hardware instruction
+ * 2. GNU pseudo-instruction
+ * 3. GNU assembler directive
+ *
+ * Hardware instructions come from SiwaArchitecture.
+ *
+ * Pseudo-instructions and directives come from
+ * SiwaAssemblySyntax.
  */
 public final class SiwaAssemblyValidator {
 
-    /*
-     * Detects inline assembly blocks in C code.
-     *
-     * Examples:
-     *
-     * asm("addi x5, x0, 1");
-     *
-     * __asm__ volatile(
-     *     "addi x5, x0, 1"
-     * );
+    /**
+     * Detects GCC-style inline assembly blocks in C.
      */
     private static final Pattern INLINE_ASM_PATTERN =
             Pattern.compile(
@@ -40,7 +47,7 @@ public final class SiwaAssemblyValidator {
                     + "\\s*;",
                     Pattern.DOTALL);
 
-    /*
+    /**
      * Extracts C string literals from an inline
      * assembly block.
      */
@@ -48,46 +55,35 @@ public final class SiwaAssemblyValidator {
             Pattern.compile(
                     "\"(?<text>(?:\\\\.|[^\"\\\\])*)\"");
 
-    /*
-     * GNU assembler pseudo-instructions.
-     *
-     * These are intentionally kept separate from
-     * the physical SIWA instruction set because the
-     * assembler may translate them into one or more
-     * real instructions.
-     */
-    private static final Set<String> PSEUDO_INSTRUCTIONS =
-            Set.of(
-                    "nop",
-                    "li",
-                    "mv",
-                    "j",
-                    "jr",
-                    "ret",
-                    "call",
-                    "la",
-
-                    "csrr",
-                    "csrw",
-                    "csrs",
-                    "csrc",
-                    "csrwi",
-                    "csrsi",
-                    "csrci");
-
     /**
-     * Utility class.
+     * Label syntax.
+     *
+     * Supports ordinary labels:
+     *
+     * loop:
+     * _start:
+     * .L1:
+     *
+     * and numeric local labels:
+     *
+     * 1:
+     * 2:
      */
+    private static final Pattern LEADING_LABEL_PATTERN =
+            Pattern.compile(
+                    "^(?:"
+                    + "[A-Za-z_.$][A-Za-z0-9_.$]*"
+                    + "|"
+                    + "[0-9]+"
+                    + ")"
+                    + ":\\s*");
+
     private SiwaAssemblyValidator() {
-        // No instances are required.
+        // Utility class.
     }
 
     /**
-     * Validates assembly according to the source file type.
-     *
-     * @param sourceCode source code
-     * @param fileExtension file extension
-     * @return assembly diagnostics
+     * Validates Assembly according to source-file type.
      */
     public static List<SiwaDiagnostic> validate(
             String sourceCode,
@@ -96,11 +92,18 @@ public final class SiwaAssemblyValidator {
         List<SiwaDiagnostic> diagnostics =
                 new ArrayList<>();
 
+        if (sourceCode == null
+                || sourceCode.isBlank()) {
+
+            return diagnostics;
+        }
+
         /*
-         * Standalone assembly file.
+         * Standalone Assembly source.
          */
         if (fileExtension != null
-                && fileExtension.equalsIgnoreCase("s")) {
+                && fileExtension.equalsIgnoreCase(
+                        "s")) {
 
             validateAssemblyFile(
                     sourceCode,
@@ -110,9 +113,8 @@ public final class SiwaAssemblyValidator {
         }
 
         /*
-         * C or header file:
-         * only analyze assembly contained inside
-         * asm / __asm__ blocks.
+         * C / header source:
+         * inspect only inline Assembly.
          */
         validateInlineAssembly(
                 sourceCode,
@@ -121,18 +123,18 @@ public final class SiwaAssemblyValidator {
         return diagnostics;
     }
 
-    /**
-     * Validates an entire .S/.s assembly file.
-     *
-     * @param sourceCode assembly source code
-     * @param diagnostics destination diagnostic list
-     */
+    // =========================================================
+    // STANDALONE ASSEMBLY
+    // =========================================================
+
     private static void validateAssemblyFile(
             String sourceCode,
             List<SiwaDiagnostic> diagnostics) {
 
         String[] lines =
-                sourceCode.split("\\R", -1);
+                sourceCode.split(
+                        "\\R",
+                        -1);
 
         for (int index = 0;
                 index < lines.length;
@@ -145,18 +147,10 @@ public final class SiwaAssemblyValidator {
         }
     }
 
-    /**
-     * Finds and validates inline assembly contained
-     * inside C source code.
-     *
-     * Only the assembly template is analyzed.
-     *
-     * GCC output operands, input operands, constraints
-     * and clobbers are intentionally ignored.
-     *
-     * @param sourceCode C source code
-     * @param diagnostics destination diagnostic list
-     */
+    // =========================================================
+    // INLINE ASSEMBLY
+    // =========================================================
+
     private static void validateInlineAssembly(
             String sourceCode,
             List<SiwaDiagnostic> diagnostics) {
@@ -168,23 +162,12 @@ public final class SiwaAssemblyValidator {
         while (asmMatcher.find()) {
 
             String body =
-                    asmMatcher.group("body");
+                    asmMatcher.group(
+                            "body");
 
-            /*
-             * GCC extended assembly normally has
-             * this structure:
-             *
-             * asm(
-             *     "assembly template"
-             *     : output operands
-             *     : input operands
-             *     : clobbers
-             * );
-             *
-             * Only the first part is Assembly code.
-             */
             String assemblyTemplate =
-                    extractAssemblyTemplate(body);
+                    extractAssemblyTemplate(
+                            body);
 
             Matcher stringMatcher =
                     STRING_PATTERN.matcher(
@@ -194,11 +177,14 @@ public final class SiwaAssemblyValidator {
 
                 String assembly =
                         decodeCString(
-                                stringMatcher.group("text"));
+                                stringMatcher.group(
+                                        "text"));
 
                 int sourceOffset =
-                        asmMatcher.start("body")
-                        + stringMatcher.start("text");
+                        asmMatcher.start(
+                                "body")
+                        + stringMatcher.start(
+                                "text");
 
                 int sourceLine =
                         getLineNumber(
@@ -206,7 +192,9 @@ public final class SiwaAssemblyValidator {
                                 sourceOffset);
 
                 String[] assemblyLines =
-                        assembly.split("\\R", -1);
+                        assembly.split(
+                                "\\R",
+                                -1);
 
                 for (int index = 0;
                         index < assemblyLines.length;
@@ -222,63 +210,43 @@ public final class SiwaAssemblyValidator {
     }
 
     /**
-     * Extracts only the assembly template from a GCC
-     * extended asm block.
-     *
-     * The first colon found outside a C string literal
-     * marks the beginning of the operand constraints.
-     *
-     * Example:
-     *
-     * "csrr %0, mstatus"
-     * : "=r"(value)
-     *
-     * Only:
-     *
-     * "csrr %0, mstatus"
-     *
-     * is returned.
-     *
-     * @param body contents inside asm(...)
-     * @return assembly template portion
+     * Extracts only the Assembly template portion
+     * from GCC extended asm.
      */
     private static String extractAssemblyTemplate(
             String body) {
 
-        boolean insideString = false;
-        boolean escaped = false;
+        boolean insideString =
+                false;
+
+        boolean escaped =
+                false;
 
         for (int index = 0;
                 index < body.length();
                 index++) {
 
             char character =
-                    body.charAt(index);
+                    body.charAt(
+                            index);
 
-            /*
-             * Previous character was an escape
-             * character inside a string.
-             */
             if (escaped) {
 
-                escaped = false;
+                escaped =
+                        false;
+
                 continue;
             }
 
-            /*
-             * Detect escaped characters inside
-             * C strings.
-             */
             if (character == '\\'
                     && insideString) {
 
-                escaped = true;
+                escaped =
+                        true;
+
                 continue;
             }
 
-            /*
-             * Enter or leave a C string literal.
-             */
             if (character == '"') {
 
                 insideString =
@@ -288,8 +256,8 @@ public final class SiwaAssemblyValidator {
             }
 
             /*
-             * In GCC extended asm, a colon outside
-             * a string starts the operand section.
+             * The first colon outside a C string begins
+             * GCC extended-asm operands.
              */
             if (character == ':'
                     && !insideString) {
@@ -300,123 +268,132 @@ public final class SiwaAssemblyValidator {
             }
         }
 
-        /*
-         * Basic asm without operands.
-         */
         return body;
     }
 
-    /**
-     * Validates one assembly source line.
-     *
-     * @param sourceLine assembly line
-     * @param lineNumber original source line
-     * @param diagnostics destination diagnostic list
-     */
+    // =========================================================
+    // LINE CLASSIFICATION
+    // =========================================================
+
     private static void validateAssemblyLine(
             String sourceLine,
             int lineNumber,
             List<SiwaDiagnostic> diagnostics) {
 
         String line =
-                removeComment(sourceLine).trim();
+                removeComment(
+                        sourceLine)
+                        .trim();
 
         if (line.isEmpty()) {
+
             return;
         }
 
-        /*
-         * Remove labels such as:
-         *
-         * start:
-         *
-         * or:
-         *
-         * loop: addi x1, x1, 1
-         */
         line =
-                removeLeadingLabels(line);
+                removeLeadingLabels(
+                        line);
 
         if (line.isEmpty()) {
-            return;
-        }
 
-        /*
-         * Ignore assembler directives:
-         *
-         * .text
-         * .section
-         * .globl
-         * .align
-         * .word
-         */
-        if (line.startsWith(".")) {
             return;
         }
 
         String[] parts =
-                line.split("\\s+", 2);
+                line.split(
+                        "\\s+",
+                        2);
 
-        String mnemonic =
+        String token =
                 parts[0]
                         .trim()
                         .toLowerCase();
 
-        if (mnemonic.isEmpty()) {
+        if (token.isEmpty()) {
+
             return;
         }
 
+        SiwaAssemblySyntax syntax =
+                SiwaAssemblySyntax
+                        .getInstance();
+
         /*
-         * GNU assembler pseudo-instruction.
+         * GNU assembler directive.
          */
-        if (PSEUDO_INSTRUCTIONS.contains(
-                mnemonic)) {
+        if (token.startsWith(".")) {
+
+            if (syntax.isDirective(
+                    token)) {
+
+                return;
+            }
+
+            /*
+             * We do not classify an unknown directive
+             * as a SIWA hardware instruction.
+             *
+             * The assembler may support additional GNU
+             * directives beyond the verified SIWA corpus,
+             * therefore this is a WARNING instead of an
+             * architectural ERROR.
+             */
+            diagnostics.add(
+                    new SiwaDiagnostic(
+                            SiwaDiagnosticType.WARNING,
+                            "SIWA: Assembler directive '"
+                                    + token
+                                    + "' is not part of the "
+                                    + "currently verified SIWA "
+                                    + "Assembly directive profile.",
+                            lineNumber));
 
             return;
         }
 
         /*
-         * Real SIWA instruction.
+         * GNU pseudo-instruction.
+         */
+        if (syntax.isPseudoInstruction(
+                token)) {
+
+            return;
+        }
+
+        /*
+         * Real SIWA hardware instruction.
          */
         if (SiwaArchitecture
                 .getInstance()
                 .getInstructionByName(
-                        mnemonic) != null) {
+                        token) != null) {
 
             return;
         }
 
         /*
-         * Instruction was not found in either the
-         * SIWA instruction set or the accepted
-         * pseudo-instruction set.
+         * Unsupported Assembly mnemonic.
          */
         diagnostics.add(
                 new SiwaDiagnostic(
                         SiwaDiagnosticType.ERROR,
                         "SIWA: Assembly instruction '"
-                                + mnemonic
+                                + token
                                 + "' is not supported "
                                 + "by the current SIWA configuration.",
                         lineNumber));
     }
 
-    /**
-     * Removes assembly comments from a line.
-     *
-     * Supported comment forms:
-     *
-     * # comment
-     * // comment
-     *
-     * @param line assembly line
-     * @return line without comment
-     */
+    // =========================================================
+    // COMMENTS / LABELS
+    // =========================================================
+
     private static String removeComment(
             String line) {
 
         int hashIndex =
-                line.indexOf('#');
+                line.indexOf(
+                        '#');
 
         if (hashIndex >= 0) {
 
@@ -427,7 +404,8 @@ public final class SiwaAssemblyValidator {
         }
 
         int slashIndex =
-                line.indexOf("//");
+                line.indexOf(
+                        "//");
 
         if (slashIndex >= 0) {
 
@@ -440,66 +418,72 @@ public final class SiwaAssemblyValidator {
         return line;
     }
 
-    /**
-     * Removes one or more labels from the beginning
-     * of an assembly line.
-     *
-     * @param line assembly line
-     * @return assembly line without leading labels
-     */
     private static String removeLeadingLabels(
             String line) {
 
-        String result = line;
+        String result =
+                line;
 
-        while (result.matches(
-                "^[A-Za-z_.$][A-Za-z0-9_.$]*:.*")) {
+        while (true) {
+
+            Matcher matcher =
+                    LEADING_LABEL_PATTERN.matcher(
+                            result);
+
+            if (!matcher.find()) {
+
+                break;
+            }
 
             result =
-                    result.replaceFirst(
-                            "^[A-Za-z_.$][A-Za-z0-9_.$]*:\\s*",
-                            "");
+                    result.substring(
+                            matcher.end())
+                            .trim();
+
+            if (result.isEmpty()) {
+
+                break;
+            }
         }
 
-        return result.trim();
+        return result;
     }
 
-    /**
-     * Decodes common escape sequences contained
-     * in C inline assembly strings.
-     *
-     * @param text C string contents
-     * @return decoded assembly text
-     */
+    // =========================================================
+    // C STRING UTILITIES
+    // =========================================================
+
     private static String decodeCString(
             String text) {
 
         return text
-                .replace("\\n", "\n")
-                .replace("\\t", "\t")
-                .replace("\\\"", "\"")
-                .replace("\\\\", "\\");
+                .replace(
+                        "\\n",
+                        "\n")
+                .replace(
+                        "\\t",
+                        "\t")
+                .replace(
+                        "\\\"",
+                        "\"")
+                .replace(
+                        "\\\\",
+                        "\\");
     }
 
-    /**
-     * Calculates the source line corresponding
-     * to a character offset.
-     *
-     * @param sourceCode complete source code
-     * @param offset character offset
-     * @return one-based line number
-     */
     private static int getLineNumber(
             String sourceCode,
             int offset) {
 
-        int line = 1;
+        int line =
+                1;
 
         for (int index = 0;
                 index < offset;
                 index++) {
 
-            if (sourceCode.charAt(index)
+            if (sourceCode.charAt(
+                    index)
                     == '\n') {
 
                 line++;

@@ -1,0 +1,22 @@
+{
+  "pseudoInstructions": [
+    "nop",
+    "li",
+    "mv",
+    "j",
+    "jr",
+    "ret",
+    "call",
+    "la",
+    "lla",
+    "bnez",
+    "beqz",
+    "csrr",
+    "csrw",
+    "csrs",
+    "csrc",
+    "csrwi",
+    "csrsi",
+    "csrci"
+  ]
+}

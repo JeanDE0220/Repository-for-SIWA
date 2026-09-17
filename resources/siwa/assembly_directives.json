@@ -1,0 +1,17 @@
+{
+  "directives": [
+    ".section",
+    ".globl",
+    ".global",
+    ".equ",
+    ".rept",
+    ".endr",
+    ".fill",
+    ".word",
+    ".org",
+    ".text",
+    ".data",
+    ".align",
+    ".option"
+  ]
+}
