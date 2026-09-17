@@ -2,6 +2,7 @@
 
 package cr.ac.tec.siwa.eclipse.memory;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -21,6 +22,7 @@ import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.TreeViewer;
 
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.SashForm;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
@@ -42,6 +44,38 @@ import cr.ac.tec.siwa.eclipse.model.SiwaMemoryRegion;
  * Eclipse View that displays the SIWA memory map
  * and relates C memory accesses to SIWA architecture
  * regions.
+ *
+ * Stage 19.5-C:
+ *
+ * The View consumes the enriched memory architecture
+ * introduced in Stage 19.5-A.
+ *
+ * The main interface is divided into two horizontal,
+ * user-resizable columns:
+ *
+ * LEFT:
+ *     SIWA Memory Regions
+ *
+ * RIGHT:
+ *     Current C Mapping
+ *
+ * The View displays:
+ *
+ * - architectural range
+ * - region type
+ * - permissions
+ * - supported access widths
+ * - alignment policy
+ * - bus endpoint
+ * - routing-window information
+ * - physical capacity when known
+ * - backing physical memory
+ * - known RTL/design issues
+ * - endpoint-specific access semantics
+ *
+ * The View does not define architectural addresses
+ * itself. All architecture information comes from
+ * SiwaArchitecture / memory.json.
  */
 public final class SiwaMemoryMapView extends ViewPart {
 
@@ -56,7 +90,7 @@ public final class SiwaMemoryMapView extends ViewPart {
      *
      * Examples:
      *
-     * 0x00001000
+     * 0x00000800
      * 0x00800000
      * 0x01FFFFFF
      */
@@ -69,7 +103,7 @@ public final class SiwaMemoryMapView extends ViewPart {
      * declarations.
      *
      * This is used only to indicate that a variable
-     * will probably be located in RAM.
+     * will probably be located in DATA memory.
      *
      * The exact address cannot be known until the
      * linking stage.
@@ -91,12 +125,21 @@ public final class SiwaMemoryMapView extends ViewPart {
                     + "\\*?\\s*"
                     + "[A-Za-z_][A-Za-z0-9_]*");
 
-    /*
-     * Memory region tree.
+    // =========================================================
+    // UI FIELDS
+    // =========================================================
+
+    /**
+     * Main two-column resizable container.
+     */
+    private SashForm mainSashForm;
+
+    /**
+     * Memory-region tree.
      */
     private TreeViewer memoryViewer;
 
-    /*
+    /**
      * Current C mapping information.
      */
     private Label sourceLabel;
@@ -104,17 +147,26 @@ public final class SiwaMemoryMapView extends ViewPart {
     private Label regionLabel;
     private Label rangeLabel;
     private Label typeLabel;
+
+    private Label permissionsLabel;
+    private Label accessWidthsLabel;
+    private Label endpointLabel;
+    private Label alignmentLabel;
+    private Label issuesLabel;
+
     private Label statusLabel;
 
-    /*
-     * Currently monitored C editor.
-     */
+    // =========================================================
+    // CURRENTLY MONITORED EDITOR
+    // =========================================================
+
     private ITextEditor trackedEditor;
     private IDocument trackedDocument;
 
-    /*
-     * Editor listeners.
-     */
+    // =========================================================
+    // EDITOR LISTENERS
+    // =========================================================
+
     private IDocumentListener documentListener;
 
     private org.eclipse.jface.viewers.ISelectionChangedListener
@@ -128,6 +180,18 @@ public final class SiwaMemoryMapView extends ViewPart {
 
     /**
      * Creates the contents of the SIWA Memory Map View.
+     *
+     * Stage 19.5-C UI:
+     *
+     * The View is split horizontally using SashForm.
+     *
+     * Left:
+     * SIWA Memory Regions
+     *
+     * Right:
+     * Current C Mapping
+     *
+     * The separator can be moved by the user.
      */
     @Override
     public void createPartControl(
@@ -139,16 +203,49 @@ public final class SiwaMemoryMapView extends ViewPart {
                         false));
 
         /*
-         * Top:
-         * expandable SIWA memory map.
+         * Main two-column resizable container.
          */
-        createMemoryMapSection(parent);
+        mainSashForm =
+                new SashForm(
+                        parent,
+                        SWT.HORIZONTAL);
+
+        mainSashForm.setLayoutData(
+                new GridData(
+                        SWT.FILL,
+                        SWT.FILL,
+                        true,
+                        true));
 
         /*
-         * Bottom:
-         * current C mapping information.
+         * LEFT COLUMN:
+         *
+         * Expandable SIWA memory map.
          */
-        createCurrentMappingSection(parent);
+        createMemoryMapSection(
+                mainSashForm);
+
+        /*
+         * RIGHT COLUMN:
+         *
+         * Current C mapping information.
+         */
+        createCurrentMappingSection(
+                mainSashForm);
+
+        /*
+         * Initial proportion:
+         *
+         * 55% -> SIWA Memory Regions
+         * 45% -> Current C Mapping
+         *
+         * The user can drag the divider at runtime.
+         */
+        mainSashForm.setWeights(
+                new int[] {
+                        55,
+                        45
+                });
 
         /*
          * Listen for editor changes.
@@ -164,7 +261,8 @@ public final class SiwaMemoryMapView extends ViewPart {
                         .getPage()
                         .getActiveEditor();
 
-        attachEditor(activeEditor);
+        attachEditor(
+                activeEditor);
     }
 
     // =========================================================
@@ -173,6 +271,9 @@ public final class SiwaMemoryMapView extends ViewPart {
 
     /**
      * Creates the expandable SIWA memory-region tree.
+     *
+     * This section occupies the LEFT side of the
+     * horizontal SashForm.
      */
     private void createMemoryMapSection(
             Composite parent) {
@@ -185,13 +286,12 @@ public final class SiwaMemoryMapView extends ViewPart {
         group.setText(
                 "SIWA Memory Regions");
 
-        group.setLayoutData(
-                new GridData(
-                        SWT.FILL,
-                        SWT.FILL,
-                        true,
-                        true));
-
+        /*
+         * The Group is a direct child of SashForm.
+         *
+         * SashForm controls the outer size, while the
+         * GridLayout controls the content inside.
+         */
         group.setLayout(
                 new GridLayout(
                         1,
@@ -211,7 +311,14 @@ public final class SiwaMemoryMapView extends ViewPart {
                         true,
                         true);
 
-        viewerData.heightHint = 240;
+        /*
+         * Minimum practical height.
+         *
+         * The SashForm itself still controls the
+         * available area.
+         */
+        viewerData.heightHint =
+                280;
 
         memoryViewer
                 .getTree()
@@ -246,6 +353,9 @@ public final class SiwaMemoryMapView extends ViewPart {
     /**
      * Creates the section that displays the memory
      * relationship of the C code near the cursor.
+     *
+     * This section occupies the RIGHT side of the
+     * horizontal SashForm.
      */
     private void createCurrentMappingSection(
             Composite parent) {
@@ -258,13 +368,11 @@ public final class SiwaMemoryMapView extends ViewPart {
         group.setText(
                 "Current C Mapping");
 
-        group.setLayoutData(
-                new GridData(
-                        SWT.FILL,
-                        SWT.CENTER,
-                        true,
-                        false));
-
+        /*
+         * Two internal columns:
+         *
+         * field name | field value
+         */
         group.setLayout(
                 new GridLayout(
                         2,
@@ -275,42 +383,88 @@ public final class SiwaMemoryMapView extends ViewPart {
                 "Source:");
 
         sourceLabel =
-                createValueLabel(group);
+                createValueLabel(
+                        group);
 
         createNameLabel(
                 group,
                 "Detected address:");
 
         addressLabel =
-                createValueLabel(group);
+                createValueLabel(
+                        group);
 
         createNameLabel(
                 group,
                 "Memory region:");
 
         regionLabel =
-                createValueLabel(group);
+                createValueLabel(
+                        group);
 
         createNameLabel(
                 group,
                 "Range:");
 
         rangeLabel =
-                createValueLabel(group);
+                createValueLabel(
+                        group);
 
         createNameLabel(
                 group,
                 "Type:");
 
         typeLabel =
-                createValueLabel(group);
+                createValueLabel(
+                        group);
+
+        createNameLabel(
+                group,
+                "Permissions:");
+
+        permissionsLabel =
+                createValueLabel(
+                        group);
+
+        createNameLabel(
+                group,
+                "Access widths:");
+
+        accessWidthsLabel =
+                createValueLabel(
+                        group);
+
+        createNameLabel(
+                group,
+                "Endpoint:");
+
+        endpointLabel =
+                createValueLabel(
+                        group);
+
+        createNameLabel(
+                group,
+                "Alignment:");
+
+        alignmentLabel =
+                createValueLabel(
+                        group);
+
+        createNameLabel(
+                group,
+                "Known issues:");
+
+        issuesLabel =
+                createValueLabel(
+                        group);
 
         createNameLabel(
                 group,
                 "Status:");
 
         statusLabel =
-                createValueLabel(group);
+                createValueLabel(
+                        group);
 
         showNoEditor();
     }
@@ -327,7 +481,19 @@ public final class SiwaMemoryMapView extends ViewPart {
                         parent,
                         SWT.NONE);
 
-        label.setText(text);
+        label.setText(
+                text);
+
+        /*
+         * Keep field names aligned at the top when
+         * the value wraps to multiple lines.
+         */
+        label.setLayoutData(
+                new GridData(
+                        SWT.LEFT,
+                        SWT.TOP,
+                        false,
+                        false));
     }
 
     /**
@@ -341,12 +507,23 @@ public final class SiwaMemoryMapView extends ViewPart {
                         parent,
                         SWT.WRAP);
 
-        label.setLayoutData(
+        GridData layoutData =
                 new GridData(
                         SWT.FILL,
-                        SWT.CENTER,
+                        SWT.TOP,
                         true,
-                        false));
+                        false);
+
+        /*
+         * Prevent the right column from forcing an
+         * unnecessarily wide View when long known-issue
+         * names are displayed.
+         */
+        layoutData.widthHint =
+                260;
+
+        label.setLayoutData(
+                layoutData);
 
         label.setText("-");
 
@@ -371,7 +548,8 @@ public final class SiwaMemoryMapView extends ViewPart {
                             IWorkbenchPartReference partRef) {
 
                         attachEditor(
-                                partRef.getPart(false));
+                                partRef.getPart(
+                                        false));
                     }
 
                     @Override
@@ -379,7 +557,8 @@ public final class SiwaMemoryMapView extends ViewPart {
                             IWorkbenchPartReference partRef) {
 
                         attachEditor(
-                                partRef.getPart(false));
+                                partRef.getPart(
+                                        false));
                     }
 
                     @Override
@@ -387,11 +566,13 @@ public final class SiwaMemoryMapView extends ViewPart {
                             IWorkbenchPartReference partRef) {
 
                         IWorkbenchPart part =
-                                partRef.getPart(false);
+                                partRef.getPart(
+                                        false);
 
                         if (part == trackedEditor) {
 
                             detachEditor();
+
                             showNoEditor();
                         }
                     }
@@ -401,7 +582,8 @@ public final class SiwaMemoryMapView extends ViewPart {
                             IWorkbenchPartReference partRef) {
 
                         attachEditor(
-                                partRef.getPart(false));
+                                partRef.getPart(
+                                        false));
                     }
 
                     @Override
@@ -467,7 +649,8 @@ public final class SiwaMemoryMapView extends ViewPart {
          * For this version we only monitor
          * C and header files.
          */
-        if (!isCSourceFile(file)) {
+        if (!isCSourceFile(
+                file)) {
 
             return;
         }
@@ -479,6 +662,7 @@ public final class SiwaMemoryMapView extends ViewPart {
         if (trackedEditor == textEditor) {
 
             updateCurrentMapping();
+
             return;
         }
 
@@ -494,24 +678,18 @@ public final class SiwaMemoryMapView extends ViewPart {
                 textEditor
                         .getDocumentProvider()
                         .getDocument(
-                                textEditor.getEditorInput());
+                                textEditor
+                                        .getEditorInput());
 
         if (trackedDocument == null) {
 
             showNoEditor();
+
             return;
         }
 
         /*
          * Detect modifications in the source code.
-         *
-         * Example:
-         *
-         * 0x00800000
-         *
-         * becomes:
-         *
-         * 0x00003000
          */
         documentListener =
                 new IDocumentListener() {
@@ -538,9 +716,11 @@ public final class SiwaMemoryMapView extends ViewPart {
          * Detect cursor movement.
          */
         selectionListener =
-                event -> asyncUpdate();
+                event ->
+                        asyncUpdate();
 
-        if (trackedEditor.getSelectionProvider()
+        if (trackedEditor
+                .getSelectionProvider()
                 != null) {
 
             trackedEditor
@@ -580,11 +760,17 @@ public final class SiwaMemoryMapView extends ViewPart {
                             selectionListener);
         }
 
-        trackedEditor = null;
-        trackedDocument = null;
+        trackedEditor =
+                null;
 
-        documentListener = null;
-        selectionListener = null;
+        trackedDocument =
+                null;
+
+        documentListener =
+                null;
+
+        selectionListener =
+                null;
     }
 
     /**
@@ -594,7 +780,9 @@ public final class SiwaMemoryMapView extends ViewPart {
 
         if (getSite() == null
                 || getSite().getShell() == null
-                || getSite().getShell().isDisposed()) {
+                || getSite()
+                        .getShell()
+                        .isDisposed()) {
 
             return;
         }
@@ -622,6 +810,7 @@ public final class SiwaMemoryMapView extends ViewPart {
                 || sourceLabel.isDisposed()) {
 
             showNoEditor();
+
             return;
         }
 
@@ -629,13 +818,16 @@ public final class SiwaMemoryMapView extends ViewPart {
                 resolveEditorFile(
                         trackedEditor);
 
-        if (!isCSourceFile(file)) {
+        if (!isCSourceFile(
+                file)) {
 
             showNoEditor();
+
             return;
         }
 
-        if (trackedEditor.getSelectionProvider()
+        if (trackedEditor
+                .getSelectionProvider()
                 == null) {
 
             showNoMapping(
@@ -711,11 +903,12 @@ public final class SiwaMemoryMapView extends ViewPart {
              * Second case:
              * ordinary C variable declaration.
              *
-             * We can estimate RAM but cannot know
+             * We can estimate DATA memory but cannot know
              * the exact linked address yet.
              */
             if (VARIABLE_PATTERN
-                    .matcher(currentLine)
+                    .matcher(
+                            currentLine)
                     .find()) {
 
                 showProbableRamMapping();
@@ -764,19 +957,22 @@ public final class SiwaMemoryMapView extends ViewPart {
                                 address);
 
         /*
-         * Address is not currently represented
-         * by the architecture profile.
+         * Address is not represented by the current
+         * architecture model.
          */
         if (region == null) {
 
             regionLabel.setText(
                     "Not defined");
 
-            rangeLabel.setText(
-                    "-");
+            rangeLabel.setText("-");
+            typeLabel.setText("-");
 
-            typeLabel.setText(
-                    "-");
+            permissionsLabel.setText("-");
+            accessWidthsLabel.setText("-");
+            endpointLabel.setText("-");
+            alignmentLabel.setText("-");
+            issuesLabel.setText("-");
 
             statusLabel.setText(
                     "Not mapped in the current SIWA profile");
@@ -784,11 +980,13 @@ public final class SiwaMemoryMapView extends ViewPart {
             memoryViewer.setSelection(
                     StructuredSelection.EMPTY);
 
+            relayoutView();
+
             return;
         }
 
         /*
-         * Known region.
+         * Known architectural region.
          */
         regionLabel.setText(
                 region.getName());
@@ -798,25 +996,50 @@ public final class SiwaMemoryMapView extends ViewPart {
                         region.getStartAddress())
                         + " - "
                         + formatAddress(
-                                region.getEndAddress()));
+                                region.getDeclaredEnd()));
 
         typeLabel.setText(
-                region.getType());
+                region
+                        .getRegionType()
+                        .name());
+
+        permissionsLabel.setText(
+                formatPermissions(
+                        region));
+
+        accessWidthsLabel.setText(
+                formatAccessWidths(
+                        region));
+
+        endpointLabel.setText(
+                region.getBusEndpoint() == null
+                        ? "-"
+                        : region.getBusEndpoint());
+
+        alignmentLabel.setText(
+                region.getAlignmentPolicy() == null
+                        ? "-"
+                        : region
+                                .getAlignmentPolicy()
+                                .name());
+
+        issuesLabel.setText(
+                formatKnownIssues(
+                        region));
 
         if (region.isValid()) {
 
             statusLabel.setText(
-                    "Valid SIWA memory region");
+                    "Valid SIWA architectural region");
 
         } else {
 
             statusLabel.setText(
-                    "INVALID SIWA memory region");
+                    "INVALID for the current SIWA profile");
         }
 
         /*
-         * Highlight the corresponding memory region
-         * in the expandable tree.
+         * Highlight and expand the corresponding region.
          */
         memoryViewer.setSelection(
                 new StructuredSelection(
@@ -826,6 +1049,8 @@ public final class SiwaMemoryMapView extends ViewPart {
         memoryViewer.setExpandedState(
                 region,
                 true);
+
+        relayoutView();
     }
 
     // =========================================================
@@ -840,60 +1065,101 @@ public final class SiwaMemoryMapView extends ViewPart {
      */
     private void showProbableRamMapping() {
 
-        SiwaMemoryRegion ramRegion =
+        SiwaMemoryRegion dataRegion =
                 SiwaArchitecture
                         .getInstance()
                         .getMemoryRegions()
                         .stream()
                         .filter(region ->
-                                "RAM".equalsIgnoreCase(
-                                        region.getType()))
+                                region.getRegionType()
+                                        == SiwaMemoryRegion
+                                                .RegionType
+                                                .DATA_LOCAL)
                         .findFirst()
                         .orElse(null);
 
         addressLabel.setText(
                 "Assigned after linking");
 
-        if (ramRegion == null) {
+        if (dataRegion == null) {
 
             regionLabel.setText(
-                    "RAM (likely)");
+                    "Data memory (likely)");
 
-            rangeLabel.setText(
-                    "-");
-
+            rangeLabel.setText("-");
             typeLabel.setText(
-                    "RAM");
+                    "DATA_LOCAL");
+
+            permissionsLabel.setText("-");
+            accessWidthsLabel.setText("-");
+            endpointLabel.setText("-");
+            alignmentLabel.setText("-");
+            issuesLabel.setText("-");
 
         } else {
 
             regionLabel.setText(
-                    ramRegion.getName()
+                    dataRegion.getName()
                             + " (likely)");
 
             rangeLabel.setText(
                     formatAddress(
-                            ramRegion.getStartAddress())
+                            dataRegion
+                                    .getStartAddress())
                             + " - "
                             + formatAddress(
-                                    ramRegion.getEndAddress()));
+                                    dataRegion
+                                            .getDeclaredEnd()));
 
             typeLabel.setText(
-                    ramRegion.getType());
+                    dataRegion
+                            .getRegionType()
+                            .name());
+
+            permissionsLabel.setText(
+                    formatPermissions(
+                            dataRegion));
+
+            accessWidthsLabel.setText(
+                    formatAccessWidths(
+                            dataRegion));
+
+            endpointLabel.setText(
+                    dataRegion
+                                    .getBusEndpoint()
+                            == null
+                                    ? "-"
+                                    : dataRegion
+                                            .getBusEndpoint());
+
+            alignmentLabel.setText(
+                    dataRegion
+                                    .getAlignmentPolicy()
+                            == null
+                                    ? "-"
+                                    : dataRegion
+                                            .getAlignmentPolicy()
+                                            .name());
+
+            issuesLabel.setText(
+                    formatKnownIssues(
+                            dataRegion));
 
             memoryViewer.setSelection(
                     new StructuredSelection(
-                            ramRegion),
+                            dataRegion),
                     true);
 
             memoryViewer.setExpandedState(
-                    ramRegion,
+                    dataRegion,
                     true);
         }
 
         statusLabel.setText(
-                "Probable mapping only. "
+                "Probable DATA mapping only. "
                         + "Exact address requires linker/ELF data.");
+
+        relayoutView();
     }
 
     // =========================================================
@@ -911,17 +1177,16 @@ public final class SiwaMemoryMapView extends ViewPart {
         sourceLabel.setText(
                 source);
 
-        addressLabel.setText(
-                "-");
+        addressLabel.setText("-");
+        regionLabel.setText("-");
+        rangeLabel.setText("-");
+        typeLabel.setText("-");
 
-        regionLabel.setText(
-                "-");
-
-        rangeLabel.setText(
-                "-");
-
-        typeLabel.setText(
-                "-");
+        permissionsLabel.setText("-");
+        accessWidthsLabel.setText("-");
+        endpointLabel.setText("-");
+        alignmentLabel.setText("-");
+        issuesLabel.setText("-");
 
         statusLabel.setText(
                 message);
@@ -931,6 +1196,8 @@ public final class SiwaMemoryMapView extends ViewPart {
             memoryViewer.setSelection(
                     StructuredSelection.EMPTY);
         }
+
+        relayoutView();
     }
 
     /**
@@ -953,8 +1220,47 @@ public final class SiwaMemoryMapView extends ViewPart {
         rangeLabel.setText("-");
         typeLabel.setText("-");
 
+        permissionsLabel.setText("-");
+        accessWidthsLabel.setText("-");
+        endpointLabel.setText("-");
+        alignmentLabel.setText("-");
+        issuesLabel.setText("-");
+
         statusLabel.setText(
                 "Waiting for C source code.");
+
+        relayoutView();
+    }
+
+    /**
+     * Recalculates the layout after dynamic labels
+     * change their contents.
+     *
+     * This is especially useful for long known-issue
+     * descriptions in the right column.
+     */
+    private void relayoutView() {
+
+        if (mainSashForm == null
+                || mainSashForm.isDisposed()) {
+
+            return;
+        }
+
+        mainSashForm.layout(
+                true,
+                true);
+
+        Composite parent =
+                mainSashForm.getParent();
+
+        if (parent != null
+                && !parent.isDisposed()) {
+
+            parent.layout(
+                    true,
+                    true);
+        }
     }
 
     // =========================================================
@@ -984,8 +1290,8 @@ public final class SiwaMemoryMapView extends ViewPart {
      * This allows the View to understand declarations
      * such as:
      *
-     * volatile uint32_t *uart =
-     *     (volatile uint32_t *)0x00800000;
+     * volatile unsigned int *spi =
+     *     (volatile unsigned int *)0x00800000;
      */
     private static String getContext(
             IDocument document,
@@ -1015,7 +1321,8 @@ public final class SiwaMemoryMapView extends ViewPart {
                             document,
                             line));
 
-            builder.append('\n');
+            builder.append(
+                    '\n');
         }
 
         return builder.toString();
@@ -1059,8 +1366,10 @@ public final class SiwaMemoryMapView extends ViewPart {
                 file.getFileExtension();
 
         return extension != null
-                && (extension.equalsIgnoreCase("c")
-                || extension.equalsIgnoreCase("h"));
+                && (extension.equalsIgnoreCase(
+                        "c")
+                || extension.equalsIgnoreCase(
+                        "h"));
     }
 
     // =========================================================
@@ -1080,7 +1389,7 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Converts a byte count to a more readable
+     * Converts a byte count to a readable
      * representation.
      */
     private static String formatSize(
@@ -1107,12 +1416,113 @@ public final class SiwaMemoryMapView extends ViewPart {
                 + " bytes";
     }
 
+    /**
+     * Formats R/W/X permissions.
+     */
+    private static String formatPermissions(
+            SiwaMemoryRegion region) {
+
+        StringBuilder builder =
+                new StringBuilder();
+
+        if (region.isReadable()) {
+
+            builder.append(
+                    "R");
+        }
+
+        if (region.isWritable()) {
+
+            if (builder.length() > 0) {
+
+                builder.append(
+                        "/");
+            }
+
+            builder.append(
+                    "W");
+        }
+
+        if (region.isExecutable()) {
+
+            if (builder.length() > 0) {
+
+                builder.append(
+                        "/");
+            }
+
+            builder.append(
+                    "X");
+        }
+
+        if (builder.length() == 0) {
+
+            return "None";
+        }
+
+        return builder.toString();
+    }
+
+    /**
+     * Formats supported access widths.
+     */
+    private static String formatAccessWidths(
+            SiwaMemoryRegion region) {
+
+        if (region.getAccessWidths().isEmpty()) {
+
+            return "None";
+        }
+
+        return region
+                .getAccessWidths()
+                .stream()
+                .map(Enum::name)
+                .reduce(
+                        (left, right) ->
+                                left
+                                        + ", "
+                                        + right)
+                .orElse(
+                        "None");
+    }
+
+    /**
+     * Formats known architectural/RTL issues.
+     */
+    private static String formatKnownIssues(
+            SiwaMemoryRegion region) {
+
+        if (region.getKnownIssues().isEmpty()) {
+
+            return "None";
+        }
+
+        return region
+                .getKnownIssues()
+                .stream()
+                .map(issue ->
+                        issue.getId()
+                                + " ["
+                                + issue
+                                        .getStatus()
+                                        .name()
+                                + "]")
+                .reduce(
+                        (left, right) ->
+                                left
+                                        + "; "
+                                        + right)
+                .orElse(
+                        "None");
+    }
+
     // =========================================================
     // TREE CONTENT PROVIDER
     // =========================================================
 
     /**
-     * Provides the expandable children displayed
+     * Provides expandable children displayed
      * for each SIWA memory region.
      */
     private static final class MemoryContentProvider
@@ -1135,34 +1545,171 @@ public final class SiwaMemoryMapView extends ViewPart {
         public Object[] getChildren(
                 Object parentElement) {
 
-            if (parentElement
-                    instanceof SiwaMemoryRegion region) {
+            if (!(parentElement
+                    instanceof SiwaMemoryRegion region)) {
 
-                return new Object[] {
-
-                        "Start: "
-                                + formatAddress(
-                                        region.getStartAddress()),
-
-                        "End: "
-                                + formatAddress(
-                                        region.getEndAddress()),
-
-                        "Size: "
-                                + formatSize(
-                                        region.getSize()),
-
-                        "Type: "
-                                + region.getType(),
-
-                        "Status: "
-                                + (region.isValid()
-                                        ? "Valid"
-                                        : "Invalid")
-                };
+                return new Object[0];
             }
 
-            return new Object[0];
+            List<String> children =
+                    new ArrayList<>();
+
+            children.add(
+                    "Start: "
+                            + formatAddress(
+                                    region
+                                            .getStartAddress()));
+
+            children.add(
+                    "Declared End: "
+                            + formatAddress(
+                                    region
+                                            .getDeclaredEnd()));
+
+            children.add(
+                    "Size: "
+                            + formatSize(
+                                    region
+                                            .getSize()));
+
+            children.add(
+                    "Type: "
+                            + region
+                                    .getRegionType()
+                                    .name());
+
+            children.add(
+                    "Permissions: "
+                            + formatPermissions(
+                                    region));
+
+            children.add(
+                    "Access Widths: "
+                            + formatAccessWidths(
+                                    region));
+
+            children.add(
+                    "Alignment: "
+                            + (region
+                                    .getAlignmentPolicy()
+                                    == null
+                                            ? "-"
+                                            : region
+                                                    .getAlignmentPolicy()
+                                                    .name()));
+
+            if (region.getDescription()
+                    != null
+                    && !region
+                            .getDescription()
+                            .isBlank()) {
+
+                children.add(
+                        "Description: "
+                                + region
+                                        .getDescription());
+            }
+
+            if (region.getBackingMemoryId()
+                    != null) {
+
+                children.add(
+                        "Backing Memory: "
+                                + region
+                                        .getBackingMemoryId());
+            }
+
+            if (region.isRoutingWindow()) {
+
+                children.add(
+                        "Routing Window: Yes");
+
+                if (region
+                        .getRoutingWindowSizeBytes()
+                        != null) {
+
+                    children.add(
+                            "Routing Size: "
+                                    + formatSize(
+                                            region
+                                                    .getRoutingWindowSizeBytes()));
+                }
+            }
+
+            if (region.getPhysicalCapacityBytes()
+                    != null) {
+
+                children.add(
+                        "Physical Capacity: "
+                                + formatSize(
+                                        region
+                                                .getPhysicalCapacityBytes()));
+            }
+
+            if (region.getBusEndpoint()
+                    != null) {
+
+                children.add(
+                        "Bus Endpoint: "
+                                + region
+                                        .getBusEndpoint());
+            }
+
+            for (SiwaMemoryRegion.KnownIssue issue
+                    : region.getKnownIssues()) {
+
+                children.add(
+                        "Known Issue: "
+                                + issue.getId()
+                                + " ["
+                                + issue
+                                        .getStatus()
+                                        .name()
+                                + "]");
+
+                if (issue.getDescription()
+                        != null
+                        && !issue
+                                .getDescription()
+                                .isBlank()) {
+
+                    children.add(
+                            "  "
+                                    + issue
+                                            .getDescription());
+                }
+            }
+
+            for (SiwaMemoryRegion.SpecialAccessSemantic
+                    semantic
+                    : region
+                            .getSpecialAccessSemantics()) {
+
+                children.add(
+                        semantic
+                                .getOperation()
+                                .name()
+                                + " "
+                                + semantic
+                                        .getAccessWidth()
+                                        .name()
+                                + " -> "
+                                + semantic
+                                        .getSemantic()
+                                + " ["
+                                + semantic
+                                        .getRisk()
+                                        .name()
+                                + "]");
+            }
+
+            children.add(
+                    "Status: "
+                            + (region.isValid()
+                                    ? "Valid"
+                                    : "Invalid"));
+
+            return children.toArray();
         }
 
         @Override
@@ -1201,7 +1748,9 @@ public final class SiwaMemoryMapView extends ViewPart {
 
                 return region.getName()
                         + "  ["
-                        + region.getType()
+                        + region
+                                .getRegionType()
+                                .name()
                         + "]"
                         + (region.isValid()
                                 ? ""
@@ -1225,7 +1774,8 @@ public final class SiwaMemoryMapView extends ViewPart {
 
         if (memoryViewer != null
                 && memoryViewer.getControl() != null
-                && !memoryViewer.getControl()
+                && !memoryViewer
+                        .getControl()
                         .isDisposed()) {
 
             memoryViewer
@@ -1251,8 +1801,12 @@ public final class SiwaMemoryMapView extends ViewPart {
                     .removePartListener(
                             partListener);
 
-            partListener = null;
+            partListener =
+                    null;
         }
+
+        mainSashForm =
+                null;
 
         super.dispose();
     }
