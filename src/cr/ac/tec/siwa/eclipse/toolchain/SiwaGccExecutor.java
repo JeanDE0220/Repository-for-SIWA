@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -25,6 +26,8 @@ import org.eclipse.core.resources.IResource;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.Status;
 
+import cr.ac.tec.siwa.eclipse.core.SiwaArchitecture;
+
 /**
  * Executes the configured RISC-V GCC toolchain
  * for SIWA projects.
@@ -35,8 +38,24 @@ import org.eclipse.core.runtime.Status;
  * Stage 20.7:
  * Generates object files from C source files.
  *
- * ISA and ABI configuration are intentionally
- * deferred to Stage 20.8.
+ * Stage 20.8:
+ * Applies the GCC ISA and ABI defined by the
+ * central SIWA architecture profile.
+ *
+ * The target configuration is NOT hardcoded here.
+ *
+ * It is obtained from:
+ *
+ * resources/siwa/architecture.json
+ *              ↓
+ * SiwaArchitecture
+ *              ↓
+ * SiwaGccExecutor
+ *
+ * Current verified SIWA target:
+ *
+ * -march=rv32i_zicsr
+ * -mabi=ilp32
  */
 public final class SiwaGccExecutor {
 
@@ -51,7 +70,109 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.5 - GCC SYNTAX CHECK
+    // STAGE 20.8 - SIWA GCC TARGET
+    // =========================================================
+
+    /**
+     * Returns the GCC -march argument defined by the
+     * central SIWA architecture profile.
+     *
+     * The value itself is not duplicated in Java.
+     *
+     * Example current profile:
+     *
+     * -march=rv32i_zicsr
+     *
+     * @return GCC march command-line argument
+     */
+    private static String getGccMarchFlag() {
+
+        if (SiwaArchitecture
+                .getInstance()
+                .getProfile() == null) {
+
+            throw new IllegalStateException(
+                    "The SIWA architecture profile "
+                            + "is not available.");
+        }
+
+        if (SiwaArchitecture
+                .getInstance()
+                .getProfile()
+                .getIsa() == null) {
+
+            throw new IllegalStateException(
+                    "The SIWA architecture profile "
+                            + "does not define an ISA profile.");
+        }
+
+        String march =
+                SiwaArchitecture
+                        .getInstance()
+                        .getProfile()
+                        .getIsa()
+                        .getGccMarch();
+
+        if (march == null
+                || march.isBlank()) {
+
+            throw new IllegalStateException(
+                    "The SIWA architecture profile "
+                            + "does not define GCC march.");
+        }
+
+        return "-march="
+                + march.trim();
+    }
+
+    /**
+     * Returns the GCC -mabi argument defined by the
+     * central SIWA architecture profile.
+     *
+     * architecture.json currently stores:
+     *
+     * ILP32
+     *
+     * GCC expects:
+     *
+     * -mabi=ilp32
+     *
+     * @return GCC ABI command-line argument
+     */
+    private static String getGccAbiFlag() {
+
+        if (SiwaArchitecture
+                .getInstance()
+                .getProfile() == null) {
+
+            throw new IllegalStateException(
+                    "The SIWA architecture profile "
+                            + "is not available.");
+        }
+
+        String abi =
+                SiwaArchitecture
+                        .getInstance()
+                        .getProfile()
+                        .getAbi();
+
+        if (abi == null
+                || abi.isBlank()) {
+
+            throw new IllegalStateException(
+                    "The SIWA architecture profile "
+                            + "does not define a GCC ABI.");
+        }
+
+        return "-mabi="
+                + abi
+                        .trim()
+                        .toLowerCase(
+                                Locale.ROOT);
+    }
+
+    // =========================================================
+    // STAGE 20.5 / 20.8 - GCC SYNTAX CHECK
     // =========================================================
 
     /**
@@ -59,6 +180,12 @@ public final class SiwaGccExecutor {
      * C source file contained in the project.
      *
      * No object files are generated.
+     *
+     * Stage 20.8:
+     *
+     * The check is performed using the same ISA
+     * and ABI configuration that will later be used
+     * for object generation.
      */
     public static ProjectCheckResult checkProject(
             IProject project)
@@ -154,6 +281,11 @@ public final class SiwaGccExecutor {
 
     /**
      * Executes -fsyntax-only for one C file.
+     *
+     * Stage 20.8 target flags are included:
+     *
+     * -march=<architecture profile>
+     * -mabi=<architecture profile>
      */
     private static FileCheckResult checkFile(
             IProject project,
@@ -190,11 +322,25 @@ public final class SiwaGccExecutor {
                             + "filesystem location.");
         }
 
+        String marchFlag =
+                getGccMarchFlag();
+
+        String abiFlag =
+                getGccAbiFlag();
+
+        /*
+         * Stage 20.8:
+         *
+         * The target architecture comes directly
+         * from the central SIWA architecture model.
+         */
         List<String> command =
                 List.of(
                         compiler.toString(),
                         "-std=gnu11",
                         "-ffreestanding",
+                        marchFlag,
+                        abiFlag,
                         "-fsyntax-only",
                         "-I",
                         projectDirectory.toString(),
@@ -224,7 +370,7 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.7 - OBJECT FILE GENERATION
+    // STAGE 20.7 / 20.8 - OBJECT FILE GENERATION
     // =========================================================
 
     /**
@@ -238,8 +384,11 @@ public final class SiwaGccExecutor {
      * Object files are generated next to their
      * corresponding source files.
      *
-     * Stage 20.8 will later add explicit ISA and ABI
-     * flags for the SIWA target.
+     * Stage 20.8:
+     *
+     * Object files are explicitly generated for the
+     * ISA and ABI declared by the central SIWA
+     * architecture profile.
      *
      * @param project SIWA Eclipse project
      * @return object build result
@@ -414,19 +563,39 @@ public final class SiwaGccExecutor {
                             + exception.getMessage());
         }
 
+        String marchFlag =
+                getGccMarchFlag();
+
+        String abiFlag =
+                getGccAbiFlag();
+
         /*
-         * Stage 20.7 command:
+         * Stage 20.8 command:
          *
-         * GCC -c source.c -o source.o
+         * GCC
+         *   -std=gnu11
+         *   -ffreestanding
+         *   -march=<SIWA ISA>
+         *   -mabi=<SIWA ABI>
+         *   -c source.c
+         *   -o source.o
          *
-         * -march and -mabi intentionally remain
-         * outside this stage.
+         * Current verified architecture profile
+         * resolves to:
+         *
+         * -march=rv32i_zicsr
+         * -mabi=ilp32
+         *
+         * These literal values are intentionally
+         * not hardcoded in this class.
          */
         List<String> command =
                 List.of(
                         compiler.toString(),
                         "-std=gnu11",
                         "-ffreestanding",
+                        marchFlag,
+                        abiFlag,
                         "-I",
                         projectDirectory.toString(),
                         "-c",
@@ -557,6 +726,10 @@ public final class SiwaGccExecutor {
         return files;
     }
 
+    /**
+     * Determines whether an Eclipse file is
+     * a C source file.
+     */
     private static boolean isCSourceFile(
             IFile file) {
 
@@ -679,6 +852,9 @@ public final class SiwaGccExecutor {
                         });
     }
 
+    /**
+     * Obtains the asynchronously captured output.
+     */
     private static String getProcessOutput(
             CompletableFuture<String> outputFuture) {
 
@@ -706,6 +882,10 @@ public final class SiwaGccExecutor {
     // PATH RESOLUTION
     // =========================================================
 
+    /**
+     * Resolves an Eclipse file to an absolute
+     * filesystem path.
+     */
     private static Path resolveFileLocation(
             IFile file) {
 
@@ -723,6 +903,10 @@ public final class SiwaGccExecutor {
                 .normalize();
     }
 
+    /**
+     * Resolves the Eclipse project to an absolute
+     * filesystem directory.
+     */
     private static Path resolveProjectLocation(
             IProject project) {
 
@@ -744,6 +928,10 @@ public final class SiwaGccExecutor {
     // MESSAGE HELPERS
     // =========================================================
 
+    /**
+     * Appends a message while preserving existing
+     * GCC output.
+     */
     private static String appendMessage(
             String current,
             String additional) {
@@ -763,6 +951,10 @@ public final class SiwaGccExecutor {
     // PROJECT VALIDATION
     // =========================================================
 
+    /**
+     * Ensures that GCC operations receive an
+     * accessible Eclipse project.
+     */
     private static void validateProject(
             IProject project)
             throws CoreException {
@@ -778,9 +970,12 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.5 RESULTS
+    // STAGE 20.5 / 20.8 RESULTS
     // =========================================================
 
+    /**
+     * Result of checking one C source file.
+     */
     public record FileCheckResult(
             IFile file,
             boolean success,
@@ -789,6 +984,10 @@ public final class SiwaGccExecutor {
             String output) {
     }
 
+    /**
+     * Result of checking all C source files
+     * in one SIWA project.
+     */
     public record ProjectCheckResult(
             boolean executed,
             boolean success,
@@ -813,7 +1012,7 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.7 RESULTS
+    // STAGE 20.7 / 20.8 RESULTS
     // =========================================================
 
     /**

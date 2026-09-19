@@ -369,16 +369,15 @@ public final class BuildSiwaObjectsHandler
                 "");
 
         /*
-         * Important limitation of Stage 20.7.
+         * Stage 20.8:
+         *
+         * ISA and ABI are obtained from the central
+         * SIWA architecture profile.
          */
         writeLine(
                 stream,
-                "NOTE: ISA/ABI flags are not configured yet.");
-
-        writeLine(
-                stream,
-                "Stage 20.8 will configure the "
-                        + "final SIWA target profile.");
+                "ISA/ABI flags are loaded from the "
+                        + "SIWA architecture profile.");
 
         writeLine(
                 stream,
