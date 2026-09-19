@@ -30,6 +30,15 @@ import cr.ac.tec.siwa.eclipse.validation.SiwaDiagnosticType;
  *
  * Pseudo-instructions and directives come from
  * SiwaAssemblySyntax.
+ *
+ * Stage 20.9:
+ *
+ * Preprocessed Assembly files (.S) may contain
+ * C-style block comments.
+ *
+ * Block comments are removed before line validation
+ * while preserving their line breaks so diagnostic
+ * line numbers remain aligned with the original file.
  */
 public final class SiwaAssemblyValidator {
 
@@ -39,12 +48,12 @@ public final class SiwaAssemblyValidator {
     private static final Pattern INLINE_ASM_PATTERN =
             Pattern.compile(
                     "\\b(?:asm|__asm|__asm__)\\b"
-                    + "\\s*"
-                    + "(?:(?:volatile|__volatile__)\\s*)?"
-                    + "\\("
-                    + "(?<body>.*?)"
-                    + "\\)"
-                    + "\\s*;",
+                            + "\\s*"
+                            + "(?:(?:volatile|__volatile__)\\s*)?"
+                            + "\\("
+                            + "(?<body>.*?)"
+                            + "\\)"
+                            + "\\s*;",
                     Pattern.DOTALL);
 
     /**
@@ -72,11 +81,11 @@ public final class SiwaAssemblyValidator {
     private static final Pattern LEADING_LABEL_PATTERN =
             Pattern.compile(
                     "^(?:"
-                    + "[A-Za-z_.$][A-Za-z0-9_.$]*"
-                    + "|"
-                    + "[0-9]+"
-                    + ")"
-                    + ":\\s*");
+                            + "[A-Za-z_.$][A-Za-z0-9_.$]*"
+                            + "|"
+                            + "[0-9]+"
+                            + ")"
+                            + ":\\s*");
 
     private SiwaAssemblyValidator() {
         // Utility class.
@@ -84,6 +93,10 @@ public final class SiwaAssemblyValidator {
 
     /**
      * Validates Assembly according to source-file type.
+     *
+     * @param sourceCode source contents
+     * @param fileExtension source-file extension
+     * @return SIWA diagnostics
      */
     public static List<SiwaDiagnostic> validate(
             String sourceCode,
@@ -100,6 +113,9 @@ public final class SiwaAssemblyValidator {
 
         /*
          * Standalone Assembly source.
+         *
+         * Both .s and .S arrive here because
+         * equalsIgnoreCase() is used.
          */
         if (fileExtension != null
                 && fileExtension.equalsIgnoreCase(
@@ -127,12 +143,33 @@ public final class SiwaAssemblyValidator {
     // STANDALONE ASSEMBLY
     // =========================================================
 
+    /**
+     * Validates one standalone Assembly source file.
+     *
+     * GNU preprocessed Assembly (.S) may contain
+     * C-style block comments.
+     *
+     * Those comments are removed before processing
+     * individual lines.
+     */
     private static void validateAssemblyFile(
             String sourceCode,
             List<SiwaDiagnostic> diagnostics) {
 
+        /*
+         * Preserve newlines while removing block
+         * comments.
+         *
+         * This is important because marker line
+         * numbers must continue matching the
+         * original source file.
+         */
+        String normalizedSource =
+                removeBlockCommentsPreserveLines(
+                        sourceCode);
+
         String[] lines =
-                sourceCode.split(
+                normalizedSource.split(
                         "\\R",
                         -1);
 
@@ -151,6 +188,10 @@ public final class SiwaAssemblyValidator {
     // INLINE ASSEMBLY
     // =========================================================
 
+    /**
+     * Detects and validates GCC-style inline
+     * Assembly contained inside C source.
+     */
     private static void validateInlineAssembly(
             String sourceCode,
             List<SiwaDiagnostic> diagnostics) {
@@ -183,8 +224,8 @@ public final class SiwaAssemblyValidator {
                 int sourceOffset =
                         asmMatcher.start(
                                 "body")
-                        + stringMatcher.start(
-                                "text");
+                                + stringMatcher.start(
+                                        "text");
 
                 int sourceLine =
                         getLineNumber(
@@ -212,6 +253,13 @@ public final class SiwaAssemblyValidator {
     /**
      * Extracts only the Assembly template portion
      * from GCC extended asm.
+     *
+     * Example:
+     *
+     * asm("add x1, x2, x3" : ...);
+     *
+     * Only the first string-template part is analyzed
+     * as Assembly.
      */
     private static String extractAssemblyTemplate(
             String body) {
@@ -275,6 +323,9 @@ public final class SiwaAssemblyValidator {
     // LINE CLASSIFICATION
     // =========================================================
 
+    /**
+     * Classifies and validates one Assembly line.
+     */
     private static void validateAssemblyLine(
             String sourceLine,
             int lineNumber,
@@ -290,6 +341,10 @@ public final class SiwaAssemblyValidator {
             return;
         }
 
+        /*
+         * A source line may begin with one or more
+         * labels before the instruction/directive.
+         */
         line =
                 removeLeadingLabels(
                         line);
@@ -330,13 +385,12 @@ public final class SiwaAssemblyValidator {
             }
 
             /*
-             * We do not classify an unknown directive
-             * as a SIWA hardware instruction.
+             * Unknown GNU directive.
              *
-             * The assembler may support additional GNU
-             * directives beyond the verified SIWA corpus,
-             * therefore this is a WARNING instead of an
-             * architectural ERROR.
+             * This is not classified as a hardware
+             * instruction error because GNU assembler
+             * supports directives outside the currently
+             * verified SIWA profile.
              */
             diagnostics.add(
                     new SiwaDiagnostic(
@@ -385,9 +439,137 @@ public final class SiwaAssemblyValidator {
     }
 
     // =========================================================
-    // COMMENTS / LABELS
+    // COMMENTS
     // =========================================================
 
+    /**
+     * Removes C-style block comments from standalone
+     * Assembly while preserving every original line
+     * separator.
+     *
+     * Example conceptually:
+     *
+     * slash-star
+     * comment
+     * star-slash
+     *
+     * becomes blank content while its line breaks
+     * remain present.
+     *
+     * This prevents generated startup comments from
+     * being interpreted as Assembly instructions and
+     * preserves correct marker line numbers.
+     */
+    private static String removeBlockCommentsPreserveLines(
+            String sourceCode) {
+
+        if (sourceCode == null
+                || sourceCode.isEmpty()) {
+
+            return "";
+        }
+
+        StringBuilder result =
+                new StringBuilder(
+                        sourceCode.length());
+
+        boolean insideBlockComment =
+                false;
+
+        int index =
+                0;
+
+        while (index < sourceCode.length()) {
+
+            char current =
+                    sourceCode.charAt(
+                            index);
+
+            char next =
+                    index + 1 < sourceCode.length()
+                            ? sourceCode.charAt(
+                                    index + 1)
+                            : '\0';
+
+            /*
+             * Start of a C-style block comment.
+             */
+            if (!insideBlockComment
+                    && current == '/'
+                    && next == '*') {
+
+                insideBlockComment =
+                        true;
+
+                /*
+                 * Keep approximately the same source
+                 * width by replacing delimiters with
+                 * spaces.
+                 */
+                result.append(' ');
+                result.append(' ');
+
+                index += 2;
+
+                continue;
+            }
+
+            /*
+             * End of a C-style block comment.
+             */
+            if (insideBlockComment
+                    && current == '*'
+                    && next == '/') {
+
+                insideBlockComment =
+                        false;
+
+                result.append(' ');
+                result.append(' ');
+
+                index += 2;
+
+                continue;
+            }
+
+            if (insideBlockComment) {
+
+                /*
+                 * Preserve line endings exactly.
+                 */
+                if (current == '\n'
+                        || current == '\r') {
+
+                    result.append(
+                            current);
+
+                } else {
+
+                    result.append(' ');
+                }
+
+                index++;
+
+                continue;
+            }
+
+            result.append(
+                    current);
+
+            index++;
+        }
+
+        return result.toString();
+    }
+
+    /**
+     * Removes single-line Assembly comments.
+     *
+     * Supported forms:
+     *
+     * # comment
+     * // comment
+     */
     private static String removeComment(
             String line) {
 
@@ -418,6 +600,20 @@ public final class SiwaAssemblyValidator {
         return line;
     }
 
+    // =========================================================
+    // LABELS
+    // =========================================================
+
+    /**
+     * Removes one or more leading Assembly labels.
+     *
+     * Examples:
+     *
+     * loop:
+     * _start:
+     * .L1:
+     * 1:
+     */
     private static String removeLeadingLabels(
             String line) {
 
@@ -453,6 +649,10 @@ public final class SiwaAssemblyValidator {
     // C STRING UTILITIES
     // =========================================================
 
+    /**
+     * Decodes common escape sequences from a C
+     * inline-Assembly string.
+     */
     private static String decodeCString(
             String text) {
 
@@ -471,6 +671,10 @@ public final class SiwaAssemblyValidator {
                         "\\");
     }
 
+    /**
+     * Calculates a one-based source line number
+     * for a character offset.
+     */
     private static int getLineNumber(
             String sourceCode,
             int offset) {

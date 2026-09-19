@@ -28,6 +28,9 @@ import org.eclipse.core.runtime.Status;
 
 import cr.ac.tec.siwa.eclipse.core.SiwaArchitecture;
 
+import cr.ac.tec.siwa.eclipse.toolchain
+        .SiwaBareMetalRuntimeGenerator.RuntimeFiles;
+
 /**
  * Executes the configured RISC-V GCC toolchain
  * for SIWA projects.
@@ -42,7 +45,14 @@ import cr.ac.tec.siwa.eclipse.core.SiwaArchitecture;
  * Applies the GCC ISA and ABI defined by the
  * central SIWA architecture profile.
  *
- * The target configuration is NOT hardcoded here.
+ * Stage 20.9:
+ * Generates a complete SIWA bare-metal ELF using:
+ *
+ * - C object files
+ * - generated startup.S
+ * - generated linker.ld
+ *
+ * Architecture configuration is NOT hardcoded here.
  *
  * It is obtained from:
  *
@@ -52,7 +62,7 @@ import cr.ac.tec.siwa.eclipse.core.SiwaArchitecture;
  *              ↓
  * SiwaGccExecutor
  *
- * Current verified SIWA target:
+ * Current verified SIWA target resolves to:
  *
  * -march=rv32i_zicsr
  * -mabi=ilp32
@@ -77,9 +87,10 @@ public final class SiwaGccExecutor {
      * Returns the GCC -march argument defined by the
      * central SIWA architecture profile.
      *
-     * The value itself is not duplicated in Java.
+     * The architecture value itself is not duplicated
+     * in this class.
      *
-     * Example current profile:
+     * Example current result:
      *
      * -march=rv32i_zicsr
      *
@@ -181,11 +192,8 @@ public final class SiwaGccExecutor {
      *
      * No object files are generated.
      *
-     * Stage 20.8:
-     *
-     * The check is performed using the same ISA
-     * and ABI configuration that will later be used
-     * for object generation.
+     * The check uses the same target ISA and ABI
+     * used later for object generation and linking.
      */
     public static ProjectCheckResult checkProject(
             IProject project)
@@ -281,11 +289,6 @@ public final class SiwaGccExecutor {
 
     /**
      * Executes -fsyntax-only for one C file.
-     *
-     * Stage 20.8 target flags are included:
-     *
-     * -march=<architecture profile>
-     * -mabi=<architecture profile>
      */
     private static FileCheckResult checkFile(
             IProject project,
@@ -328,12 +331,6 @@ public final class SiwaGccExecutor {
         String abiFlag =
                 getGccAbiFlag();
 
-        /*
-         * Stage 20.8:
-         *
-         * The target architecture comes directly
-         * from the central SIWA architecture model.
-         */
         List<String> command =
                 List.of(
                         compiler.toString(),
@@ -383,12 +380,6 @@ public final class SiwaGccExecutor {
      *
      * Object files are generated next to their
      * corresponding source files.
-     *
-     * Stage 20.8:
-     *
-     * Object files are explicitly generated for the
-     * ISA and ABI declared by the central SIWA
-     * architecture profile.
      *
      * @param project SIWA Eclipse project
      * @return object build result
@@ -569,26 +560,6 @@ public final class SiwaGccExecutor {
         String abiFlag =
                 getGccAbiFlag();
 
-        /*
-         * Stage 20.8 command:
-         *
-         * GCC
-         *   -std=gnu11
-         *   -ffreestanding
-         *   -march=<SIWA ISA>
-         *   -mabi=<SIWA ABI>
-         *   -c source.c
-         *   -o source.o
-         *
-         * Current verified architecture profile
-         * resolves to:
-         *
-         * -march=rv32i_zicsr
-         * -mabi=ilp32
-         *
-         * These literal values are intentionally
-         * not hardcoded in this class.
-         */
         List<String> command =
                 List.of(
                         compiler.toString(),
@@ -686,6 +657,438 @@ public final class SiwaGccExecutor {
                         baseName + ".o")
                 .toAbsolutePath()
                 .normalize();
+    }
+
+    // =========================================================
+    // STAGE 20.9 - SIWA ELF GENERATION
+    // =========================================================
+
+    /**
+     * Builds a complete bare-metal SIWA ELF.
+     *
+     * Flow:
+     *
+     * C source
+     *    ->
+     * C object files
+     *
+     * generated startup.S
+     *    ->
+     * startup.o
+     *
+     * C objects + startup.o + linker.ld
+     *    ->
+     * program.elf
+     *
+     * program.map is also generated for later
+     * inspection and debug support.
+     *
+     * @param project SIWA Eclipse project
+     * @return complete ELF build result
+     */
+    public static ProjectElfBuildResult buildElf(
+            IProject project)
+            throws CoreException,
+            InterruptedException {
+
+        validateProject(
+                project);
+
+        SiwaToolchainConfiguration configuration =
+                SiwaToolchainStore
+                        .loadOrCreate(
+                                project);
+
+        Path compiler =
+                configuration
+                        .getCompilerExecutable();
+
+        if (compiler == null) {
+
+            return new ProjectElfBuildResult(
+                    false,
+                    false,
+                    null,
+                    null,
+                    null,
+                    null,
+                    List.of(),
+                    -1,
+                    "",
+                    "RISC-V GCC is not currently available.");
+        }
+
+        if (!configuration
+                .isExecutableAvailable()) {
+
+            return new ProjectElfBuildResult(
+                    false,
+                    false,
+                    compiler,
+                    null,
+                    null,
+                    null,
+                    List.of(),
+                    -1,
+                    "",
+                    "The configured RISC-V GCC executable "
+                            + "is not available.");
+        }
+
+        // -----------------------------------------------------
+        // STEP 1:
+        // Build all C object files.
+        // -----------------------------------------------------
+
+        ProjectObjectBuildResult objectBuild =
+                buildObjectFiles(
+                        project);
+
+        if (!objectBuild.executed()
+                || !objectBuild.success()) {
+
+            return new ProjectElfBuildResult(
+                    true,
+                    false,
+                    compiler,
+                    null,
+                    objectBuild,
+                    null,
+                    List.of(),
+                    -1,
+                    "",
+                    "ELF generation stopped because one or "
+                            + "more C object files failed.");
+        }
+
+        // -----------------------------------------------------
+        // STEP 2:
+        // Generate startup.S and linker.ld.
+        // -----------------------------------------------------
+
+        RuntimeFiles runtimeFiles =
+                SiwaBareMetalRuntimeGenerator
+                        .prepare(
+                                project);
+
+        /*
+         * Remove stale generated build outputs before
+         * starting a new ELF build.
+         *
+         * startup.S and linker.ld remain because they
+         * were just regenerated above.
+         */
+        try {
+
+            Files.deleteIfExists(
+                    runtimeFiles.startupObject());
+
+            Files.deleteIfExists(
+                    runtimeFiles.elfFile());
+
+            Files.deleteIfExists(
+                    runtimeFiles.mapFile());
+
+        } catch (IOException exception) {
+
+            return new ProjectElfBuildResult(
+                    true,
+                    false,
+                    compiler,
+                    runtimeFiles,
+                    objectBuild,
+                    null,
+                    List.of(),
+                    -1,
+                    "",
+                    "Unable to remove previous SIWA "
+                            + "generated build files: "
+                            + exception.getMessage());
+        }
+
+        // -----------------------------------------------------
+        // STEP 3:
+        // Compile generated startup.S.
+        // -----------------------------------------------------
+
+        String marchFlag =
+                getGccMarchFlag();
+
+        String abiFlag =
+                getGccAbiFlag();
+
+        /*
+         * IMPORTANT:
+         *
+         * Use marchFlag and abiFlag directly.
+         *
+         * They already contain:
+         *
+         * -march=...
+         * -mabi=...
+         */
+        List<String> startupCommand =
+                List.of(
+                        compiler.toString(),
+                        marchFlag,
+                        abiFlag,
+                        "-ffreestanding",
+                        "-c",
+                        runtimeFiles
+                                .startupSource()
+                                .toString(),
+                        "-o",
+                        runtimeFiles
+                                .startupObject()
+                                .toString());
+
+        ProcessExecutionResult startupExecution =
+                executeCommand(
+                        startupCommand,
+                        runtimeFiles
+                                .buildDirectory());
+
+        boolean startupGenerated =
+                startupExecution.exitCode() == 0
+                        && Files.isRegularFile(
+                                runtimeFiles
+                                        .startupObject());
+
+        String startupOutput =
+                startupExecution.output();
+
+        if (startupGenerated
+                && startupOutput.isBlank()) {
+
+            startupOutput =
+                    "Startup object generated successfully.";
+        }
+
+        StartupBuildResult startupBuild =
+                new StartupBuildResult(
+                        runtimeFiles.startupSource(),
+                        runtimeFiles.startupObject(),
+                        startupGenerated,
+                        startupExecution.exitCode(),
+                        Collections.unmodifiableList(
+                                new ArrayList<>(
+                                        startupCommand)),
+                        startupOutput);
+
+        /*
+         * If startup compilation fails, linking cannot
+         * continue.
+         */
+        if (!startupGenerated) {
+
+            try {
+
+                Files.deleteIfExists(
+                        runtimeFiles.startupObject());
+
+                Files.deleteIfExists(
+                        runtimeFiles.elfFile());
+
+                Files.deleteIfExists(
+                        runtimeFiles.mapFile());
+
+            } catch (IOException exception) {
+
+                // Preserve the original startup failure.
+            }
+
+            project.refreshLocal(
+                    IResource.DEPTH_INFINITE,
+                    null);
+
+            return new ProjectElfBuildResult(
+                    true,
+                    false,
+                    compiler,
+                    runtimeFiles,
+                    objectBuild,
+                    startupBuild,
+                    List.of(),
+                    -1,
+                    "",
+                    "Unable to compile the SIWA startup.");
+        }
+
+        // -----------------------------------------------------
+        // STEP 4:
+        // Link startup.o and every C object file.
+        // -----------------------------------------------------
+
+        List<String> linkCommand =
+                new ArrayList<>();
+
+        linkCommand.add(
+                compiler.toString());
+
+        /*
+         * Use exactly the same target profile used for
+         * C and startup compilation.
+         */
+        linkCommand.add(
+                marchFlag);
+
+        linkCommand.add(
+                abiFlag);
+
+        /*
+         * SIWA currently uses a freestanding bare-metal
+         * environment.
+         *
+         * There is no standard operating-system startup
+         * or libc runtime associated with the processor.
+         */
+        linkCommand.add(
+                "-nostdlib");
+
+        linkCommand.add(
+                "-nostartfiles");
+
+        /*
+         * Use only the linker script generated from
+         * SiwaArchitecture.
+         */
+        linkCommand.add(
+                "-Wl,-T,"
+                        + runtimeFiles
+                                .linkerScript()
+                                .toString());
+
+        /*
+         * Produce a linker map.
+         *
+         * The map will be useful for:
+         *
+         * - memory validation
+         * - symbols
+         * - ELF inspection
+         * - future line / PC debugging work
+         */
+        linkCommand.add(
+                "-Wl,-Map,"
+                        + runtimeFiles
+                                .mapFile()
+                                .toString());
+
+        /*
+         * Avoid an unnecessary build-id note in the
+         * small SIWA bare-metal image.
+         */
+        linkCommand.add(
+                "-Wl,--build-id=none");
+
+        /*
+         * Final executable ELF.
+         */
+        linkCommand.add(
+                "-o");
+
+        linkCommand.add(
+                runtimeFiles
+                        .elfFile()
+                        .toString());
+
+        /*
+         * Startup comes first so _start is part of
+         * the final image.
+         */
+        linkCommand.add(
+                runtimeFiles
+                        .startupObject()
+                        .toString());
+
+        /*
+         * Add every successfully generated C object.
+         */
+        for (ObjectBuildResult objectResult
+                : objectBuild.fileResults()) {
+
+            if (objectResult.success()
+                    && objectResult.objectFile() != null) {
+
+                linkCommand.add(
+                        objectResult
+                                .objectFile()
+                                .toString());
+            }
+        }
+
+        ProcessExecutionResult linkExecution =
+                executeCommand(
+                        linkCommand,
+                        runtimeFiles
+                                .buildDirectory());
+
+        boolean elfGenerated =
+                linkExecution.exitCode() == 0
+                        && Files.isRegularFile(
+                                runtimeFiles
+                                        .elfFile());
+
+        String linkOutput =
+                linkExecution.output();
+
+        if (elfGenerated
+                && linkOutput.isBlank()) {
+
+            linkOutput =
+                    "SIWA ELF generated successfully.";
+        }
+
+        /*
+         * A failed link must never leave behind stale
+         * output that could be mistaken for the current
+         * program.
+         */
+        if (!elfGenerated) {
+
+            try {
+
+                Files.deleteIfExists(
+                        runtimeFiles.elfFile());
+
+                Files.deleteIfExists(
+                        runtimeFiles.mapFile());
+
+            } catch (IOException exception) {
+
+                linkOutput =
+                        appendMessage(
+                                linkOutput,
+                                "Unable to remove incomplete "
+                                        + "ELF/map output: "
+                                        + exception.getMessage());
+            }
+        }
+
+        /*
+         * Refresh Eclipse because startup.o,
+         * program.elf and program.map were created
+         * directly through GCC / ld.
+         */
+        project.refreshLocal(
+                IResource.DEPTH_INFINITE,
+                null);
+
+        return new ProjectElfBuildResult(
+                true,
+                elfGenerated,
+                compiler,
+                runtimeFiles,
+                objectBuild,
+                startupBuild,
+                Collections.unmodifiableList(
+                        new ArrayList<>(
+                                linkCommand)),
+                linkExecution.exitCode(),
+                linkOutput,
+                elfGenerated
+                        ? "SIWA ELF generated successfully."
+                        : "SIWA ELF generation failed.");
     }
 
     // =========================================================
@@ -853,7 +1256,7 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Obtains the asynchronously captured output.
+     * Obtains asynchronously captured command output.
      */
     private static String getProcessOutput(
             CompletableFuture<String> outputFuture) {
@@ -883,8 +1286,8 @@ public final class SiwaGccExecutor {
     // =========================================================
 
     /**
-     * Resolves an Eclipse file to an absolute
-     * filesystem path.
+     * Resolves an Eclipse file to its absolute
+     * filesystem location.
      */
     private static Path resolveFileLocation(
             IFile file) {
@@ -904,8 +1307,8 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Resolves the Eclipse project to an absolute
-     * filesystem directory.
+     * Resolves an Eclipse project to its absolute
+     * filesystem location.
      */
     private static Path resolveProjectLocation(
             IProject project) {
@@ -1062,6 +1465,46 @@ public final class SiwaGccExecutor {
                                     !result.success())
                     .count();
         }
+    }
+
+    // =========================================================
+    // STAGE 20.9 RESULTS
+    // =========================================================
+
+    /**
+     * Result of compiling the generated
+     * SIWA startup Assembly source.
+     */
+    public record StartupBuildResult(
+            Path sourceFile,
+            Path objectFile,
+            boolean success,
+            int exitCode,
+            List<String> command,
+            String output) {
+    }
+
+    /**
+     * Result of generating one complete
+     * SIWA bare-metal ELF image.
+     *
+     * Contains the results of:
+     *
+     * - C object generation
+     * - startup generation/compilation
+     * - final linking
+     */
+    public record ProjectElfBuildResult(
+            boolean executed,
+            boolean success,
+            Path compiler,
+            RuntimeFiles runtimeFiles,
+            ProjectObjectBuildResult objectBuild,
+            StartupBuildResult startupBuild,
+            List<String> linkCommand,
+            int linkExitCode,
+            String linkOutput,
+            String message) {
     }
 
     // =========================================================

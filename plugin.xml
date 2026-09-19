@@ -117,17 +117,36 @@
             name="Validate SIWA Project">
       </command>
 
-      <!-- Stage 20.5 -->
+
+      <!-- =================================================== -->
+      <!-- STAGE 20.5 - GCC CHECK                              -->
+      <!-- =================================================== -->
+
       <command
             id="cr.ac.tec.siwa.eclipse.command.runGccCheck"
             name="Run SIWA GCC Check">
       </command>
 
-      <!-- Stage 20.7 -->
+
+      <!-- =================================================== -->
+      <!-- STAGE 20.7 - OBJECT FILE BUILD                      -->
+      <!-- =================================================== -->
+
       <command
             id="cr.ac.tec.siwa.eclipse.command.buildObjects"
             name="Build SIWA Object Files">
       </command>
+
+
+      <!-- =================================================== -->
+      <!-- STAGE 20.9 - BARE-METAL ELF BUILD                   -->
+      <!-- =================================================== -->
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.buildElf"
+            name="Build SIWA ELF">
+      </command>
+
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.addAssembly"
@@ -144,7 +163,11 @@
             name="Open SIWA Memory Map">
       </command>
 
-      <!-- Stage 19.5-F -->
+
+      <!-- =================================================== -->
+      <!-- STAGE 19.5-F - LOGICAL BREAKPOINTS                 -->
+      <!-- =================================================== -->
+
       <command
             id="cr.ac.tec.siwa.eclipse.command.openBreakpoints"
             name="Open SIWA Logical Breakpoints">
@@ -189,6 +212,17 @@
             class="cr.ac.tec.siwa.eclipse.ui.BuildSiwaObjectsHandler"
             commandId="cr.ac.tec.siwa.eclipse.command.buildObjects">
       </handler>
+
+
+      <!-- =================================================== -->
+      <!-- STAGE 20.9 - ELF BUILD HANDLER                      -->
+      <!-- =================================================== -->
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.BuildSiwaElfHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.buildElf">
+      </handler>
+
 
       <handler
             class="cr.ac.tec.siwa.eclipse.ui.AddSiwaAssemblyHandler"
@@ -423,6 +457,38 @@
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.buildObjects"
                   label="Build SIWA Object Files"
+                  style="push">
+
+               <visibleWhen>
+
+                  <with
+                        variable="selection">
+
+                     <iterate
+                           ifEmpty="false"
+                           operator="and">
+
+                        <test
+                              property="org.eclipse.core.resources.projectNature"
+                              value="cr.ac.tec.siwa.eclipse.siwaNature">
+                        </test>
+
+                     </iterate>
+
+                  </with>
+
+               </visibleWhen>
+
+            </command>
+
+
+            <!-- ================================================= -->
+            <!-- STAGE 20.9 - BARE-METAL ELF BUILD                -->
+            <!-- ================================================= -->
+
+            <command
+                  commandId="cr.ac.tec.siwa.eclipse.command.buildElf"
+                  label="Build SIWA ELF"
                   style="push">
 
                <visibleWhen>
