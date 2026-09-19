@@ -7,19 +7,72 @@ import java.util.Objects;
 import org.eclipse.core.resources.IFile;
 
 /**
- * Represents a basic SIWA breakpoint or test point.
+ * Represents a SIWA logical breakpoint / test point.
  *
- * A SIWA breakpoint is currently defined by:
+ * Current SIWA breakpoint semantics:
  *
- * - Source file
- * - Source line
- * - Enabled/disabled state
+ * - Source-level logical marker.
+ * - Associated with a workspace source file.
+ * - Associated with a source line.
+ * - Can be enabled or disabled.
+ * - Persists through Eclipse resource markers.
  *
- * This class does not implement GDB or hardware
- * debugging. It only represents the breakpoint
- * information managed by the SIWA Eclipse Plugin.
+ * IMPORTANT:
+ *
+ * This object does NOT represent a hardware debugger
+ * breakpoint and does NOT imply that the SIWA core can
+ * be halted at the selected source line.
+ *
+ * The current SIWA RTL implements EBREAK as an
+ * architectural BREAKPOINT trap.
+ *
+ * No RISC-V Debug Module, DMI, halt/resume or
+ * single-step backend is currently associated with
+ * these source-level points.
+ *
+ * A future execution backend may resolve:
+ *
+ * source line
+ *      ->
+ * ELF / DWARF
+ *      ->
+ * PC address
+ *      ->
+ * simulation instrumentation
  */
 public final class SiwaBreakpoint {
+
+    /**
+     * User-visible breakpoint kind.
+     */
+    public static final String KIND_LABEL =
+            "Logical breakpoint / test point";
+
+    /**
+     * Current execution semantics.
+     */
+    public static final String EXECUTION_SEMANTICS =
+            "Source-level marker only";
+
+    /**
+     * Current hardware-debug semantics.
+     */
+    public static final String HARDWARE_SEMANTICS =
+            "No hardware halt is currently associated "
+                    + "with this point";
+
+    /**
+     * Current architectural EBREAK behavior.
+     */
+    public static final String EBREAK_SEMANTICS =
+            "EBREAK generates a BREAKPOINT trap";
+
+    /**
+     * Possible future backend path.
+     */
+    public static final String FUTURE_BACKEND =
+            "Source line -> ELF/DWARF -> PC -> "
+                    + "simulation instrumentation";
 
     private final IFile file;
 
@@ -28,7 +81,8 @@ public final class SiwaBreakpoint {
     private boolean enabled;
 
     /**
-     * Creates an enabled SIWA breakpoint.
+     * Creates an enabled SIWA logical breakpoint /
+     * test point.
      *
      * @param file source file
      * @param lineNumber source line, starting at 1
@@ -44,11 +98,11 @@ public final class SiwaBreakpoint {
     }
 
     /**
-     * Creates a SIWA breakpoint.
+     * Creates a SIWA logical breakpoint / test point.
      *
      * @param file source file
      * @param lineNumber source line, starting at 1
-     * @param enabled initial breakpoint state
+     * @param enabled initial point state
      */
     public SiwaBreakpoint(
             IFile file,
@@ -78,8 +132,8 @@ public final class SiwaBreakpoint {
     }
 
     /**
-     * Returns the source file associated
-     * with the breakpoint.
+     * Returns the source file associated with
+     * this logical point.
      */
     public IFile getFile() {
 
@@ -97,8 +151,13 @@ public final class SiwaBreakpoint {
     }
 
     /**
-     * Returns whether the breakpoint
-     * is currently enabled.
+     * Returns whether this logical point is enabled.
+     *
+     * Enabled means that the point is active for a
+     * future execution/instrumentation backend.
+     *
+     * It does not mean that a hardware debug trigger
+     * is currently active.
      */
     public boolean isEnabled() {
 
@@ -106,7 +165,7 @@ public final class SiwaBreakpoint {
     }
 
     /**
-     * Enables or disables the breakpoint.
+     * Enables or disables this logical point.
      */
     public void setEnabled(
             boolean enabled) {
@@ -116,7 +175,7 @@ public final class SiwaBreakpoint {
     }
 
     /**
-     * Enables the breakpoint.
+     * Enables this logical point.
      */
     public void enable() {
 
@@ -125,7 +184,7 @@ public final class SiwaBreakpoint {
     }
 
     /**
-     * Disables the breakpoint.
+     * Disables this logical point.
      */
     public void disable() {
 
@@ -134,18 +193,27 @@ public final class SiwaBreakpoint {
     }
 
     /**
-     * Two SIWA breakpoints are considered equal
-     * when they point to the same workspace file
-     * and source line.
+     * Returns the semantic type shown by the UI.
+     */
+    public String getKindLabel() {
+
+        return KIND_LABEL;
+    }
+
+    /**
+     * Two SIWA logical points are equal when they
+     * reference the same workspace file and source
+     * line.
      *
-     * Enabled state is intentionally not part
-     * of breakpoint identity.
+     * Enabled state is intentionally not part of
+     * point identity.
      */
     @Override
     public boolean equals(
             Object object) {
 
         if (this == object) {
+
             return true;
         }
 
@@ -174,7 +242,7 @@ public final class SiwaBreakpoint {
     }
 
     /**
-     * Human-readable breakpoint representation.
+     * Human-readable representation.
      */
     @Override
     public String toString() {
@@ -182,7 +250,7 @@ public final class SiwaBreakpoint {
         return file.getProjectRelativePath()
                 + ":"
                 + lineNumber
-                + " ["
+                + " [logical/test point, "
                 + (enabled
                         ? "enabled"
                         : "disabled")

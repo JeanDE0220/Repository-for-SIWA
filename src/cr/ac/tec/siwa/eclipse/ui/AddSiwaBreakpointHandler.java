@@ -25,8 +25,11 @@ import cr.ac.tec.siwa.eclipse.breakpoints.SiwaBreakpointsView;
 import cr.ac.tec.siwa.eclipse.core.SiwaProjectService;
 
 /**
- * Adds a SIWA breakpoint at the current
- * source editor line.
+ * Adds a SIWA logical breakpoint / test point
+ * at the current source editor line.
+ *
+ * The resulting point is a source-level marker.
+ * It does not imply a hardware halt capability.
  */
 public final class AddSiwaBreakpointHandler
         extends AbstractHandler {
@@ -47,13 +50,14 @@ public final class AddSiwaBreakpointHandler
                     HandlerUtil
                             .getActiveShell(
                                     event),
-                    "SIWA Breakpoints",
+                    "SIWA Logical Breakpoints",
                     "Open a C or assembly source file first.");
 
             return null;
         }
 
-        if (!(editor.getEditorInput()
+        if (!(editor
+                .getEditorInput()
                 instanceof IFileEditorInput input)) {
 
             return null;
@@ -72,7 +76,7 @@ public final class AddSiwaBreakpointHandler
                         HandlerUtil
                                 .getActiveShell(
                                         event),
-                        "SIWA Breakpoints",
+                        "SIWA Logical Breakpoints",
                         "SIWA support is not enabled "
                                 + "for this project.");
 
@@ -98,7 +102,7 @@ public final class AddSiwaBreakpointHandler
 
             /*
              * Open the View so the user immediately
-             * sees the newly created breakpoint.
+             * sees the newly created logical point.
              */
             try {
 
@@ -112,8 +116,9 @@ public final class AddSiwaBreakpointHandler
             } catch (PartInitException exception) {
 
                 throw new ExecutionException(
-                        "Breakpoint was created, but "
-                                + "the Breakpoints View "
+                        "Logical breakpoint / test point "
+                                + "was created, but the "
+                                + "SIWA Logical Breakpoints View "
                                 + "could not be opened.",
                         exception);
             }
@@ -121,7 +126,8 @@ public final class AddSiwaBreakpointHandler
         } catch (CoreException exception) {
 
             throw new ExecutionException(
-                    "Unable to add SIWA breakpoint.",
+                    "Unable to add SIWA logical "
+                            + "breakpoint / test point.",
                     exception);
         }
 

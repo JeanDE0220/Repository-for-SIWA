@@ -18,8 +18,8 @@ import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.text.ITextSelection;
 
 import org.eclipse.jface.viewers.ArrayContentProvider;
-import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.ColumnLabelProvider;
+import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.TableViewer;
 import org.eclipse.jface.viewers.TableViewerColumn;
 
@@ -28,6 +28,7 @@ import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Group;
 import org.eclipse.swt.widgets.Label;
 
 import org.eclipse.ui.IFileEditorInput;
@@ -38,8 +39,13 @@ import org.eclipse.ui.texteditor.ITextEditor;
 import cr.ac.tec.siwa.eclipse.core.SiwaProjectService;
 
 /**
- * Eclipse View used to manage basic
- * SIWA breakpoints/test points.
+ * Eclipse View used to manage SIWA logical
+ * breakpoints / test points.
+ *
+ * These points are source-level markers.
+ *
+ * They do not currently implement a hardware
+ * halt/debug mechanism.
  */
 public final class SiwaBreakpointsView
         extends ViewPart {
@@ -86,7 +92,14 @@ public final class SiwaBreakpointsView
                         false));
 
         summaryLabel.setText(
-                "No SIWA breakpoints.");
+                "No SIWA logical breakpoints / test points.");
+
+        /*
+         * Explicitly describe the semantics before
+         * showing the list of source-level points.
+         */
+        createSemanticsSection(
+                parent);
 
         createTable(
                 parent);
@@ -97,6 +110,109 @@ public final class SiwaBreakpointsView
         createResourceListener();
 
         refresh();
+    }
+
+    // =========================================================
+    // SEMANTICS
+    // =========================================================
+
+    /**
+     * Displays the current, verified breakpoint
+     * semantics of the SIWA plugin.
+     */
+    private void createSemanticsSection(
+            Composite parent) {
+
+        Group group =
+                new Group(
+                        parent,
+                        SWT.NONE);
+
+        group.setText(
+                "Breakpoint / Test Point Semantics");
+
+        group.setLayoutData(
+                new GridData(
+                        SWT.FILL,
+                        SWT.CENTER,
+                        true,
+                        false));
+
+        group.setLayout(
+                new GridLayout(
+                        2,
+                        false));
+
+        createSemanticsRow(
+                group,
+                "Type:",
+                SiwaBreakpoint.KIND_LABEL);
+
+        createSemanticsRow(
+                group,
+                "Execution:",
+                SiwaBreakpoint.EXECUTION_SEMANTICS);
+
+        createSemanticsRow(
+                group,
+                "Hardware:",
+                SiwaBreakpoint.HARDWARE_SEMANTICS);
+
+        createSemanticsRow(
+                group,
+                "EBREAK:",
+                SiwaBreakpoint.EBREAK_SEMANTICS);
+
+        createSemanticsRow(
+                group,
+                "Future backend:",
+                SiwaBreakpoint.FUTURE_BACKEND);
+    }
+
+    /**
+     * Creates one name/value row in the semantics
+     * section.
+     */
+    private static void createSemanticsRow(
+            Composite parent,
+            String name,
+            String value) {
+
+        Label nameLabel =
+                new Label(
+                        parent,
+                        SWT.NONE);
+
+        nameLabel.setText(
+                name);
+
+        nameLabel.setLayoutData(
+                new GridData(
+                        SWT.LEFT,
+                        SWT.TOP,
+                        false,
+                        false));
+
+        Label valueLabel =
+                new Label(
+                        parent,
+                        SWT.WRAP);
+
+        GridData valueData =
+                new GridData(
+                        SWT.FILL,
+                        SWT.TOP,
+                        true,
+                        false);
+
+        valueData.widthHint =
+                420;
+
+        valueLabel.setLayoutData(
+                valueData);
+
+        valueLabel.setText(
+                value);
     }
 
     // =========================================================
@@ -115,15 +231,18 @@ public final class SiwaBreakpointsView
                                 | SWT.V_SCROLL
                                 | SWT.H_SCROLL);
 
-        viewer.getTable()
+        viewer
+                .getTable()
                 .setHeaderVisible(
                         true);
 
-        viewer.getTable()
+        viewer
+                .getTable()
                 .setLinesVisible(
                         true);
 
-        viewer.getTable()
+        viewer
+                .getTable()
                 .setLayoutData(
                         new GridData(
                                 SWT.FILL,
@@ -138,6 +257,7 @@ public final class SiwaBreakpointsView
         createProjectColumn();
         createFileColumn();
         createLineColumn();
+        createTypeColumn();
         createStatusColumn();
 
         viewer.setInput(
@@ -155,16 +275,18 @@ public final class SiwaBreakpointsView
                         viewer,
                         SWT.NONE);
 
-        column.getColumn()
+        column
+                .getColumn()
                 .setText(
                         "Project");
 
-        column.getColumn()
+        column
+                .getColumn()
                 .setWidth(
                         150);
 
         column.setLabelProvider(
-        		new ColumnLabelProvider() {
+                new ColumnLabelProvider() {
 
                     @Override
                     public String getText(
@@ -191,16 +313,18 @@ public final class SiwaBreakpointsView
                         viewer,
                         SWT.NONE);
 
-        column.getColumn()
+        column
+                .getColumn()
                 .setText(
                         "File");
 
-        column.getColumn()
+        column
+                .getColumn()
                 .setWidth(
-                        180);
+                        200);
 
         column.setLabelProvider(
-        		new ColumnLabelProvider() {
+                new ColumnLabelProvider() {
 
                     @Override
                     public String getText(
@@ -227,16 +351,18 @@ public final class SiwaBreakpointsView
                         viewer,
                         SWT.NONE);
 
-        column.getColumn()
+        column
+                .getColumn()
                 .setText(
                         "Line");
 
-        column.getColumn()
+        column
+                .getColumn()
                 .setWidth(
                         70);
 
         column.setLabelProvider(
-        		new ColumnLabelProvider() {
+                new ColumnLabelProvider() {
 
                     @Override
                     public String getText(
@@ -255,6 +381,47 @@ public final class SiwaBreakpointsView
                 });
     }
 
+    /**
+     * Shows explicitly that the selected source
+     * location is a logical point, not a hardware
+     * debug breakpoint.
+     */
+    private void createTypeColumn() {
+
+        TableViewerColumn column =
+                new TableViewerColumn(
+                        viewer,
+                        SWT.NONE);
+
+        column
+                .getColumn()
+                .setText(
+                        "Type");
+
+        column
+                .getColumn()
+                .setWidth(
+                        210);
+
+        column.setLabelProvider(
+                new ColumnLabelProvider() {
+
+                    @Override
+                    public String getText(
+                            Object element) {
+
+                        if (element
+                                instanceof SiwaBreakpoint breakpoint) {
+
+                            return breakpoint
+                                    .getKindLabel();
+                        }
+
+                        return "";
+                    }
+                });
+    }
+
     private void createStatusColumn() {
 
         TableViewerColumn column =
@@ -262,16 +429,18 @@ public final class SiwaBreakpointsView
                         viewer,
                         SWT.NONE);
 
-        column.getColumn()
+        column
+                .getColumn()
                 .setText(
                         "Status");
 
-        column.getColumn()
+        column
+                .getColumn()
                 .setWidth(
                         100);
 
         column.setLabelProvider(
-        		new ColumnLabelProvider() {
+                new ColumnLabelProvider() {
 
                     @Override
                     public String getText(
@@ -378,7 +547,8 @@ public final class SiwaBreakpointsView
     // =========================================================
 
     /**
-     * Adds a breakpoint at the current editor line.
+     * Adds a logical breakpoint / test point at
+     * the current editor line.
      */
     private void addCurrentLine() {
 
@@ -392,7 +562,7 @@ public final class SiwaBreakpointsView
 
             MessageDialog.openWarning(
                     getSite().getShell(),
-                    "SIWA Breakpoints",
+                    "SIWA Logical Breakpoints",
                     "Open a C or assembly source file first.");
 
             return;
@@ -415,7 +585,7 @@ public final class SiwaBreakpointsView
 
                 MessageDialog.openWarning(
                         getSite().getShell(),
-                        "SIWA Breakpoints",
+                        "SIWA Logical Breakpoints",
                         "SIWA support is not enabled "
                                 + "for this project.");
 
@@ -468,6 +638,7 @@ public final class SiwaBreakpointsView
                 getSelectedBreakpoint();
 
         if (breakpoint == null) {
+
             return;
         }
 
@@ -496,14 +667,15 @@ public final class SiwaBreakpointsView
                 getSelectedBreakpoint();
 
         if (breakpoint == null) {
+
             return;
         }
 
         boolean confirmed =
                 MessageDialog.openQuestion(
                         getSite().getShell(),
-                        "Remove SIWA Breakpoint",
-                        "Remove breakpoint at "
+                        "Remove SIWA Logical Breakpoint",
+                        "Remove logical breakpoint / test point at "
                                 + breakpoint
                                         .getFile()
                                         .getName()
@@ -513,6 +685,7 @@ public final class SiwaBreakpointsView
                                 + "?");
 
         if (!confirmed) {
+
             return;
         }
 
@@ -570,13 +743,14 @@ public final class SiwaBreakpointsView
     // =========================================================
 
     /**
-     * Shows breakpoints from every open
-     * SIWA-enabled project in the workspace.
+     * Shows logical breakpoints / test points from
+     * every open SIWA-enabled project.
      */
     public void refresh() {
 
         if (viewer == null
-                || viewer.getControl()
+                || viewer
+                        .getControl()
                         .isDisposed()) {
 
             return;
@@ -592,6 +766,7 @@ public final class SiwaBreakpointsView
                         .getProjects()) {
 
             if (!project.isAccessible()) {
+
                 continue;
             }
 
@@ -628,13 +803,15 @@ public final class SiwaBreakpointsView
 
         summaryLabel.setText(
                 breakpoints.isEmpty()
-                        ? "No SIWA breakpoints."
+                        ? "No SIWA logical breakpoints / test points."
                         : breakpoints.size()
-                                + " SIWA breakpoint(s).");
+                                + " SIWA logical breakpoint(s) "
+                                + "/ test point(s).");
 
         updateButtons();
 
-        summaryLabel.getParent()
+        summaryLabel
+                .getParent()
                 .layout(
                         true,
                         true);
@@ -645,8 +822,8 @@ public final class SiwaBreakpointsView
     // =========================================================
 
     /**
-     * Refreshes automatically when breakpoint
-     * markers are added, changed or removed.
+     * Refreshes automatically when marker resources
+     * are added, changed or removed.
      */
     private void createResourceListener() {
 
@@ -690,9 +867,10 @@ public final class SiwaBreakpointsView
 
         MessageDialog.openError(
                 getSite().getShell(),
-                "SIWA Breakpoints",
+                "SIWA Logical Breakpoints",
                 exception.getMessage() == null
-                        ? "Unable to manage SIWA breakpoint."
+                        ? "Unable to manage SIWA logical "
+                                + "breakpoint / test point."
                         : exception.getMessage());
     }
 
@@ -708,7 +886,8 @@ public final class SiwaBreakpointsView
                         .getControl()
                         .isDisposed()) {
 
-            viewer.getControl()
+            viewer
+                    .getControl()
                     .setFocus();
         }
     }
@@ -723,7 +902,8 @@ public final class SiwaBreakpointsView
                     .removeResourceChangeListener(
                             resourceListener);
 
-            resourceListener = null;
+            resourceListener =
+                    null;
         }
 
         super.dispose();

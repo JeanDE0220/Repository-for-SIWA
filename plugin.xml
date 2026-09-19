@@ -24,12 +24,12 @@
 
 
    <!-- ====================================================== -->
-   <!-- SIWA BREAKPOINT MARKER                                 -->
+   <!-- SIWA LOGICAL BREAKPOINT / TEST POINT MARKER            -->
    <!-- ====================================================== -->
 
    <extension
          id="siwaBreakpoint"
-         name="SIWA Breakpoint"
+         name="SIWA Logical Breakpoint / Test Point"
          point="org.eclipse.core.resources.markers">
 
       <super
@@ -122,11 +122,12 @@
             id="cr.ac.tec.siwa.eclipse.command.runGccCheck"
             name="Run SIWA GCC Check">
       </command>
-      
+
+      <!-- Stage 20.7 -->
       <command
-	      id="cr.ac.tec.siwa.eclipse.command.buildObjects"
-	      name="Build SIWA Object Files">
-	  </command>
+            id="cr.ac.tec.siwa.eclipse.command.buildObjects"
+            name="Build SIWA Object Files">
+      </command>
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.addAssembly"
@@ -143,16 +144,16 @@
             name="Open SIWA Memory Map">
       </command>
 
+      <!-- Stage 19.5-F -->
       <command
             id="cr.ac.tec.siwa.eclipse.command.openBreakpoints"
-            name="Open SIWA Breakpoints">
+            name="Open SIWA Logical Breakpoints">
       </command>
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.addBreakpoint"
-            name="Add SIWA Breakpoint at Current Line">
+            name="Add SIWA Logical Breakpoint / Test Point at Current Line">
       </command>
-      
 
    </extension>
 
@@ -184,10 +185,10 @@
             commandId="cr.ac.tec.siwa.eclipse.command.runGccCheck">
       </handler>
 
-	  <handler
-		    class="cr.ac.tec.siwa.eclipse.ui.BuildSiwaObjectsHandler"
-		    commandId="cr.ac.tec.siwa.eclipse.command.buildObjects">
-	  </handler>
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.BuildSiwaObjectsHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.buildObjects">
+      </handler>
 
       <handler
             class="cr.ac.tec.siwa.eclipse.ui.AddSiwaAssemblyHandler"
@@ -413,36 +414,39 @@
                </visibleWhen>
 
             </command>
-			<!-- ====================================================== -->
-			<!-- STAGE 20.7 - GCC OBJECT BUILD                          -->
-			<!-- ====================================================== -->
-			
-			<command
-			      commandId="cr.ac.tec.siwa.eclipse.command.buildObjects"
-			      label="Build SIWA Object Files"
-			      style="push">
-			
-			   <visibleWhen>
-			
-			      <with
-			            variable="selection">
-			
-			         <iterate
-			               ifEmpty="false"
-			               operator="and">
-			
-			            <test
-			                  property="org.eclipse.core.resources.projectNature"
-			                  value="cr.ac.tec.siwa.eclipse.siwaNature">
-			            </test>
-			
-			         </iterate>
-			
-			      </with>
-			
-			   </visibleWhen>
-			
-			</command>
+
+
+            <!-- ================================================= -->
+            <!-- STAGE 20.7 - GCC OBJECT BUILD                     -->
+            <!-- ================================================= -->
+
+            <command
+                  commandId="cr.ac.tec.siwa.eclipse.command.buildObjects"
+                  label="Build SIWA Object Files"
+                  style="push">
+
+               <visibleWhen>
+
+                  <with
+                        variable="selection">
+
+                     <iterate
+                           ifEmpty="false"
+                           operator="and">
+
+                        <test
+                              property="org.eclipse.core.resources.projectNature"
+                              value="cr.ac.tec.siwa.eclipse.siwaNature">
+                        </test>
+
+                     </iterate>
+
+                  </with>
+
+               </visibleWhen>
+
+            </command>
+
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.addAssembly"
@@ -540,7 +544,7 @@
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.openBreakpoints"
-                  label="Open SIWA Breakpoints"
+                  label="Open SIWA Logical Breakpoints"
                   style="push">
 
                <visibleWhen>
@@ -573,12 +577,12 @@
 
 
             <!-- ================================================= -->
-            <!-- BREAKPOINT ACTION                                 -->
+            <!-- STAGE 19.5-F - LOGICAL BREAKPOINT / TEST POINT   -->
             <!-- ================================================= -->
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.addBreakpoint"
-                  label="Add SIWA Breakpoint at Current Line"
+                  label="Add SIWA Logical Breakpoint / Test Point at Current Line"
                   style="push">
 
                <visibleWhen>
@@ -643,14 +647,16 @@
       </view>
 
 
-      <!-- Stage 17 -->
+      <!-- =================================================== -->
+      <!-- STAGE 19.5-F - SIWA LOGICAL BREAKPOINTS             -->
+      <!-- =================================================== -->
 
       <view
             allowMultiple="false"
             category="cr.ac.tec.siwa.eclipse.views.category"
             class="cr.ac.tec.siwa.eclipse.breakpoints.SiwaBreakpointsView"
             id="cr.ac.tec.siwa.eclipse.views.breakpoints"
-            name="SIWA Breakpoints"
+            name="SIWA Logical Breakpoints"
             restorable="true">
       </view>
 
@@ -684,7 +690,7 @@
             colorPreferenceKey="cr.ac.tec.siwa.eclipse.breakpoint.color"
             colorPreferenceValue="255,0,0"
             includeOnPreferencePage="true"
-            label="SIWA Breakpoint"
+            label="SIWA Logical Breakpoint / Test Point"
             overviewRulerPreferenceKey="cr.ac.tec.siwa.eclipse.breakpoint.overview"
             overviewRulerPreferenceValue="true"
             presentationLayer="4"

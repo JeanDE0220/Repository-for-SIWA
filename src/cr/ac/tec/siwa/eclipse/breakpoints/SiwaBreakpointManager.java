@@ -6,7 +6,9 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+
 import java.nio.charset.StandardCharsets;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -20,20 +22,39 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.Status;
 
 /**
- * Manages SIWA breakpoints using persistent
- * Eclipse resource markers.
+ * Manages SIWA logical breakpoints / test points
+ * using persistent Eclipse resource markers.
  *
- * Breakpoints are identified by:
+ * A point is identified by:
  *
  * - workspace file
  * - source line
  *
  * Enabled state is stored as marker metadata.
+ *
+ * IMPORTANT:
+ *
+ * These markers are source-level logical points.
+ *
+ * They do not imply:
+ *
+ * - hardware halt
+ * - Debug Module support
+ * - DMI support
+ * - single-step
+ * - halt/resume
+ *
+ * The current SIWA RTL treats EBREAK as an
+ * architectural BREAKPOINT trap.
  */
 public final class SiwaBreakpointManager {
 
     /**
-     * Persistent marker type declared in plugin.xml.
+     * Existing persistent marker type.
+     *
+     * The identifier is intentionally preserved
+     * for compatibility with markers created by
+     * previous plugin versions.
      */
     public static final String MARKER_ID =
             "cr.ac.tec.siwa.eclipse.siwaBreakpoint";
@@ -54,15 +75,16 @@ public final class SiwaBreakpointManager {
     // =========================================================
 
     /**
-     * Adds an enabled SIWA breakpoint.
+     * Adds an enabled SIWA logical breakpoint /
+     * test point.
      *
-     * If the breakpoint already exists,
-     * the existing breakpoint is enabled
-     * instead of creating a duplicate.
+     * If the point already exists, the existing
+     * marker is enabled instead of creating a
+     * duplicate.
      *
      * @param file source file
      * @param lineNumber source line, starting at 1
-     * @return breakpoint model
+     * @return logical breakpoint / test point
      * @throws CoreException if the location is invalid
      */
     public static SiwaBreakpoint addBreakpoint(
@@ -79,6 +101,12 @@ public final class SiwaBreakpointManager {
                         file,
                         lineNumber);
 
+        /*
+         * Duplicate prevention:
+         *
+         * same file + same line
+         * means the same logical point.
+         */
         if (existing != null) {
 
             setMarkerEnabled(
@@ -119,13 +147,15 @@ public final class SiwaBreakpointManager {
     // =========================================================
 
     /**
-     * Removes one SIWA breakpoint.
+     * Removes one SIWA logical breakpoint /
+     * test point.
      */
     public static void removeBreakpoint(
             SiwaBreakpoint breakpoint)
             throws CoreException {
 
         if (breakpoint == null) {
+
             return;
         }
 
@@ -135,7 +165,7 @@ public final class SiwaBreakpointManager {
     }
 
     /**
-     * Removes the breakpoint at a file and line.
+     * Removes the logical point at a file and line.
      */
     public static void removeBreakpoint(
             IFile file,
@@ -159,7 +189,7 @@ public final class SiwaBreakpointManager {
     // =========================================================
 
     /**
-     * Enables or disables one breakpoint.
+     * Enables or disables one logical point.
      */
     public static void setEnabled(
             SiwaBreakpoint breakpoint,
@@ -167,6 +197,7 @@ public final class SiwaBreakpointManager {
             throws CoreException {
 
         if (breakpoint == null) {
+
             return;
         }
 
@@ -179,7 +210,8 @@ public final class SiwaBreakpointManager {
 
             throw new CoreException(
                     Status.error(
-                            "SIWA breakpoint could not be found."));
+                            "SIWA logical breakpoint / test point "
+                                    + "could not be found."));
         }
 
         setMarkerEnabled(
@@ -198,6 +230,7 @@ public final class SiwaBreakpointManager {
             throws CoreException {
 
         if (breakpoint == null) {
+
             return;
         }
 
@@ -207,7 +240,7 @@ public final class SiwaBreakpointManager {
     }
 
     /**
-     * Updates marker state and message.
+     * Updates marker state and user-visible message.
      */
     private static void setMarkerEnabled(
             IMarker marker,
@@ -242,8 +275,8 @@ public final class SiwaBreakpointManager {
     // =========================================================
 
     /**
-     * Returns all SIWA breakpoints belonging
-     * to a project.
+     * Returns all SIWA logical breakpoints /
+     * test points belonging to a project.
      */
     public static List<SiwaBreakpoint> getBreakpoints(
             IProject project)
@@ -267,6 +300,7 @@ public final class SiwaBreakpointManager {
         for (IMarker marker : markers) {
 
             if (!marker.exists()) {
+
                 continue;
             }
 
@@ -274,6 +308,7 @@ public final class SiwaBreakpointManager {
                     marker.getResource();
 
             if (!(resource instanceof IFile)) {
+
                 continue;
             }
 
@@ -298,7 +333,7 @@ public final class SiwaBreakpointManager {
 
     /**
      * Checks whether the location already has
-     * a SIWA breakpoint.
+     * a SIWA logical breakpoint / test point.
      */
     public static boolean hasBreakpoint(
             IFile file,
@@ -311,7 +346,8 @@ public final class SiwaBreakpointManager {
     }
 
     /**
-     * Removes every SIWA breakpoint in a project.
+     * Removes every SIWA logical breakpoint /
+     * test point in a project.
      */
     public static void clearBreakpoints(
             IProject project)
@@ -362,6 +398,7 @@ public final class SiwaBreakpointManager {
                             -1);
 
             if (markerLine == lineNumber) {
+
                 return marker;
             }
         }
@@ -370,8 +407,8 @@ public final class SiwaBreakpointManager {
     }
 
     /**
-     * Converts an Eclipse marker into
-     * the SIWA breakpoint model.
+     * Converts an Eclipse marker into the
+     * SIWA logical breakpoint model.
      */
     private static SiwaBreakpoint toBreakpoint(
             IMarker marker)
@@ -384,8 +421,8 @@ public final class SiwaBreakpointManager {
 
             throw new CoreException(
                     Status.error(
-                            "SIWA breakpoint marker is not "
-                                    + "associated with a file."));
+                            "SIWA logical breakpoint marker "
+                                    + "is not associated with a file."));
         }
 
         int lineNumber =
@@ -429,9 +466,9 @@ public final class SiwaBreakpointManager {
 
             throw new CoreException(
                     Status.error(
-                            "SIWA breakpoints can currently "
-                                    + "be added only to C or "
-                                    + "assembly source files."));
+                            "SIWA logical breakpoints / test points "
+                                    + "can currently be added only "
+                                    + "to C or assembly source files."));
         }
 
         if (lineNumber <= 0) {
@@ -459,12 +496,12 @@ public final class SiwaBreakpointManager {
     }
 
     /**
-     * Current Stage 17 supports executable
-     * C and assembly source files.
+     * Logical source points are currently supported
+     * for executable C and assembly source files.
      *
-     * Header files are intentionally excluded
-     * because they do not directly represent
-     * executable source locations.
+     * Header files remain excluded because they do
+     * not directly represent one executable source
+     * location.
      */
     private static boolean isSupportedSourceFile(
             IFile file) {
@@ -473,6 +510,7 @@ public final class SiwaBreakpointManager {
                 file.getFileExtension();
 
         if (extension == null) {
+
             return false;
         }
 
@@ -489,7 +527,8 @@ public final class SiwaBreakpointManager {
             IFile file)
             throws CoreException {
 
-        int count = 0;
+        int count =
+                0;
 
         try (
             InputStream input =
@@ -502,7 +541,9 @@ public final class SiwaBreakpointManager {
                                     StandardCharsets.UTF_8))
         ) {
 
-            while (reader.readLine() != null) {
+            while (reader.readLine()
+                    != null) {
+
                 count++;
             }
 
@@ -520,15 +561,22 @@ public final class SiwaBreakpointManager {
     }
 
     // =========================================================
-    // MESSAGE
+    // MARKER MESSAGE
     // =========================================================
 
+    /**
+     * Creates the annotation message presented by
+     * Eclipse for the source-level logical point.
+     *
+     * The text intentionally states that this is
+     * not a hardware halt breakpoint.
+     */
     private static String createMessage(
             IFile file,
             int lineNumber,
             boolean enabled) {
 
-        return "SIWA breakpoint - "
+        return "SIWA logical breakpoint / test point - "
                 + file.getName()
                 + ":"
                 + lineNumber
@@ -536,6 +584,7 @@ public final class SiwaBreakpointManager {
                 + (enabled
                         ? "enabled"
                         : "disabled")
-                + "]";
+                + "] - source-level marker only; "
+                + "no hardware halt.";
     }
 }

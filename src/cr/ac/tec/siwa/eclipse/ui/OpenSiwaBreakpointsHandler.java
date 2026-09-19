@@ -12,7 +12,8 @@ import org.eclipse.ui.handlers.HandlerUtil;
 import cr.ac.tec.siwa.eclipse.breakpoints.SiwaBreakpointsView;
 
 /**
- * Opens the SIWA Breakpoints View.
+ * Opens the SIWA Logical Breakpoints /
+ * Test Points View.
  */
 public final class OpenSiwaBreakpointsHandler
         extends AbstractHandler {
@@ -34,7 +35,8 @@ public final class OpenSiwaBreakpointsHandler
         } catch (PartInitException exception) {
 
             throw new ExecutionException(
-                    "Unable to open SIWA Breakpoints View.",
+                    "Unable to open SIWA Logical "
+                            + "Breakpoints View.",
                     exception);
         }
 
