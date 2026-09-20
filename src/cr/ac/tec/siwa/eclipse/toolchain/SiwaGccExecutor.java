@@ -36,16 +36,20 @@ import cr.ac.tec.siwa.eclipse.toolchain
  * for SIWA projects.
  *
  * Stage 20.5:
+ *
  * Performs real GCC syntax checking.
  *
  * Stage 20.7:
+ *
  * Generates object files from C source files.
  *
  * Stage 20.8:
+ *
  * Applies the GCC ISA and ABI defined by the
  * central SIWA architecture profile.
  *
  * Stage 20.9:
+ *
  * Generates a complete SIWA bare-metal ELF using:
  *
  * - C object files
@@ -53,10 +57,27 @@ import cr.ac.tec.siwa.eclipse.toolchain
  * - generated linker.ld
  *
  * Stage 20.10:
+ *
  * Links libgcc explicitly so integer multiplication,
  * division and remainder can be implemented by
  * software when the SIWA hardware profile does not
  * provide the RISC-V M extension.
+ *
+ * Stage 20.13:
+ *
+ * Generates DWARF debugging information for:
+ *
+ * - C object files
+ * - generated startup.S
+ *
+ * This information remains as metadata in the final
+ * ELF and will later be used to map:
+ *
+ * source file + source line -> one or more PC addresses
+ *
+ * DWARF sections are not part of the runtime image
+ * unless they are explicitly marked allocable, which
+ * is not the normal GCC behavior.
  *
  * Architecture configuration is NOT hardcoded here.
  *
@@ -82,7 +103,6 @@ public final class SiwaGccExecutor {
             5;
 
     private SiwaGccExecutor() {
-
         // Utility class.
     }
 
@@ -374,12 +394,15 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.7 / 20.8 - OBJECT FILE GENERATION
+    // STAGE 20.7 / 20.8 / 20.13
+    // OBJECT FILE GENERATION
     // =========================================================
 
     /**
      * Compiles every C source file in the project
      * into a corresponding object file.
+     *
+     * Stage 20.13 adds DWARF information through -g.
      *
      * Example:
      *
@@ -497,6 +520,13 @@ public final class SiwaGccExecutor {
 
     /**
      * Compiles one C file into one object file.
+     *
+     * Stage 20.13:
+     *
+     * -g is enabled so GCC emits DWARF metadata.
+     *
+     * The generated machine code still uses the
+     * architecture profile defined by -march/-mabi.
      */
     private static ObjectBuildResult buildObjectFile(
             IProject project,
@@ -570,15 +600,38 @@ public final class SiwaGccExecutor {
         List<String> command =
                 List.of(
                         compiler.toString(),
+
                         "-std=gnu11",
+
                         "-ffreestanding",
+
+                        /*
+                         * Stage 20.13:
+                         *
+                         * Generate DWARF debugging metadata.
+                         *
+                         * This metadata will later allow:
+                         *
+                         * source file + line
+                         *      ->
+                         * PC address
+                         */
+                        "-g",
+
                         marchFlag,
+
                         abiFlag,
+
                         "-I",
+
                         projectDirectory.toString(),
+
                         "-c",
+
                         source.toString(),
+
                         "-o",
+
                         objectFile.toString());
 
         ProcessExecutionResult execution =
@@ -667,7 +720,8 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.9 / 20.10 - SIWA ELF GENERATION
+    // STAGE 20.9 / 20.10 / 20.13
+    // SIWA ELF GENERATION
     // =========================================================
 
     /**
@@ -677,11 +731,11 @@ public final class SiwaGccExecutor {
      *
      * C source
      *    ->
-     * C object files
+     * C object files with DWARF
      *
      * generated startup.S
      *    ->
-     * startup.o
+     * startup.o with DWARF
      *
      * C objects + startup.o + linker.ld + libgcc
      *    ->
@@ -696,6 +750,11 @@ public final class SiwaGccExecutor {
      * multiplication, division and remainder may
      * require software helpers when compiling for
      * rv32i without the RISC-V M extension.
+     *
+     * Stage 20.13:
+     *
+     * Debug information generated in the input
+     * objects is preserved in the final ELF.
      *
      * @param project SIWA Eclipse project
      * @return complete ELF build result
@@ -822,7 +881,7 @@ public final class SiwaGccExecutor {
 
         // -----------------------------------------------------
         // STEP 3:
-        // Compile generated startup.S.
+        // Compile generated startup.S with DWARF.
         // -----------------------------------------------------
 
         String marchFlag =
@@ -834,14 +893,32 @@ public final class SiwaGccExecutor {
         List<String> startupCommand =
                 List.of(
                         compiler.toString(),
+
                         marchFlag,
+
                         abiFlag,
+
                         "-ffreestanding",
+
+                        /*
+                         * Stage 20.13:
+                         *
+                         * Generate DWARF metadata for startup.S.
+                         *
+                         * This allows addresses inside _start
+                         * and other generated startup code to be
+                         * associated with source lines later.
+                         */
+                        "-g",
+
                         "-c",
+
                         runtimeFiles
                                 .startupSource()
                                 .toString(),
+
                         "-o",
+
                         runtimeFiles
                                 .startupObject()
                                 .toString());
@@ -1455,7 +1532,7 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.7 / 20.8 RESULTS
+    // STAGE 20.7 / 20.8 / 20.13 RESULTS
     // =========================================================
 
     /**
@@ -1508,7 +1585,7 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.9 / 20.10 RESULTS
+    // STAGE 20.9 / 20.10 / 20.13 RESULTS
     // =========================================================
 
     /**
@@ -1531,6 +1608,7 @@ public final class SiwaGccExecutor {
      * Contains the results of:
      *
      * - C object generation
+     * - DWARF generation
      * - startup generation/compilation
      * - libgcc software runtime linking
      * - final linking

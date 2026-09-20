@@ -8,6 +8,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 import java.util.List;
+import java.util.Map;
+
 import java.util.stream.Collectors;
 
 import org.eclipse.core.commands.AbstractHandler;
@@ -39,6 +41,18 @@ import cr.ac.tec.siwa.eclipse.core.SiwaProjectService;
 
 import cr.ac.tec.siwa.eclipse.toolchain
         .SiwaBareMetalRuntimeGenerator.RuntimeFiles;
+
+import cr.ac.tec.siwa.eclipse.toolchain
+        .SiwaDwarfLineMapper;
+
+import cr.ac.tec.siwa.eclipse.toolchain
+        .SiwaDwarfProjectMapper;
+
+import cr.ac.tec.siwa.eclipse.toolchain
+        .SiwaDwarfProjectMapper.ProjectMappingResult;
+
+import cr.ac.tec.siwa.eclipse.toolchain
+        .SiwaDwarfProjectMapper.ProjectSourceMapping;
 
 import cr.ac.tec.siwa.eclipse.toolchain
         .SiwaElfInstructionValidator;
@@ -73,27 +87,27 @@ import cr.ac.tec.siwa.eclipse.toolchain
  *
  * Stage 20.9:
  *
- * C source
- *      ->
- * object files
+ * Generates:
  *
- * generated startup.S
- *      ->
- * startup.o
- *
- * startup.o + C objects + linker.ld
- *      ->
- * program.elf
+ * - C objects
+ * - startup.o
+ * - linker.ld
+ * - program.elf
  *
  * Stage 20.11:
  *
- * Validates the real instructions contained in the
- * final ELF against the current SIWA hardware ISA.
+ * Validates final ELF instructions against the
+ * SIWA hardware instruction profile.
  *
  * Stage 20.12:
  *
- * Validates the real ELF memory layout against the
- * current SIWA architectural memory map.
+ * Validates the real final ELF memory layout
+ * against the SIWA memory architecture.
+ *
+ * Stage 20.13:
+ *
+ * Uses DWARF information to map project C source
+ * lines to real executable PC addresses.
  *
  * Final result:
  *
@@ -102,6 +116,8 @@ import cr.ac.tec.siwa.eclipse.toolchain
  * instruction validation
  *      +
  * memory-map validation
+ *      +
+ * DWARF source-to-PC mapping
  */
 public final class BuildSiwaElfHandler
         extends AbstractHandler {
@@ -197,7 +213,7 @@ public final class BuildSiwaElfHandler
 
                             // =============================================
                             // ETAPA 20.9
-                            // Generar ELF SIWA.
+                            // GENERACIÓN DEL ELF
                             // =============================================
 
                             ProjectElfBuildResult result =
@@ -207,7 +223,7 @@ public final class BuildSiwaElfHandler
 
                             // =============================================
                             // ETAPA 20.11
-                            // Validar instrucciones reales del ELF.
+                            // VALIDACIÓN ISA
                             // =============================================
 
                             ValidationResult instructionValidation =
@@ -215,17 +231,25 @@ public final class BuildSiwaElfHandler
 
                             // =============================================
                             // ETAPA 20.12
-                            // Validar mapa de memoria real del ELF.
+                            // VALIDACIÓN DEL MAPA DE MEMORIA
                             // =============================================
 
                             SiwaElfMemoryValidator.ValidationResult
                                     memoryValidation =
                                             null;
 
+                            // =============================================
+                            // ETAPA 20.13
+                            // MAPEO DWARF FUENTE -> PC
+                            // =============================================
+
+                            ProjectMappingResult dwarfMapping =
+                                    null;
+
                             /*
                              * Las validaciones post-link solamente
                              * pueden ejecutarse cuando program.elf
-                             * existe.
+                             * fue generado correctamente.
                              */
                             if (result.success()
                                     && result.runtimeFiles() != null
@@ -248,31 +272,40 @@ public final class BuildSiwaElfHandler
                                                         result
                                                                 .runtimeFiles()
                                                                 .elfFile());
+
+                                /*
+                                 * Stage 20.13-C:
+                                 *
+                                 * Decode DWARF and retain only source
+                                 * mappings belonging to C files from
+                                 * the current Eclipse project.
+                                 */
+                                dwarfMapping =
+                                        SiwaDwarfProjectMapper
+                                                .map(
+                                                        project,
+                                                        result.compiler(),
+                                                        result
+                                                                .runtimeFiles()
+                                                                .elfFile());
                             }
 
                             /*
-                             * Mostrar:
-                             *
-                             * 1. generación del ELF;
-                             * 2. validación de instrucciones;
-                             * 3. validación del mapa de memoria.
+                             * Present all build and validation results.
                              */
                             writeResult(
                                     stream,
                                     result,
                                     instructionValidation,
-                                    memoryValidation);
+                                    memoryValidation,
+                                    dwarfMapping);
 
                             /*
-                             * Un resultado FAILED causado por código
-                             * incompatible es un resultado normal de
-                             * validación.
+                             * A program-level FAILED result is an
+                             * expected validation outcome.
                              *
-                             * No debe aparecer como un fallo interno
-                             * del Job de Eclipse.
-                             *
-                             * Las excepciones reales sí se manejan
-                             * en los catch inferiores.
+                             * It must not be treated as an internal
+                             * Eclipse Job failure.
                              */
                             return Status.OK_STATUS;
 
@@ -434,8 +467,8 @@ public final class BuildSiwaElfHandler
 
         writeLine(
                 stream,
-                "ISA, ABI y mapa de memoria cargados "
-                        + "desde el perfil arquitectónico SIWA.");
+                "ISA, ABI, mapa de memoria y DWARF "
+                        + "procesados mediante el flujo SIWA.");
 
         writeLine(
                 stream,
@@ -450,7 +483,8 @@ public final class BuildSiwaElfHandler
             MessageConsoleStream stream,
             ProjectElfBuildResult result,
             ValidationResult instructionValidation,
-            SiwaElfMemoryValidator.ValidationResult memoryValidation) {
+            SiwaElfMemoryValidator.ValidationResult memoryValidation,
+            ProjectMappingResult dwarfMapping) {
 
         // -----------------------------------------------------
         // TOOLCHAIN
@@ -494,11 +528,16 @@ public final class BuildSiwaElfHandler
                     stream,
                     memoryValidation);
 
+            writeDwarfMapping(
+                    stream,
+                    dwarfMapping);
+
             writeSummary(
                     stream,
                     result,
                     instructionValidation,
-                    memoryValidation);
+                    memoryValidation,
+                    dwarfMapping);
 
             return;
         }
@@ -558,7 +597,7 @@ public final class BuildSiwaElfHandler
         }
 
         // -----------------------------------------------------
-        // STARTUP OBJECT
+        // OBJETO DE STARTUP
         // -----------------------------------------------------
 
         StartupBuildResult startup =
@@ -622,7 +661,7 @@ public final class BuildSiwaElfHandler
         }
 
         // -----------------------------------------------------
-        // LINK
+        // ENLAZADO
         // -----------------------------------------------------
 
         if (result.linkCommand() != null
@@ -712,6 +751,14 @@ public final class BuildSiwaElfHandler
                 memoryValidation);
 
         // -----------------------------------------------------
+        // ETAPA 20.13
+        // -----------------------------------------------------
+
+        writeDwarfMapping(
+                stream,
+                dwarfMapping);
+
+        // -----------------------------------------------------
         // RESUMEN FINAL
         // -----------------------------------------------------
 
@@ -719,7 +766,8 @@ public final class BuildSiwaElfHandler
                 stream,
                 result,
                 instructionValidation,
-                memoryValidation);
+                memoryValidation,
+                dwarfMapping);
     }
 
     // =========================================================
@@ -940,10 +988,6 @@ public final class BuildSiwaElfHandler
                                 ? "no disponible"
                                 : result.nm()));
 
-        // -----------------------------------------------------
-        // COMANDOS
-        // -----------------------------------------------------
-
         if (result.headerCommand() != null
                 && !result.headerCommand().isEmpty()) {
 
@@ -990,10 +1034,6 @@ public final class BuildSiwaElfHandler
                                     result.symbolsCommand()));
         }
 
-        // -----------------------------------------------------
-        // RESUMEN DEL MAPA
-        // -----------------------------------------------------
-
         writeLine(
                 stream,
                 "");
@@ -1022,10 +1062,6 @@ public final class BuildSiwaElfHandler
                 stream,
                 "Errores detectados: "
                         + result.errorCount());
-
-        // -----------------------------------------------------
-        // SÍMBOLOS CRÍTICOS
-        // -----------------------------------------------------
 
         writeLine(
                 stream,
@@ -1065,10 +1101,6 @@ public final class BuildSiwaElfHandler
                 result,
                 "__stack_top");
 
-        // -----------------------------------------------------
-        // SECCIONES ALLOCABLES
-        // -----------------------------------------------------
-
         if (result.sections() != null
                 && !result.sections().isEmpty()) {
 
@@ -1103,10 +1135,6 @@ public final class BuildSiwaElfHandler
                                                         section.size()));
                             });
         }
-
-        // -----------------------------------------------------
-        // PROBLEMAS
-        // -----------------------------------------------------
 
         if (result.issues() != null
                 && !result.issues().isEmpty()) {
@@ -1158,9 +1186,6 @@ public final class BuildSiwaElfHandler
                         + result.message());
     }
 
-    /**
-     * Writes one critical linker/runtime symbol.
-     */
     private void writeCriticalSymbol(
             MessageConsoleStream stream,
             SiwaElfMemoryValidator.ValidationResult result,
@@ -1194,6 +1219,202 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
+    // ETAPA 20.13
+    // MAPEO DWARF FUENTE -> PC
+    // =========================================================
+
+    private void writeDwarfMapping(
+            MessageConsoleStream stream,
+            ProjectMappingResult result) {
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "------------------------------------------------------------");
+
+        writeLine(
+                stream,
+                "MAPEO DWARF DE LÍNEAS FUENTE A PC");
+
+        writeLine(
+                stream,
+                "------------------------------------------------------------");
+
+        if (result == null) {
+
+            writeLine(
+                    stream,
+                    "Resultado: NO EJECUTADO");
+
+            writeLine(
+                    stream,
+                    "El mapeo DWARF no se ejecutó porque "
+                            + "el ELF no fue generado correctamente.");
+
+            return;
+        }
+
+        writeLine(
+                stream,
+                "Resultado: "
+                        + (result.success()
+                                ? "SUCCESS"
+                                : "FAILED"));
+
+        if (result.dwarfResult() != null) {
+
+            writeLine(
+                    stream,
+                    "readelf: "
+                            + (result
+                                    .dwarfResult()
+                                    .readelf() == null
+                                            ? "no disponible"
+                                            : result
+                                                    .dwarfResult()
+                                                    .readelf()));
+
+            if (result
+                    .dwarfResult()
+                    .command() != null
+                    && !result
+                            .dwarfResult()
+                            .command()
+                            .isEmpty()) {
+
+                writeLine(
+                        stream,
+                        "Comando:");
+
+                writeLine(
+                        stream,
+                        "  "
+                                + formatCommand(
+                                        result
+                                                .dwarfResult()
+                                                .command()));
+            }
+
+            writeLine(
+                    stream,
+                    "");
+
+            writeLine(
+                    stream,
+                    "Entradas DWARF decodificadas: "
+                            + result
+                                    .dwarfResult()
+                                    .entryCount());
+
+            writeLine(
+                    stream,
+                    "Líneas DWARF únicas: "
+                            + result
+                                    .dwarfResult()
+                                    .sourceLineCount());
+        }
+
+        writeLine(
+                stream,
+                "Archivos C del proyecto: "
+                        + result.projectSourceCount());
+
+        writeLine(
+                stream,
+                "Archivos C con mapeo: "
+                        + result.mappedProjectSourceCount());
+
+        writeLine(
+                stream,
+                "Líneas C mapeadas: "
+                        + result.totalMappedLines());
+
+        writeLine(
+                stream,
+                "Direcciones PC asociadas: "
+                        + result.totalAddresses());
+
+        if (result.sourceMappings() != null
+                && !result
+                        .sourceMappings()
+                        .isEmpty()) {
+
+            writeLine(
+                    stream,
+                    "");
+
+            writeLine(
+                    stream,
+                    "MAPEO DEL PROYECTO:");
+
+            for (ProjectSourceMapping source
+                    : result.sourceMappings()) {
+
+                writeLine(
+                        stream,
+                        "");
+
+                writeLine(
+                        stream,
+                        "  Archivo: "
+                                + source.projectRelativePath());
+
+                if (!source.hasMappings()) {
+
+                    writeLine(
+                            stream,
+                            "    <sin líneas ejecutables mapeadas>");
+
+                    continue;
+                }
+
+                for (Map.Entry<
+                        Integer,
+                        List<Long>> entry
+                        : source
+                                .lineMappings()
+                                .entrySet()) {
+
+                    int lineNumber =
+                            entry.getKey();
+
+                    List<Long> addresses =
+                            entry.getValue();
+
+                    String formattedAddresses =
+                            addresses
+                                    .stream()
+                                    .map(
+                                            SiwaDwarfLineMapper
+                                                    ::formatAddress)
+                                    .collect(
+                                            Collectors.joining(
+                                                    ", "));
+
+                    writeLine(
+                            stream,
+                            "    línea "
+                                    + lineNumber
+                                    + " -> "
+                                    + formattedAddresses);
+                }
+            }
+        }
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "Mensaje: "
+                        + result.message());
+    }
+
+    // =========================================================
     // RESUMEN FINAL
     // =========================================================
 
@@ -1201,14 +1422,17 @@ public final class BuildSiwaElfHandler
             MessageConsoleStream stream,
             ProjectElfBuildResult result,
             ValidationResult instructionValidation,
-            SiwaElfMemoryValidator.ValidationResult memoryValidation) {
+            SiwaElfMemoryValidator.ValidationResult memoryValidation,
+            ProjectMappingResult dwarfMapping) {
 
         boolean overallSuccess =
                 result.success()
                         && instructionValidation != null
                         && instructionValidation.success()
                         && memoryValidation != null
-                        && memoryValidation.success();
+                        && memoryValidation.success()
+                        && dwarfMapping != null
+                        && dwarfMapping.success();
 
         writeLine(
                 stream,
@@ -1265,6 +1489,22 @@ public final class BuildSiwaElfHandler
                                     : "FAILED"));
         }
 
+        if (dwarfMapping == null) {
+
+            writeLine(
+                    stream,
+                    "Mapeo DWARF fuente -> PC: NO EJECUTADO");
+
+        } else {
+
+            writeLine(
+                    stream,
+                    "Mapeo DWARF fuente -> PC: "
+                            + (dwarfMapping.success()
+                                    ? "SUCCESS"
+                                    : "FAILED"));
+        }
+
         writeLine(
                 stream,
                 "");
@@ -1276,10 +1516,6 @@ public final class BuildSiwaElfHandler
                                 ? "SUCCESS"
                                 : "FAILED"));
 
-        // -----------------------------------------------------
-        // MENSAJE FINAL
-        // -----------------------------------------------------
-
         if (!result.success()) {
 
             writeLine(
@@ -1288,22 +1524,14 @@ public final class BuildSiwaElfHandler
                             + result.message());
 
         } else if (instructionValidation == null
-                || memoryValidation == null) {
+                || memoryValidation == null
+                || dwarfMapping == null) {
 
             writeLine(
                     stream,
                     "Mensaje: El ELF fue generado, pero "
                             + "una o más validaciones post-link "
                             + "no pudieron ejecutarse.");
-
-        } else if (!instructionValidation.success()
-                && !memoryValidation.success()) {
-
-            writeLine(
-                    stream,
-                    "Mensaje: El ELF fue generado, pero "
-                            + "presenta instrucciones y distribución "
-                            + "de memoria incompatibles con SIWA.");
 
         } else if (!instructionValidation.success()) {
 
@@ -1321,14 +1549,25 @@ public final class BuildSiwaElfHandler
                             + "su distribución de memoria no es "
                             + "compatible con SIWA.");
 
+        } else if (!dwarfMapping.success()) {
+
+            writeLine(
+                    stream,
+                    "Mensaje: El ELF fue generado y es "
+                            + "compatible con SIWA, pero no fue "
+                            + "posible obtener un mapeo DWARF "
+                            + "utilizable para las fuentes C "
+                            + "del proyecto.");
+
         } else {
 
             writeLine(
                     stream,
                     "Mensaje: El ELF SIWA fue generado "
-                            + "correctamente y cumple tanto con "
-                            + "la ISA como con el mapa de memoria "
-                            + "del perfil arquitectónico actual.");
+                            + "correctamente, cumple con la ISA "
+                            + "y el mapa de memoria, y contiene "
+                            + "mapeo DWARF utilizable para "
+                            + "relacionar líneas fuente con PCs.");
         }
 
         if (result.runtimeFiles() != null) {
@@ -1468,8 +1707,8 @@ public final class BuildSiwaElfHandler
         } catch (IOException exception) {
 
             /*
-             * Cerrar la consola no altera el resultado
-             * de la construcción.
+             * Cerrar la consola no debe modificar
+             * el resultado de la construcción.
              */
         }
     }
