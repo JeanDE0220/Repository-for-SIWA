@@ -15,6 +15,7 @@ import cr.ac.tec.siwa.eclipse.assembly.SiwaAssemblyValidator;
 public final class SiwaValidator {
 
     private SiwaValidator() {
+
         // Utility class.
     }
 
@@ -89,7 +90,47 @@ public final class SiwaValidator {
                         project));
 
         /*
+         * Stage 20.10:
+         *
+         * Detect C arithmetic operations that require
+         * software implementation because the current
+         * SIWA hardware profile does not implement the
+         * RISC-V M extension.
+         *
+         * Operations detected:
+         *
+         * - multiplication (*)
+         * - division (/)
+         * - remainder (%)
+         *
+         * These operations are valid C and therefore
+         * generate WARNING diagnostics instead of ERROR.
+         *
+         * GCC may later lower them to software helper
+         * routines such as:
+         *
+         * __mulsi3
+         * __divsi3
+         * __udivsi3
+         * __modsi3
+         * __umodsi3
+         */
+        diagnostics.addAll(
+                SoftwareArithmeticValidator.validate(
+                        sourceCode,
+                        fileExtension));
+
+        /*
          * SIWA assembly validation.
+         *
+         * Explicit hardware instructions such as:
+         *
+         * mul
+         * div
+         * rem
+         *
+         * remain unsupported because SIWA does not
+         * implement the RISC-V M extension.
          */
         diagnostics.addAll(
                 SiwaAssemblyValidator.validate(

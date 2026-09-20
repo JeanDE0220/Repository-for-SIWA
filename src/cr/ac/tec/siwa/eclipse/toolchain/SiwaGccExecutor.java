@@ -52,6 +52,12 @@ import cr.ac.tec.siwa.eclipse.toolchain
  * - generated startup.S
  * - generated linker.ld
  *
+ * Stage 20.10:
+ * Links libgcc explicitly so integer multiplication,
+ * division and remainder can be implemented by
+ * software when the SIWA hardware profile does not
+ * provide the RISC-V M extension.
+ *
  * Architecture configuration is NOT hardcoded here.
  *
  * It is obtained from:
@@ -76,6 +82,7 @@ public final class SiwaGccExecutor {
             5;
 
     private SiwaGccExecutor() {
+
         // Utility class.
     }
 
@@ -660,7 +667,7 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.9 - SIWA ELF GENERATION
+    // STAGE 20.9 / 20.10 - SIWA ELF GENERATION
     // =========================================================
 
     /**
@@ -676,12 +683,19 @@ public final class SiwaGccExecutor {
      *    ->
      * startup.o
      *
-     * C objects + startup.o + linker.ld
+     * C objects + startup.o + linker.ld + libgcc
      *    ->
      * program.elf
      *
      * program.map is also generated for later
      * inspection and debug support.
+     *
+     * Stage 20.10:
+     *
+     * libgcc is linked explicitly because integer
+     * multiplication, division and remainder may
+     * require software helpers when compiling for
+     * rv32i without the RISC-V M extension.
      *
      * @param project SIWA Eclipse project
      * @return complete ELF build result
@@ -817,16 +831,6 @@ public final class SiwaGccExecutor {
         String abiFlag =
                 getGccAbiFlag();
 
-        /*
-         * IMPORTANT:
-         *
-         * Use marchFlag and abiFlag directly.
-         *
-         * They already contain:
-         *
-         * -march=...
-         * -mabi=...
-         */
         List<String> startupCommand =
                 List.of(
                         compiler.toString(),
@@ -916,7 +920,7 @@ public final class SiwaGccExecutor {
 
         // -----------------------------------------------------
         // STEP 4:
-        // Link startup.o and every C object file.
+        // Link startup.o, C objects and libgcc.
         // -----------------------------------------------------
 
         List<String> linkCommand =
@@ -961,7 +965,7 @@ public final class SiwaGccExecutor {
         /*
          * Produce a linker map.
          *
-         * The map will be useful for:
+         * The map is useful for:
          *
          * - memory validation
          * - symbols
@@ -1016,6 +1020,42 @@ public final class SiwaGccExecutor {
                                 .toString());
             }
         }
+
+        /*
+         * Stage 20.10:
+         *
+         * The current SIWA hardware profile does not
+         * implement the RISC-V M extension.
+         *
+         * Therefore GCC may lower integer:
+         *
+         * multiplication
+         * division
+         * remainder
+         *
+         * to software helper functions supplied by
+         * libgcc.
+         *
+         * Typical RV32 helpers include:
+         *
+         * __mulsi3
+         * __divsi3
+         * __udivsi3
+         * __modsi3
+         * __umodsi3
+         *
+         * IMPORTANT:
+         *
+         * -lgcc is deliberately added AFTER the
+         * application object files.
+         *
+         * libgcc is a static archive and the linker
+         * extracts archive members in response to
+         * unresolved references that have already
+         * appeared.
+         */
+        linkCommand.add(
+                "-lgcc");
 
         ProcessExecutionResult linkExecution =
                 executeCommand(
@@ -1468,7 +1508,7 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.9 RESULTS
+    // STAGE 20.9 / 20.10 RESULTS
     // =========================================================
 
     /**
@@ -1492,6 +1532,7 @@ public final class SiwaGccExecutor {
      *
      * - C object generation
      * - startup generation/compilation
+     * - libgcc software runtime linking
      * - final linking
      */
     public record ProjectElfBuildResult(
