@@ -50,6 +50,12 @@ import cr.ac.tec.siwa.eclipse.toolchain
         .SiwaElfInstructionValidator.ValidationResult;
 
 import cr.ac.tec.siwa.eclipse.toolchain
+        .SiwaElfMemoryValidator;
+
+import cr.ac.tec.siwa.eclipse.toolchain
+        .SiwaElfMemoryValidator.MemoryIssue;
+
+import cr.ac.tec.siwa.eclipse.toolchain
         .SiwaGccConsole;
 
 import cr.ac.tec.siwa.eclipse.toolchain
@@ -62,7 +68,8 @@ import cr.ac.tec.siwa.eclipse.toolchain
         .SiwaGccExecutor.StartupBuildResult;
 
 /**
- * Generates a complete bare-metal SIWA ELF.
+ * Generates and validates a complete bare-metal
+ * SIWA ELF.
  *
  * Stage 20.9:
  *
@@ -80,30 +87,21 @@ import cr.ac.tec.siwa.eclipse.toolchain
  *
  * Stage 20.11:
  *
- * After linking succeeds, the final program.elf is
- * disassembled using:
+ * Validates the real instructions contained in the
+ * final ELF against the current SIWA hardware ISA.
  *
- * objdump -d -M no-aliases
+ * Stage 20.12:
  *
- * Every real decoded instruction is then checked
- * against the current SIWA hardware instruction
- * profile provided by SiwaArchitecture.
+ * Validates the real ELF memory layout against the
+ * current SIWA architectural memory map.
  *
- * IMPORTANT:
+ * Final result:
  *
- * A program-level validation failure is an expected
- * result of the SIWA validation process.
- *
- * Therefore:
- *
- * - Unsupported instructions produce FAILED in the
- *   SIWA GCC Console.
- *
- * - They do NOT generate an Eclipse internal
- *   "Problem Occurred" Job error.
- *
- * Real plugin exceptions still produce Eclipse
- * error statuses.
+ * ELF generation
+ *      +
+ * instruction validation
+ *      +
+ * memory-map validation
  */
 public final class BuildSiwaElfHandler
         extends AbstractHandler {
@@ -129,8 +127,8 @@ public final class BuildSiwaElfHandler
 
             MessageDialog.openWarning(
                     shell,
-                    "SIWA ELF Build",
-                    "Select a SIWA project first.");
+                    "Construcción ELF SIWA",
+                    "Seleccione primero un proyecto SIWA.");
 
             return null;
         }
@@ -143,9 +141,9 @@ public final class BuildSiwaElfHandler
 
                 MessageDialog.openWarning(
                         shell,
-                        "SIWA ELF Build",
-                        "SIWA support is not enabled "
-                                + "for this project.");
+                        "Construcción ELF SIWA",
+                        "El soporte SIWA no está habilitado "
+                                + "para este proyecto.");
 
                 return null;
             }
@@ -153,7 +151,8 @@ public final class BuildSiwaElfHandler
         } catch (CoreException exception) {
 
             throw new ExecutionException(
-                    "Unable to inspect the selected project.",
+                    "No fue posible inspeccionar "
+                            + "el proyecto seleccionado.",
                     exception);
         }
 
@@ -171,7 +170,7 @@ public final class BuildSiwaElfHandler
 
         Job job =
                 new Job(
-                        "SIWA ELF Build - "
+                        "Construcción ELF SIWA - "
                                 + project.getName()) {
 
                     @Override
@@ -186,7 +185,7 @@ public final class BuildSiwaElfHandler
 
                             writeLine(
                                     stream,
-                                    "[CANCELLED] ELF build cancelled.");
+                                    "[CANCELADO] Construcción ELF cancelada.");
 
                             closeStream(
                                     stream);
@@ -198,7 +197,7 @@ public final class BuildSiwaElfHandler
 
                             // =============================================
                             // ETAPA 20.9
-                            // Generar ELF SIWA completo.
+                            // Generar ELF SIWA.
                             // =============================================
 
                             ProjectElfBuildResult result =
@@ -214,10 +213,19 @@ public final class BuildSiwaElfHandler
                             ValidationResult instructionValidation =
                                     null;
 
+                            // =============================================
+                            // ETAPA 20.12
+                            // Validar mapa de memoria real del ELF.
+                            // =============================================
+
+                            SiwaElfMemoryValidator.ValidationResult
+                                    memoryValidation =
+                                            null;
+
                             /*
-                             * La validación post-link solamente puede
-                             * ejecutarse si program.elf fue generado
-                             * correctamente.
+                             * Las validaciones post-link solamente
+                             * pueden ejecutarse cuando program.elf
+                             * existe.
                              */
                             if (result.success()
                                     && result.runtimeFiles() != null
@@ -232,36 +240,39 @@ public final class BuildSiwaElfHandler
                                                         result
                                                                 .runtimeFiles()
                                                                 .elfFile());
+
+                                memoryValidation =
+                                        SiwaElfMemoryValidator
+                                                .validate(
+                                                        result.compiler(),
+                                                        result
+                                                                .runtimeFiles()
+                                                                .elfFile());
                             }
 
                             /*
-                             * Mostrar tanto:
+                             * Mostrar:
                              *
-                             * - resultado de generación del ELF;
-                             * - resultado de validación de instrucciones.
+                             * 1. generación del ELF;
+                             * 2. validación de instrucciones;
+                             * 3. validación del mapa de memoria.
                              */
                             writeResult(
                                     stream,
                                     result,
-                                    instructionValidation);
+                                    instructionValidation,
+                                    memoryValidation);
 
                             /*
-                             * IMPORTANTE:
+                             * Un resultado FAILED causado por código
+                             * incompatible es un resultado normal de
+                             * validación.
                              *
-                             * Un resultado FAILED producido porque el
-                             * programa contiene una instrucción no
-                             * compatible con SIWA NO representa un fallo
-                             * interno del plugin.
+                             * No debe aparecer como un fallo interno
+                             * del Job de Eclipse.
                              *
-                             * También un fallo normal de compilación/link
-                             * causado por el programa del usuario ya queda
-                             * documentado en SIWA GCC Console.
-                             *
-                             * Por ello el Job termina correctamente desde
-                             * el punto de vista de Eclipse.
-                             *
-                             * Las excepciones reales siguen siendo tratadas
-                             * en los bloques catch inferiores.
+                             * Las excepciones reales sí se manejan
+                             * en los catch inferiores.
                              */
                             return Status.OK_STATUS;
 
@@ -276,7 +287,7 @@ public final class BuildSiwaElfHandler
 
                             writeLine(
                                     stream,
-                                    "[CANCELLED] ELF build interrupted.");
+                                    "[CANCELADO] Construcción ELF interrumpida.");
 
                             return Status.CANCEL_STATUS;
 
@@ -292,19 +303,15 @@ public final class BuildSiwaElfHandler
 
                             writeLine(
                                     stream,
-                                    "[SIWA ERROR] "
+                                    "[ERROR SIWA] "
                                             + message);
 
                             showFatalError(
                                     shell,
                                     message);
 
-                            /*
-                             * CoreException represents an actual
-                             * infrastructure/plugin execution failure.
-                             */
                             return Status.error(
-                                    "SIWA ELF build failed.",
+                                    "La construcción ELF SIWA falló.",
                                     exception);
 
                         } catch (RuntimeException exception) {
@@ -319,19 +326,16 @@ public final class BuildSiwaElfHandler
 
                             writeLine(
                                     stream,
-                                    "[SIWA ERROR] "
+                                    "[ERROR SIWA] "
                                             + message);
 
                             showFatalError(
                                     shell,
                                     message);
 
-                            /*
-                             * Unexpected Java/runtime errors remain
-                             * real Eclipse Job failures.
-                             */
                             return Status.error(
-                                    "Unexpected SIWA ELF build failure.",
+                                    "Fallo inesperado durante "
+                                            + "la construcción ELF SIWA.",
                                     exception);
 
                         } finally {
@@ -351,7 +355,7 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
-    // PROJECT
+    // PROYECTO
     // =========================================================
 
     private IProject resolveSelectedProject(
@@ -384,7 +388,7 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
-    // HEADER
+    // ENCABEZADO
     // =========================================================
 
     private void writeHeader(
@@ -397,7 +401,7 @@ public final class BuildSiwaElfHandler
 
         writeLine(
                 stream,
-                "SIWA ELF BUILD");
+                "CONSTRUCCIÓN ELF SIWA");
 
         writeLine(
                 stream,
@@ -405,12 +409,12 @@ public final class BuildSiwaElfHandler
 
         writeLine(
                 stream,
-                "Project: "
+                "Proyecto: "
                         + project.getName());
 
         writeLine(
                 stream,
-                "Started: "
+                "Inicio: "
                         + LocalDateTime
                                 .now()
                                 .format(
@@ -422,7 +426,7 @@ public final class BuildSiwaElfHandler
 
         writeLine(
                 stream,
-                "Generating SIWA bare-metal ELF...");
+                "Generando ELF bare-metal para SIWA...");
 
         writeLine(
                 stream,
@@ -430,8 +434,8 @@ public final class BuildSiwaElfHandler
 
         writeLine(
                 stream,
-                "ISA/ABI and memory layout are loaded "
-                        + "from the SIWA architecture profile.");
+                "ISA, ABI y mapa de memoria cargados "
+                        + "desde el perfil arquitectónico SIWA.");
 
         writeLine(
                 stream,
@@ -439,13 +443,14 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
-    // RESULT
+    // RESULTADO GENERAL
     // =========================================================
 
     private void writeResult(
             MessageConsoleStream stream,
             ProjectElfBuildResult result,
-            ValidationResult instructionValidation) {
+            ValidationResult instructionValidation,
+            SiwaElfMemoryValidator.ValidationResult memoryValidation) {
 
         // -----------------------------------------------------
         // TOOLCHAIN
@@ -465,9 +470,9 @@ public final class BuildSiwaElfHandler
 
         writeLine(
                 stream,
-                "Compiler: "
+                "Compilador: "
                         + (result.compiler() == null
-                                ? "unavailable"
+                                ? "no disponible"
                                 : result.compiler()));
 
         if (!result.executed()) {
@@ -478,21 +483,22 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "[NOT EXECUTED] "
+                    "[NO EJECUTADO] "
                             + result.message());
 
-            /*
-             * La validación de instrucciones no puede
-             * ejecutarse si el ELF tampoco fue generado.
-             */
             writeInstructionValidation(
                     stream,
                     instructionValidation);
 
+            writeMemoryValidation(
+                    stream,
+                    memoryValidation);
+
             writeSummary(
                     stream,
                     result,
-                    instructionValidation);
+                    instructionValidation,
+                    memoryValidation);
 
             return;
         }
@@ -501,7 +507,7 @@ public final class BuildSiwaElfHandler
                 result.runtimeFiles();
 
         // -----------------------------------------------------
-        // GENERATED RUNTIME
+        // RUNTIME GENERADO
         // -----------------------------------------------------
 
         if (runtime != null) {
@@ -516,7 +522,7 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "GENERATED RUNTIME");
+                    "RUNTIME GENERADO");
 
             writeLine(
                     stream,
@@ -542,7 +548,7 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "Stack reservation:");
+                    "Reserva de stack:");
 
             writeLine(
                     stream,
@@ -570,7 +576,7 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "STARTUP OBJECT");
+                    "OBJETO DE STARTUP");
 
             writeLine(
                     stream,
@@ -579,17 +585,17 @@ public final class BuildSiwaElfHandler
             writeLine(
                     stream,
                     startup.success()
-                            ? "Result: SUCCESS"
-                            : "Result: ERROR");
+                            ? "Resultado: SUCCESS"
+                            : "Resultado: ERROR");
 
             writeLine(
                     stream,
-                    "Exit code: "
+                    "Código de salida: "
                             + startup.exitCode());
 
             writeLine(
                     stream,
-                    "Object:");
+                    "Objeto:");
 
             writeLine(
                     stream,
@@ -598,7 +604,7 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "Command:");
+                    "Comando:");
 
             writeLine(
                     stream,
@@ -608,7 +614,7 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "Output:");
+                    "Salida:");
 
             writeIndentedOutput(
                     stream,
@@ -632,7 +638,7 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "LINK");
+                    "ENLAZADO");
 
             writeLine(
                     stream,
@@ -641,17 +647,17 @@ public final class BuildSiwaElfHandler
             writeLine(
                     stream,
                     result.success()
-                            ? "Result: SUCCESS"
-                            : "Result: ERROR");
+                            ? "Resultado: SUCCESS"
+                            : "Resultado: ERROR");
 
             writeLine(
                     stream,
-                    "Exit code: "
+                    "Código de salida: "
                             + result.linkExitCode());
 
             writeLine(
                     stream,
-                    "Command:");
+                    "Comando:");
 
             writeLine(
                     stream,
@@ -661,7 +667,7 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "Output:");
+                    "Salida:");
 
             writeIndentedOutput(
                     stream,
@@ -680,7 +686,7 @@ public final class BuildSiwaElfHandler
 
                 writeLine(
                         stream,
-                        "Map:");
+                        "Mapa:");
 
                 writeLine(
                         stream,
@@ -691,12 +697,19 @@ public final class BuildSiwaElfHandler
 
         // -----------------------------------------------------
         // ETAPA 20.11
-        // VALIDACIÓN DE INSTRUCCIONES ELF
         // -----------------------------------------------------
 
         writeInstructionValidation(
                 stream,
                 instructionValidation);
+
+        // -----------------------------------------------------
+        // ETAPA 20.12
+        // -----------------------------------------------------
+
+        writeMemoryValidation(
+                stream,
+                memoryValidation);
 
         // -----------------------------------------------------
         // RESUMEN FINAL
@@ -705,17 +718,15 @@ public final class BuildSiwaElfHandler
         writeSummary(
                 stream,
                 result,
-                instructionValidation);
+                instructionValidation,
+                memoryValidation);
     }
 
     // =========================================================
-    // ETAPA 20.11 - VALIDACIÓN DE INSTRUCCIONES ELF
+    // ETAPA 20.11
+    // VALIDACIÓN DE INSTRUCCIONES
     // =========================================================
 
-    /**
-     * Writes the result of validating the real
-     * machine instructions contained in program.elf.
-     */
     private void writeInstructionValidation(
             MessageConsoleStream stream,
             ValidationResult result) {
@@ -736,10 +747,6 @@ public final class BuildSiwaElfHandler
                 stream,
                 "------------------------------------------------------------");
 
-        /*
-         * Un resultado null significa que el link
-         * no produjo un ELF que pudiera analizarse.
-         */
         if (result == null) {
 
             writeLine(
@@ -765,19 +772,15 @@ public final class BuildSiwaElfHandler
                 stream,
                 "objdump: "
                         + (result.objdump() == null
-                                ? "unavailable"
+                                ? "no disponible"
                                 : result.objdump()));
 
-        /*
-         * Mostrar el comando exacto utilizado para
-         * la validación post-link.
-         */
         if (result.command() != null
                 && !result.command().isEmpty()) {
 
             writeLine(
                     stream,
-                    "Command:");
+                    "Comando:");
 
             writeLine(
                     stream,
@@ -792,22 +795,19 @@ public final class BuildSiwaElfHandler
 
         writeLine(
                 stream,
-                "Instructions analyzed: "
+                "Instrucciones analizadas: "
                         + result.totalInstructions());
 
         writeLine(
                 stream,
-                "Supported instructions: "
+                "Instrucciones soportadas: "
                         + result.supportedInstructions());
 
         writeLine(
                 stream,
-                "Unsupported instructions: "
+                "Instrucciones no soportadas: "
                         + result.unsupportedInstructionCount());
 
-        /*
-         * Mostrar cada instrucción no soportada.
-         */
         if (result.unsupportedInstructions() != null
                 && !result
                         .unsupportedInstructions()
@@ -829,7 +829,7 @@ public final class BuildSiwaElfHandler
                                 || unsupported
                                         .symbol()
                                         .isBlank()
-                                                ? "<unknown symbol>"
+                                                ? "<símbolo desconocido>"
                                                 : unsupported.symbol();
 
                 writeLine(
@@ -842,10 +842,6 @@ public final class BuildSiwaElfHandler
                                 + symbol
                                 + "]");
 
-                /*
-                 * Mantener la línea original del
-                 * desensamblado como evidencia.
-                 */
                 if (unsupported.disassemblyLine() != null
                         && !unsupported
                                 .disassemblyLine()
@@ -866,17 +862,9 @@ public final class BuildSiwaElfHandler
 
         writeLine(
                 stream,
-                "Message: "
+                "Mensaje: "
                         + result.message());
 
-        /*
-         * Mostrar la salida completa solamente cuando
-         * objdump no pudo ejecutarse correctamente.
-         *
-         * No queremos imprimir todo el desensamblado
-         * cuando simplemente se encontró una instrucción
-         * incompatible.
-         */
         if ((result.exitCode() != 0
                 || !result.executed())
                 && result.rawOutput() != null
@@ -884,7 +872,7 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "Output:");
+                    "Salida:");
 
             writeIndentedOutput(
                     stream,
@@ -893,24 +881,334 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
-    // RESUMEN
+    // ETAPA 20.12
+    // VALIDACIÓN DEL MAPA DE MEMORIA
     // =========================================================
 
+    private void writeMemoryValidation(
+            MessageConsoleStream stream,
+            SiwaElfMemoryValidator.ValidationResult result) {
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "------------------------------------------------------------");
+
+        writeLine(
+                stream,
+                "VALIDACIÓN DEL MAPA DE MEMORIA ELF SIWA");
+
+        writeLine(
+                stream,
+                "------------------------------------------------------------");
+
+        if (result == null) {
+
+            writeLine(
+                    stream,
+                    "Resultado: NO EJECUTADO");
+
+            writeLine(
+                    stream,
+                    "La validación no se ejecutó porque "
+                            + "el ELF no fue generado correctamente.");
+
+            return;
+        }
+
+        writeLine(
+                stream,
+                "Resultado: "
+                        + (result.success()
+                                ? "SUCCESS"
+                                : "FAILED"));
+
+        writeLine(
+                stream,
+                "readelf: "
+                        + (result.readelf() == null
+                                ? "no disponible"
+                                : result.readelf()));
+
+        writeLine(
+                stream,
+                "nm: "
+                        + (result.nm() == null
+                                ? "no disponible"
+                                : result.nm()));
+
+        // -----------------------------------------------------
+        // COMANDOS
+        // -----------------------------------------------------
+
+        if (result.headerCommand() != null
+                && !result.headerCommand().isEmpty()) {
+
+            writeLine(
+                    stream,
+                    "");
+
+            writeLine(
+                    stream,
+                    "Comando de cabecera:");
+
+            writeLine(
+                    stream,
+                    "  "
+                            + formatCommand(
+                                    result.headerCommand()));
+        }
+
+        if (result.sectionsCommand() != null
+                && !result.sectionsCommand().isEmpty()) {
+
+            writeLine(
+                    stream,
+                    "Comando de secciones:");
+
+            writeLine(
+                    stream,
+                    "  "
+                            + formatCommand(
+                                    result.sectionsCommand()));
+        }
+
+        if (result.symbolsCommand() != null
+                && !result.symbolsCommand().isEmpty()) {
+
+            writeLine(
+                    stream,
+                    "Comando de símbolos:");
+
+            writeLine(
+                    stream,
+                    "  "
+                            + formatCommand(
+                                    result.symbolsCommand()));
+        }
+
+        // -----------------------------------------------------
+        // RESUMEN DEL MAPA
+        // -----------------------------------------------------
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "Entry point: "
+                        + result.formattedEntryPoint());
+
+        writeLine(
+                stream,
+                "Secciones allocables analizadas: "
+                        + result.allocatedSections());
+
+        writeLine(
+                stream,
+                "Secciones allocables válidas: "
+                        + result.validAllocatedSections());
+
+        writeLine(
+                stream,
+                "Problemas detectados: "
+                        + result.issueCount());
+
+        writeLine(
+                stream,
+                "Errores detectados: "
+                        + result.errorCount());
+
+        // -----------------------------------------------------
+        // SÍMBOLOS CRÍTICOS
+        // -----------------------------------------------------
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "SÍMBOLOS CRÍTICOS:");
+
+        writeCriticalSymbol(
+                stream,
+                result,
+                "_start");
+
+        writeCriticalSymbol(
+                stream,
+                result,
+                "__bss_start");
+
+        writeCriticalSymbol(
+                stream,
+                result,
+                "__bss_end");
+
+        writeCriticalSymbol(
+                stream,
+                result,
+                "__stack_size");
+
+        writeCriticalSymbol(
+                stream,
+                result,
+                "__stack_limit");
+
+        writeCriticalSymbol(
+                stream,
+                result,
+                "__stack_top");
+
+        // -----------------------------------------------------
+        // SECCIONES ALLOCABLES
+        // -----------------------------------------------------
+
+        if (result.sections() != null
+                && !result.sections().isEmpty()) {
+
+            writeLine(
+                    stream,
+                    "");
+
+            writeLine(
+                    stream,
+                    "SECCIONES ALLOCABLES:");
+
+            result.sections()
+                    .stream()
+                    .filter(
+                            SiwaElfMemoryValidator
+                                    .ElfSection::isAllocated)
+                    .forEach(
+                            section -> {
+
+                                writeLine(
+                                        stream,
+                                        "  "
+                                                + section.name()
+                                                + "  "
+                                                + section.formattedStart()
+                                                + " - "
+                                                + section.formattedEnd()
+                                                + "  flags="
+                                                + section.flags()
+                                                + "  size="
+                                                + formatHex(
+                                                        section.size()));
+                            });
+        }
+
+        // -----------------------------------------------------
+        // PROBLEMAS
+        // -----------------------------------------------------
+
+        if (result.issues() != null
+                && !result.issues().isEmpty()) {
+
+            writeLine(
+                    stream,
+                    "");
+
+            writeLine(
+                    stream,
+                    "PROBLEMAS DEL MAPA DE MEMORIA:");
+
+            for (MemoryIssue issue
+                    : result.issues()) {
+
+                writeLine(
+                        stream,
+                        "  ["
+                                + issue.severity()
+                                + "] "
+                                + issue.category()
+                                + " / "
+                                + issue.element());
+
+                writeLine(
+                        stream,
+                        "      Dirección actual: "
+                                + issue.formattedActualAddress());
+
+                writeLine(
+                        stream,
+                        "      Dirección esperada: "
+                                + issue.formattedExpectedAddress());
+
+                writeLine(
+                        stream,
+                        "      "
+                                + issue.message());
+            }
+        }
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "Mensaje: "
+                        + result.message());
+    }
+
     /**
-     * Writes the combined result of:
-     *
-     * - ELF generation
-     * - post-link instruction validation
+     * Writes one critical linker/runtime symbol.
      */
+    private void writeCriticalSymbol(
+            MessageConsoleStream stream,
+            SiwaElfMemoryValidator.ValidationResult result,
+            String symbolName) {
+
+        SiwaElfMemoryValidator.ElfSymbol symbol =
+                result.symbols() == null
+                        ? null
+                        : result
+                                .symbols()
+                                .get(
+                                        symbolName);
+
+        if (symbol == null) {
+
+            writeLine(
+                    stream,
+                    "  "
+                            + symbolName
+                            + " = <no encontrado>");
+
+            return;
+        }
+
+        writeLine(
+                stream,
+                "  "
+                        + symbolName
+                        + " = "
+                        + symbol.formattedAddress());
+    }
+
+    // =========================================================
+    // RESUMEN FINAL
+    // =========================================================
+
     private void writeSummary(
             MessageConsoleStream stream,
             ProjectElfBuildResult result,
-            ValidationResult instructionValidation) {
+            ValidationResult instructionValidation,
+            SiwaElfMemoryValidator.ValidationResult memoryValidation) {
 
         boolean overallSuccess =
                 result.success()
                         && instructionValidation != null
-                        && instructionValidation.success();
+                        && instructionValidation.success()
+                        && memoryValidation != null
+                        && memoryValidation.success();
 
         writeLine(
                 stream,
@@ -930,7 +1228,7 @@ public final class BuildSiwaElfHandler
 
         writeLine(
                 stream,
-                "ELF build: "
+                "Generación del ELF: "
                         + (result.success()
                                 ? "SUCCESS"
                                 : "FAILED"));
@@ -939,14 +1237,30 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "Instruction validation: NOT EXECUTED");
+                    "Validación de instrucciones: NO EJECUTADA");
 
         } else {
 
             writeLine(
                     stream,
-                    "Instruction validation: "
+                    "Validación de instrucciones: "
                             + (instructionValidation.success()
+                                    ? "SUCCESS"
+                                    : "FAILED"));
+        }
+
+        if (memoryValidation == null) {
+
+            writeLine(
+                    stream,
+                    "Validación del mapa de memoria: NO EJECUTADA");
+
+        } else {
+
+            writeLine(
+                    stream,
+                    "Validación del mapa de memoria: "
+                            + (memoryValidation.success()
                                     ? "SUCCESS"
                                     : "FAILED"));
         }
@@ -962,38 +1276,59 @@ public final class BuildSiwaElfHandler
                                 ? "SUCCESS"
                                 : "FAILED"));
 
-        /*
-         * Mensaje contextual final.
-         */
+        // -----------------------------------------------------
+        // MENSAJE FINAL
+        // -----------------------------------------------------
+
         if (!result.success()) {
 
             writeLine(
                     stream,
-                    "Message: "
+                    "Mensaje: La generación del ELF falló. "
                             + result.message());
 
-        } else if (instructionValidation == null) {
+        } else if (instructionValidation == null
+                || memoryValidation == null) {
 
             writeLine(
                     stream,
-                    "Message: ELF generated, but instruction "
-                            + "validation was not executed.");
+                    "Mensaje: El ELF fue generado, pero "
+                            + "una o más validaciones post-link "
+                            + "no pudieron ejecutarse.");
+
+        } else if (!instructionValidation.success()
+                && !memoryValidation.success()) {
+
+            writeLine(
+                    stream,
+                    "Mensaje: El ELF fue generado, pero "
+                            + "presenta instrucciones y distribución "
+                            + "de memoria incompatibles con SIWA.");
 
         } else if (!instructionValidation.success()) {
 
             writeLine(
                     stream,
-                    "Message: ELF generated successfully, "
-                            + "but unsupported SIWA instructions "
-                            + "were detected.");
+                    "Mensaje: El ELF fue generado, pero "
+                            + "contiene instrucciones no compatibles "
+                            + "con SIWA.");
+
+        } else if (!memoryValidation.success()) {
+
+            writeLine(
+                    stream,
+                    "Mensaje: El ELF fue generado, pero "
+                            + "su distribución de memoria no es "
+                            + "compatible con SIWA.");
 
         } else {
 
             writeLine(
                     stream,
-                    "Message: SIWA ELF generated successfully "
-                            + "and all executable instructions "
-                            + "belong to the current hardware profile.");
+                    "Mensaje: El ELF SIWA fue generado "
+                            + "correctamente y cumple tanto con "
+                            + "la ISA como con el mapa de memoria "
+                            + "del perfil arquitectónico actual.");
         }
 
         if (result.runtimeFiles() != null) {
@@ -1007,7 +1342,7 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "Map: "
+                    "Mapa: "
                             + result
                                     .runtimeFiles()
                                     .mapFile());
@@ -1015,7 +1350,7 @@ public final class BuildSiwaElfHandler
 
         writeLine(
                 stream,
-                "Finished: "
+                "Finalizado: "
                         + LocalDateTime
                                 .now()
                                 .format(
@@ -1027,7 +1362,7 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
-    // COMMAND FORMATTING
+    // FORMATO DE COMANDOS
     // =========================================================
 
     private String formatCommand(
@@ -1064,7 +1399,19 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
-    // OUTPUT
+    // FORMATO
+    // =========================================================
+
+    private String formatHex(
+            long value) {
+
+        return String.format(
+                "0x%X",
+                value);
+    }
+
+    // =========================================================
+    // SALIDA
     // =========================================================
 
     private void writeIndentedOutput(
@@ -1076,7 +1423,7 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "  <no output>");
+                    "  <sin salida>");
 
             return;
         }
@@ -1121,8 +1468,8 @@ public final class BuildSiwaElfHandler
         } catch (IOException exception) {
 
             /*
-             * Cerrar la consola no debe alterar el
-             * resultado del build.
+             * Cerrar la consola no altera el resultado
+             * de la construcción.
              */
         }
     }
@@ -1147,7 +1494,7 @@ public final class BuildSiwaElfHandler
 
                             MessageDialog.openError(
                                     shell,
-                                    "SIWA ELF Build",
+                                    "Construcción ELF SIWA",
                                     message);
                         });
     }
@@ -1157,7 +1504,7 @@ public final class BuildSiwaElfHandler
 
         if (throwable == null) {
 
-            return "Unknown error.";
+            return "Error desconocido.";
         }
 
         String message =
