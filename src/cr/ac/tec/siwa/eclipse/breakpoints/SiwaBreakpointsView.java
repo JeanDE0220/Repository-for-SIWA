@@ -26,6 +26,7 @@ import org.eclipse.jface.viewers.TableViewerColumn;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Group;
@@ -33,7 +34,9 @@ import org.eclipse.swt.widgets.Label;
 
 import org.eclipse.ui.IFileEditorInput;
 import org.eclipse.ui.IWorkbenchPart;
+
 import org.eclipse.ui.part.ViewPart;
+
 import org.eclipse.ui.texteditor.ITextEditor;
 
 import cr.ac.tec.siwa.eclipse.core.SiwaProjectService;
@@ -42,10 +45,12 @@ import cr.ac.tec.siwa.eclipse.core.SiwaProjectService;
  * Eclipse View used to manage SIWA logical
  * breakpoints / test points.
  *
- * These points are source-level markers.
+ * Stage 20.13-D:
  *
- * They do not currently implement a hardware
- * halt/debug mechanism.
+ * The View also presents the ELF/DWARF resolution
+ * state of each logical point.
+ *
+ * A resolved PC is still NOT a hardware breakpoint.
  */
 public final class SiwaBreakpointsView
         extends ViewPart {
@@ -56,6 +61,8 @@ public final class SiwaBreakpointsView
     private Label summaryLabel;
 
     private TableViewer viewer;
+
+    private Label resolutionDetailsLabel;
 
     private Button addButton;
     private Button toggleButton;
@@ -94,14 +101,13 @@ public final class SiwaBreakpointsView
         summaryLabel.setText(
                 "No SIWA logical breakpoints / test points.");
 
-        /*
-         * Explicitly describe the semantics before
-         * showing the list of source-level points.
-         */
         createSemanticsSection(
                 parent);
 
         createTable(
+                parent);
+
+        createResolutionDetailsSection(
                 parent);
 
         createButtons(
@@ -116,10 +122,6 @@ public final class SiwaBreakpointsView
     // SEMANTICS
     // =========================================================
 
-    /**
-     * Displays the current, verified breakpoint
-     * semantics of the SIWA plugin.
-     */
     private void createSemanticsSection(
             Composite parent) {
 
@@ -165,14 +167,10 @@ public final class SiwaBreakpointsView
 
         createSemanticsRow(
                 group,
-                "Future backend:",
+                "Backend path:",
                 SiwaBreakpoint.FUTURE_BACKEND);
     }
 
-    /**
-     * Creates one name/value row in the semantics
-     * section.
-     */
     private static void createSemanticsRow(
             Composite parent,
             String name,
@@ -206,7 +204,7 @@ public final class SiwaBreakpointsView
                         false);
 
         valueData.widthHint =
-                420;
+                500;
 
         valueLabel.setLayoutData(
                 valueData);
@@ -260,12 +258,21 @@ public final class SiwaBreakpointsView
         createTypeColumn();
         createStatusColumn();
 
+        /*
+         * Stage 20.13-D.
+         */
+        createResolutionColumn();
+        createPcColumn();
+
         viewer.setInput(
                 breakpoints);
 
         viewer.addSelectionChangedListener(
-                event ->
-                        updateButtons());
+                event -> {
+
+                    updateButtons();
+                    updateResolutionDetails();
+                });
     }
 
     private void createProjectColumn() {
@@ -283,7 +290,7 @@ public final class SiwaBreakpointsView
         column
                 .getColumn()
                 .setWidth(
-                        150);
+                        140);
 
         column.setLabelProvider(
                 new ColumnLabelProvider() {
@@ -321,7 +328,7 @@ public final class SiwaBreakpointsView
         column
                 .getColumn()
                 .setWidth(
-                        200);
+                        180);
 
         column.setLabelProvider(
                 new ColumnLabelProvider() {
@@ -359,7 +366,7 @@ public final class SiwaBreakpointsView
         column
                 .getColumn()
                 .setWidth(
-                        70);
+                        60);
 
         column.setLabelProvider(
                 new ColumnLabelProvider() {
@@ -381,11 +388,6 @@ public final class SiwaBreakpointsView
                 });
     }
 
-    /**
-     * Shows explicitly that the selected source
-     * location is a logical point, not a hardware
-     * debug breakpoint.
-     */
     private void createTypeColumn() {
 
         TableViewerColumn column =
@@ -401,7 +403,7 @@ public final class SiwaBreakpointsView
         column
                 .getColumn()
                 .setWidth(
-                        210);
+                        190);
 
         column.setLabelProvider(
                 new ColumnLabelProvider() {
@@ -437,7 +439,7 @@ public final class SiwaBreakpointsView
         column
                 .getColumn()
                 .setWidth(
-                        100);
+                        90);
 
         column.setLabelProvider(
                 new ColumnLabelProvider() {
@@ -457,6 +459,204 @@ public final class SiwaBreakpointsView
                         return "";
                     }
                 });
+    }
+
+    /**
+     * Stage 20.13-D.
+     */
+    private void createResolutionColumn() {
+
+        TableViewerColumn column =
+                new TableViewerColumn(
+                        viewer,
+                        SWT.NONE);
+
+        column
+                .getColumn()
+                .setText(
+                        "DWARF");
+
+        column
+                .getColumn()
+                .setWidth(
+                        110);
+
+        column.setLabelProvider(
+                new ColumnLabelProvider() {
+
+                    @Override
+                    public String getText(
+                            Object element) {
+
+                        if (element
+                                instanceof SiwaBreakpoint breakpoint) {
+
+                            return breakpoint
+                                    .getResolutionLabel();
+                        }
+
+                        return "";
+                    }
+                });
+    }
+
+    /**
+     * Stage 20.13-D.
+     */
+    private void createPcColumn() {
+
+        TableViewerColumn column =
+                new TableViewerColumn(
+                        viewer,
+                        SWT.NONE);
+
+        column
+                .getColumn()
+                .setText(
+                        "PC address(es)");
+
+        column
+                .getColumn()
+                .setWidth(
+                        230);
+
+        column.setLabelProvider(
+                new ColumnLabelProvider() {
+
+                    @Override
+                    public String getText(
+                            Object element) {
+
+                        if (element
+                                instanceof SiwaBreakpoint breakpoint) {
+
+                            return breakpoint
+                                    .getFormattedPcAddresses();
+                        }
+
+                        return "";
+                    }
+                });
+    }
+
+    // =========================================================
+    // RESOLUTION DETAILS
+    // =========================================================
+
+    private void createResolutionDetailsSection(
+            Composite parent) {
+
+        Group group =
+                new Group(
+                        parent,
+                        SWT.NONE);
+
+        group.setText(
+                "ELF / DWARF Resolution");
+
+        group.setLayoutData(
+                new GridData(
+                        SWT.FILL,
+                        SWT.CENTER,
+                        true,
+                        false));
+
+        group.setLayout(
+                new GridLayout(
+                        1,
+                        false));
+
+        resolutionDetailsLabel =
+                new Label(
+                        group,
+                        SWT.WRAP);
+
+        GridData data =
+                new GridData(
+                        SWT.FILL,
+                        SWT.CENTER,
+                        true,
+                        false);
+
+        data.widthHint =
+                700;
+
+        resolutionDetailsLabel.setLayoutData(
+                data);
+
+        resolutionDetailsLabel.setText(
+                "Select a logical breakpoint / test point "
+                        + "to inspect its DWARF resolution.");
+    }
+
+    private void updateResolutionDetails() {
+
+        if (resolutionDetailsLabel == null
+                || resolutionDetailsLabel.isDisposed()) {
+
+            return;
+        }
+
+        SiwaBreakpoint breakpoint =
+                getSelectedBreakpoint();
+
+        if (breakpoint == null) {
+
+            resolutionDetailsLabel.setText(
+                    "Select a logical breakpoint / test point "
+                            + "to inspect its DWARF resolution.");
+
+            return;
+        }
+
+        String elf =
+                breakpoint.getElfPath();
+
+        if (elf == null
+                || elf.isBlank()) {
+
+            elf =
+                    "-";
+        }
+
+        String message =
+                breakpoint.getResolutionMessage();
+
+        if (message == null
+                || message.isBlank()) {
+
+            message =
+                    "-";
+        }
+
+        resolutionDetailsLabel.setText(
+                "Source: "
+                        + breakpoint
+                                .getFile()
+                                .getProjectRelativePath()
+                        + ":"
+                        + breakpoint.getLineNumber()
+                        + System.lineSeparator()
+                        + "DWARF state: "
+                        + breakpoint.getResolutionLabel()
+                        + System.lineSeparator()
+                        + "PC address(es): "
+                        + breakpoint.getFormattedPcAddresses()
+                        + System.lineSeparator()
+                        + "ELF: "
+                        + elf
+                        + System.lineSeparator()
+                        + "Message: "
+                        + message
+                        + System.lineSeparator()
+                        + "Hardware: "
+                        + SiwaBreakpoint.HARDWARE_SEMANTICS);
+
+        resolutionDetailsLabel
+                .getParent()
+                .layout(
+                        true,
+                        true);
     }
 
     // =========================================================
@@ -546,10 +746,6 @@ public final class SiwaBreakpointsView
     // ADD
     // =========================================================
 
-    /**
-     * Adds a logical breakpoint / test point at
-     * the current editor line.
-     */
     private void addCurrentLine() {
 
         IWorkbenchPart part =
@@ -742,10 +938,6 @@ public final class SiwaBreakpointsView
     // REFRESH
     // =========================================================
 
-    /**
-     * Shows logical breakpoints / test points from
-     * every open SIWA-enabled project.
-     */
     public void refresh() {
 
         if (viewer == null
@@ -801,14 +993,25 @@ public final class SiwaBreakpointsView
 
         viewer.refresh();
 
+        long resolved =
+                breakpoints
+                        .stream()
+                        .filter(
+                                SiwaBreakpoint::isResolved)
+                        .count();
+
         summaryLabel.setText(
                 breakpoints.isEmpty()
                         ? "No SIWA logical breakpoints / test points."
                         : breakpoints.size()
-                                + " SIWA logical breakpoint(s) "
-                                + "/ test point(s).");
+                                + " SIWA logical breakpoint(s) / "
+                                + "test point(s). "
+                                + resolved
+                                + " resolved through DWARF.");
 
         updateButtons();
+
+        updateResolutionDetails();
 
         summaryLabel
                 .getParent()
@@ -821,10 +1024,6 @@ public final class SiwaBreakpointsView
     // RESOURCE LISTENER
     // =========================================================
 
-    /**
-     * Refreshes automatically when marker resources
-     * are added, changed or removed.
-     */
     private void createResourceListener() {
 
         resourceListener =

@@ -21,50 +21,50 @@ import org.eclipse.core.resources.IResource;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.Status;
 
+import cr.ac.tec.siwa.eclipse.breakpoints
+        .SiwaBreakpoint.ResolutionStatus;
+
 /**
- * Manages SIWA logical breakpoints / test points
- * using persistent Eclipse resource markers.
+ * Manages persistent SIWA logical breakpoint /
+ * test-point markers.
  *
- * A point is identified by:
- *
- * - workspace file
- * - source line
- *
- * Enabled state is stored as marker metadata.
- *
- * IMPORTANT:
- *
- * These markers are source-level logical points.
- *
- * They do not imply:
- *
- * - hardware halt
- * - Debug Module support
- * - DMI support
- * - single-step
- * - halt/resume
- *
- * The current SIWA RTL treats EBREAK as an
- * architectural BREAKPOINT trap.
+ * Stage 20.13-D adds DWARF/ELF resolution metadata
+ * without changing marker identity or source-level
+ * breakpoint semantics.
  */
 public final class SiwaBreakpointManager {
 
     /**
-     * Existing persistent marker type.
+     * Existing marker ID.
      *
-     * The identifier is intentionally preserved
-     * for compatibility with markers created by
-     * previous plugin versions.
+     * MUST NOT be changed because existing Eclipse
+     * marker persistence depends on this identifier.
      */
     public static final String MARKER_ID =
             "cr.ac.tec.siwa.eclipse.siwaBreakpoint";
 
-    /**
-     * Marker attribute used to store
-     * enabled/disabled state.
-     */
     public static final String ATTR_ENABLED =
             "cr.ac.tec.siwa.eclipse.breakpoint.enabled";
+
+    // =========================================================
+    // STAGE 20.13-D
+    // DWARF ATTRIBUTES
+    // =========================================================
+
+    public static final String ATTR_DWARF_STATUS =
+            "cr.ac.tec.siwa.eclipse.breakpoint.dwarfStatus";
+
+    public static final String ATTR_DWARF_PCS =
+            "cr.ac.tec.siwa.eclipse.breakpoint.dwarfPcs";
+
+    public static final String ATTR_DWARF_PC_COUNT =
+            "cr.ac.tec.siwa.eclipse.breakpoint.dwarfPcCount";
+
+    public static final String ATTR_DWARF_ELF =
+            "cr.ac.tec.siwa.eclipse.breakpoint.dwarfElf";
+
+    public static final String ATTR_DWARF_MESSAGE =
+            "cr.ac.tec.siwa.eclipse.breakpoint.dwarfMessage";
 
     private SiwaBreakpointManager() {
         // Utility class.
@@ -74,19 +74,6 @@ public final class SiwaBreakpointManager {
     // ADD
     // =========================================================
 
-    /**
-     * Adds an enabled SIWA logical breakpoint /
-     * test point.
-     *
-     * If the point already exists, the existing
-     * marker is enabled instead of creating a
-     * duplicate.
-     *
-     * @param file source file
-     * @param lineNumber source line, starting at 1
-     * @return logical breakpoint / test point
-     * @throws CoreException if the location is invalid
-     */
     public static SiwaBreakpoint addBreakpoint(
             IFile file,
             int lineNumber)
@@ -102,10 +89,8 @@ public final class SiwaBreakpointManager {
                         lineNumber);
 
         /*
-         * Duplicate prevention:
-         *
-         * same file + same line
-         * means the same logical point.
+         * Same file + same line represents the same
+         * logical point.
          */
         if (existing != null) {
 
@@ -129,6 +114,13 @@ public final class SiwaBreakpointManager {
                 ATTR_ENABLED,
                 true);
 
+        /*
+         * A newly created breakpoint has not yet been
+         * associated with the current ELF.
+         */
+        initializeResolutionAttributes(
+                marker);
+
         marker.setAttribute(
                 IMarker.MESSAGE,
                 createMessage(
@@ -136,20 +128,14 @@ public final class SiwaBreakpointManager {
                         lineNumber,
                         true));
 
-        return new SiwaBreakpoint(
-                file,
-                lineNumber,
-                true);
+        return toBreakpoint(
+                marker);
     }
 
     // =========================================================
     // REMOVE
     // =========================================================
 
-    /**
-     * Removes one SIWA logical breakpoint /
-     * test point.
-     */
     public static void removeBreakpoint(
             SiwaBreakpoint breakpoint)
             throws CoreException {
@@ -164,9 +150,6 @@ public final class SiwaBreakpointManager {
                 breakpoint.getLineNumber());
     }
 
-    /**
-     * Removes the logical point at a file and line.
-     */
     public static void removeBreakpoint(
             IFile file,
             int lineNumber)
@@ -188,9 +171,6 @@ public final class SiwaBreakpointManager {
     // ENABLE / DISABLE
     // =========================================================
 
-    /**
-     * Enables or disables one logical point.
-     */
     public static void setEnabled(
             SiwaBreakpoint breakpoint,
             boolean enabled)
@@ -222,9 +202,6 @@ public final class SiwaBreakpointManager {
                 enabled);
     }
 
-    /**
-     * Toggles enabled/disabled state.
-     */
     public static void toggleBreakpoint(
             SiwaBreakpoint breakpoint)
             throws CoreException {
@@ -239,9 +216,6 @@ public final class SiwaBreakpointManager {
                 !breakpoint.isEnabled());
     }
 
-    /**
-     * Updates marker state and user-visible message.
-     */
     private static void setMarkerEnabled(
             IMarker marker,
             boolean enabled)
@@ -254,7 +228,8 @@ public final class SiwaBreakpointManager {
         IResource resource =
                 marker.getResource();
 
-        if (resource instanceof IFile file) {
+        if (resource
+                instanceof IFile file) {
 
             int line =
                     marker.getAttribute(
@@ -274,10 +249,6 @@ public final class SiwaBreakpointManager {
     // QUERY
     // =========================================================
 
-    /**
-     * Returns all SIWA logical breakpoints /
-     * test points belonging to a project.
-     */
     public static List<SiwaBreakpoint> getBreakpoints(
             IProject project)
             throws CoreException {
@@ -307,7 +278,8 @@ public final class SiwaBreakpointManager {
             IResource resource =
                     marker.getResource();
 
-            if (!(resource instanceof IFile)) {
+            if (!(resource
+                    instanceof IFile)) {
 
                 continue;
             }
@@ -326,15 +298,12 @@ public final class SiwaBreakpointManager {
                                                 .getProjectRelativePath()
                                                 .toString())
                         .thenComparingInt(
-                                SiwaBreakpoint::getLineNumber));
+                                SiwaBreakpoint
+                                        ::getLineNumber));
 
         return result;
     }
 
-    /**
-     * Checks whether the location already has
-     * a SIWA logical breakpoint / test point.
-     */
     public static boolean hasBreakpoint(
             IFile file,
             int lineNumber)
@@ -345,10 +314,6 @@ public final class SiwaBreakpointManager {
                 lineNumber) != null;
     }
 
-    /**
-     * Removes every SIWA logical breakpoint /
-     * test point in a project.
-     */
     public static void clearBreakpoints(
             IProject project)
             throws CoreException {
@@ -365,14 +330,121 @@ public final class SiwaBreakpointManager {
                 IResource.DEPTH_INFINITE);
     }
 
+    /**
+     * Returns every persistent marker belonging to
+     * the selected project.
+     *
+     * Used by Stage 20.13-D.
+     */
+    public static IMarker[] getBreakpointMarkers(
+            IProject project)
+            throws CoreException {
+
+        if (project == null
+                || !project.isAccessible()) {
+
+            return new IMarker[0];
+        }
+
+        return project.findMarkers(
+                MARKER_ID,
+                true,
+                IResource.DEPTH_INFINITE);
+    }
+
+    // =========================================================
+    // STAGE 20.13-D
+    // RESOLUTION METADATA
+    // =========================================================
+
+    /**
+     * Persists one ELF/DWARF resolution result.
+     */
+    public static void setResolution(
+            IMarker marker,
+            ResolutionStatus status,
+            List<Long> addresses,
+            String elfPath,
+            String message)
+            throws CoreException {
+
+        if (marker == null
+                || !marker.exists()) {
+
+            return;
+        }
+
+        ResolutionStatus effectiveStatus =
+                status == null
+                        ? ResolutionStatus.NOT_RESOLVED
+                        : status;
+
+        List<Long> effectiveAddresses =
+                addresses == null
+                        ? List.of()
+                        : addresses;
+
+        marker.setAttribute(
+                ATTR_DWARF_STATUS,
+                effectiveStatus.name());
+
+        marker.setAttribute(
+                ATTR_DWARF_PCS,
+                formatAddressesForMarker(
+                        effectiveAddresses));
+
+        marker.setAttribute(
+                ATTR_DWARF_PC_COUNT,
+                effectiveAddresses.size());
+
+        marker.setAttribute(
+                ATTR_DWARF_ELF,
+                elfPath == null
+                        ? ""
+                        : elfPath);
+
+        marker.setAttribute(
+                ATTR_DWARF_MESSAGE,
+                message == null
+                        ? ""
+                        : message);
+    }
+
+    /**
+     * Invalidates every previous PC resolution for
+     * one project.
+     *
+     * This is important before rebuilding because PC
+     * addresses from an older ELF must not be shown
+     * as if they belonged to a new build.
+     */
+    public static void clearResolutions(
+            IProject project,
+            String message)
+            throws CoreException {
+
+        for (IMarker marker
+                : getBreakpointMarkers(
+                        project)) {
+
+            if (!marker.exists()) {
+
+                continue;
+            }
+
+            setResolution(
+                    marker,
+                    ResolutionStatus.NOT_RESOLVED,
+                    List.of(),
+                    "",
+                    message);
+        }
+    }
+
     // =========================================================
     // MARKER RESOLUTION
     // =========================================================
 
-    /**
-     * Finds the marker associated with one
-     * file and source line.
-     */
     private static IMarker findMarker(
             IFile file,
             int lineNumber)
@@ -397,7 +469,8 @@ public final class SiwaBreakpointManager {
                             IMarker.LINE_NUMBER,
                             -1);
 
-            if (markerLine == lineNumber) {
+            if (markerLine
+                    == lineNumber) {
 
                 return marker;
             }
@@ -407,8 +480,8 @@ public final class SiwaBreakpointManager {
     }
 
     /**
-     * Converts an Eclipse marker into the
-     * SIWA logical breakpoint model.
+     * Converts the persistent Eclipse marker into the
+     * complete logical breakpoint model.
      */
     private static SiwaBreakpoint toBreakpoint(
             IMarker marker)
@@ -417,7 +490,8 @@ public final class SiwaBreakpointManager {
         IResource resource =
                 marker.getResource();
 
-        if (!(resource instanceof IFile file)) {
+        if (!(resource
+                instanceof IFile file)) {
 
             throw new CoreException(
                     Status.error(
@@ -435,19 +509,180 @@ public final class SiwaBreakpointManager {
                         ATTR_ENABLED,
                         true);
 
+        ResolutionStatus status =
+                parseResolutionStatus(
+                        marker.getAttribute(
+                                ATTR_DWARF_STATUS,
+                                ResolutionStatus
+                                        .NOT_RESOLVED
+                                        .name()));
+
+        List<Long> addresses =
+                parseAddresses(
+                        marker.getAttribute(
+                                ATTR_DWARF_PCS,
+                                ""));
+
+        String elfPath =
+                marker.getAttribute(
+                        ATTR_DWARF_ELF,
+                        "");
+
+        String resolutionMessage =
+                marker.getAttribute(
+                        ATTR_DWARF_MESSAGE,
+                        "");
+
         return new SiwaBreakpoint(
                 file,
                 lineNumber,
-                enabled);
+                enabled,
+                status,
+                addresses,
+                elfPath,
+                resolutionMessage);
+    }
+
+    // =========================================================
+    // INITIALIZATION
+    // =========================================================
+
+    private static void initializeResolutionAttributes(
+            IMarker marker)
+            throws CoreException {
+
+        setResolution(
+                marker,
+                ResolutionStatus.NOT_RESOLVED,
+                List.of(),
+                "",
+                "Build the SIWA ELF to resolve this "
+                        + "logical point through DWARF.");
+    }
+
+    // =========================================================
+    // PARSING
+    // =========================================================
+
+    private static ResolutionStatus
+            parseResolutionStatus(
+                    String value) {
+
+        if (value == null
+                || value.isBlank()) {
+
+            return ResolutionStatus.NOT_RESOLVED;
+        }
+
+        try {
+
+            return ResolutionStatus.valueOf(
+                    value);
+
+        } catch (IllegalArgumentException exception) {
+
+            return ResolutionStatus.NOT_RESOLVED;
+        }
+    }
+
+    private static List<Long> parseAddresses(
+            String value) {
+
+        if (value == null
+                || value.isBlank()) {
+
+            return List.of();
+        }
+
+        List<Long> addresses =
+                new ArrayList<>();
+
+        for (String token
+                : value.split(
+                        ",")) {
+
+            Long address =
+                    parseAddress(
+                            token);
+
+            if (address != null) {
+
+                addresses.add(
+                        address);
+            }
+        }
+
+        return List.copyOf(
+                addresses);
+    }
+
+    private static Long parseAddress(
+            String text) {
+
+        if (text == null
+                || text.isBlank()) {
+
+            return null;
+        }
+
+        String normalized =
+                text.trim();
+
+        if (normalized.startsWith(
+                "0x")
+                || normalized.startsWith(
+                        "0X")) {
+
+            normalized =
+                    normalized.substring(
+                            2);
+        }
+
+        try {
+
+            return Long.parseUnsignedLong(
+                    normalized,
+                    16);
+
+        } catch (NumberFormatException exception) {
+
+            return null;
+        }
+    }
+
+    private static String formatAddressesForMarker(
+            List<Long> addresses) {
+
+        if (addresses == null
+                || addresses.isEmpty()) {
+
+            return "";
+        }
+
+        StringBuilder builder =
+                new StringBuilder();
+
+        for (long address : addresses) {
+
+            if (builder.length() > 0) {
+
+                builder.append(
+                        ",");
+            }
+
+            builder.append(
+                    String.format(
+                            "0x%08X",
+                            address));
+        }
+
+        return builder.toString();
     }
 
     // =========================================================
     // VALIDATION
     // =========================================================
 
-    /**
-     * Validates file and source line.
-     */
     private static void validateLocation(
             IFile file,
             int lineNumber)
@@ -495,14 +730,6 @@ public final class SiwaBreakpointManager {
         }
     }
 
-    /**
-     * Logical source points are currently supported
-     * for executable C and assembly source files.
-     *
-     * Header files remain excluded because they do
-     * not directly represent one executable source
-     * location.
-     */
     private static boolean isSupportedSourceFile(
             IFile file) {
 
@@ -520,9 +747,6 @@ public final class SiwaBreakpointManager {
                         "s");
     }
 
-    /**
-     * Counts physical source lines.
-     */
     private static int countLines(
             IFile file)
             throws CoreException {
@@ -564,13 +788,6 @@ public final class SiwaBreakpointManager {
     // MARKER MESSAGE
     // =========================================================
 
-    /**
-     * Creates the annotation message presented by
-     * Eclipse for the source-level logical point.
-     *
-     * The text intentionally states that this is
-     * not a hardware halt breakpoint.
-     */
     private static String createMessage(
             IFile file,
             int lineNumber,
@@ -584,7 +801,9 @@ public final class SiwaBreakpointManager {
                 + (enabled
                         ? "enabled"
                         : "disabled")
-                + "] - source-level marker only; "
+                + "] - source-level marker; "
+                + "DWARF PC resolution available after "
+                + "a successful ELF build; "
                 + "no hardware halt.";
     }
 }

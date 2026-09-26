@@ -37,6 +37,15 @@ import org.eclipse.ui.console.MessageConsoleStream;
 
 import org.eclipse.ui.handlers.HandlerUtil;
 
+import cr.ac.tec.siwa.eclipse.breakpoints
+        .SiwaBreakpointDwarfResolver;
+
+import cr.ac.tec.siwa.eclipse.breakpoints
+        .SiwaBreakpointDwarfResolver.BreakpointResolution;
+
+import cr.ac.tec.siwa.eclipse.breakpoints
+        .SiwaBreakpointDwarfResolver.ProjectResolutionResult;
+
 import cr.ac.tec.siwa.eclipse.core.SiwaProjectService;
 
 import cr.ac.tec.siwa.eclipse.toolchain
@@ -104,20 +113,32 @@ import cr.ac.tec.siwa.eclipse.toolchain
  * Validates the real final ELF memory layout
  * against the SIWA memory architecture.
  *
- * Stage 20.13:
+ * Stage 20.13-A/B/C:
  *
  * Uses DWARF information to map project C source
  * lines to real executable PC addresses.
  *
- * Final result:
+ * Stage 20.13-D:
  *
- * ELF generation
- *      +
- * instruction validation
- *      +
- * memory-map validation
- *      +
- * DWARF source-to-PC mapping
+ * Resolves persistent SIWA logical breakpoint /
+ * test-point markers against the DWARF mapping
+ * of the current ELF.
+ *
+ * IMPORTANT:
+ *
+ * Breakpoint resolution does NOT provide hardware
+ * halt functionality.
+ *
+ * Current breakpoint semantics remain:
+ *
+ * source file + line
+ *      ->
+ * DWARF
+ *      ->
+ * one or more PC addresses
+ *
+ * A future simulation backend may use those
+ * addresses for instrumentation.
  */
 public final class BuildSiwaElfHandler
         extends AbstractHandler {
@@ -212,6 +233,30 @@ public final class BuildSiwaElfHandler
                         try {
 
                             // =============================================
+                            // ETAPA 20.13-D
+                            // INVALIDAR RESOLUCIÓN DEL ELF ANTERIOR
+                            // =============================================
+
+                            /*
+                             * Las direcciones PC almacenadas en los
+                             * markers pertenecen a un ELF concreto.
+                             *
+                             * Antes de generar un nuevo ELF se eliminan
+                             * las resoluciones anteriores para evitar
+                             * mostrar PCs obsoletas.
+                             *
+                             * El breakpoint lógico NO se elimina.
+                             * Únicamente vuelve temporalmente al estado
+                             * NOT_RESOLVED.
+                             */
+                            SiwaBreakpointDwarfResolver
+                                    .invalidate(
+                                            project,
+                                            "Esperando una nueva "
+                                                    + "construcción ELF SIWA "
+                                                    + "válida.");
+
+                            // =============================================
                             // ETAPA 20.9
                             // GENERACIÓN DEL ELF
                             // =============================================
@@ -239,11 +284,19 @@ public final class BuildSiwaElfHandler
                                             null;
 
                             // =============================================
-                            // ETAPA 20.13
+                            // ETAPA 20.13-C
                             // MAPEO DWARF FUENTE -> PC
                             // =============================================
 
                             ProjectMappingResult dwarfMapping =
+                                    null;
+
+                            // =============================================
+                            // ETAPA 20.13-D
+                            // BREAKPOINT -> PC
+                            // =============================================
+
+                            ProjectResolutionResult breakpointResolution =
                                     null;
 
                             /*
@@ -257,6 +310,10 @@ public final class BuildSiwaElfHandler
                                             .runtimeFiles()
                                             .elfFile() != null) {
 
+                                // -----------------------------------------
+                                // 20.11
+                                // -----------------------------------------
+
                                 instructionValidation =
                                         SiwaElfInstructionValidator
                                                 .validate(
@@ -264,6 +321,10 @@ public final class BuildSiwaElfHandler
                                                         result
                                                                 .runtimeFiles()
                                                                 .elfFile());
+
+                                // -----------------------------------------
+                                // 20.12
+                                // -----------------------------------------
 
                                 memoryValidation =
                                         SiwaElfMemoryValidator
@@ -273,9 +334,11 @@ public final class BuildSiwaElfHandler
                                                                 .runtimeFiles()
                                                                 .elfFile());
 
+                                // -----------------------------------------
+                                // 20.13-C
+                                // -----------------------------------------
+
                                 /*
-                                 * Stage 20.13-C:
-                                 *
                                  * Decode DWARF and retain only source
                                  * mappings belonging to C files from
                                  * the current Eclipse project.
@@ -288,6 +351,32 @@ public final class BuildSiwaElfHandler
                                                         result
                                                                 .runtimeFiles()
                                                                 .elfFile());
+
+                                // -----------------------------------------
+                                // 20.13-D
+                                // -----------------------------------------
+
+                                /*
+                                 * Resolve persistent logical breakpoint /
+                                 * test-point markers against the DWARF
+                                 * mapping of the newly generated ELF.
+                                 *
+                                 * This operation does NOT insert EBREAK
+                                 * and does NOT create hardware halt
+                                 * functionality.
+                                 */
+                                if (dwarfMapping != null
+                                        && dwarfMapping.success()) {
+
+                                    breakpointResolution =
+                                            SiwaBreakpointDwarfResolver
+                                                    .resolve(
+                                                            project,
+                                                            dwarfMapping,
+                                                            result
+                                                                    .runtimeFiles()
+                                                                    .elfFile());
+                                }
                             }
 
                             /*
@@ -298,7 +387,8 @@ public final class BuildSiwaElfHandler
                                     result,
                                     instructionValidation,
                                     memoryValidation,
-                                    dwarfMapping);
+                                    dwarfMapping,
+                                    breakpointResolution);
 
                             /*
                              * A program-level FAILED result is an
@@ -467,8 +557,9 @@ public final class BuildSiwaElfHandler
 
         writeLine(
                 stream,
-                "ISA, ABI, mapa de memoria y DWARF "
-                        + "procesados mediante el flujo SIWA.");
+                "ISA, ABI, mapa de memoria, DWARF y "
+                        + "breakpoints lógicos procesados "
+                        + "mediante el flujo SIWA.");
 
         writeLine(
                 stream,
@@ -484,7 +575,8 @@ public final class BuildSiwaElfHandler
             ProjectElfBuildResult result,
             ValidationResult instructionValidation,
             SiwaElfMemoryValidator.ValidationResult memoryValidation,
-            ProjectMappingResult dwarfMapping) {
+            ProjectMappingResult dwarfMapping,
+            ProjectResolutionResult breakpointResolution) {
 
         // -----------------------------------------------------
         // TOOLCHAIN
@@ -532,12 +624,17 @@ public final class BuildSiwaElfHandler
                     stream,
                     dwarfMapping);
 
+            writeBreakpointResolution(
+                    stream,
+                    breakpointResolution);
+
             writeSummary(
                     stream,
                     result,
                     instructionValidation,
                     memoryValidation,
-                    dwarfMapping);
+                    dwarfMapping,
+                    breakpointResolution);
 
             return;
         }
@@ -751,12 +848,20 @@ public final class BuildSiwaElfHandler
                 memoryValidation);
 
         // -----------------------------------------------------
-        // ETAPA 20.13
+        // ETAPA 20.13-C
         // -----------------------------------------------------
 
         writeDwarfMapping(
                 stream,
                 dwarfMapping);
+
+        // -----------------------------------------------------
+        // ETAPA 20.13-D
+        // -----------------------------------------------------
+
+        writeBreakpointResolution(
+                stream,
+                breakpointResolution);
 
         // -----------------------------------------------------
         // RESUMEN FINAL
@@ -767,7 +872,8 @@ public final class BuildSiwaElfHandler
                 result,
                 instructionValidation,
                 memoryValidation,
-                dwarfMapping);
+                dwarfMapping,
+                breakpointResolution);
     }
 
     // =========================================================
@@ -1219,7 +1325,7 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
-    // ETAPA 20.13
+    // ETAPA 20.13-C
     // MAPEO DWARF FUENTE -> PC
     // =========================================================
 
@@ -1415,6 +1521,148 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
+    // ETAPA 20.13-D
+    // RESOLUCIÓN DWARF DE BREAKPOINTS LÓGICOS
+    // =========================================================
+
+    private void writeBreakpointResolution(
+            MessageConsoleStream stream,
+            ProjectResolutionResult result) {
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "------------------------------------------------------------");
+
+        writeLine(
+                stream,
+                "RESOLUCIÓN DWARF DE BREAKPOINTS LÓGICOS SIWA");
+
+        writeLine(
+                stream,
+                "------------------------------------------------------------");
+
+        if (result == null) {
+
+            writeLine(
+                    stream,
+                    "Resultado: NO EJECUTADO");
+
+            writeLine(
+                    stream,
+                    "La resolución de breakpoints lógicos no "
+                            + "se ejecutó porque no existe un "
+                            + "mapeo DWARF utilizable.");
+
+            return;
+        }
+
+        if (!result.executed()) {
+
+            writeLine(
+                    stream,
+                    "Resultado: NO EJECUTADO");
+
+            writeLine(
+                    stream,
+                    "Mensaje: "
+                            + result.message());
+
+            return;
+        }
+
+        writeLine(
+                stream,
+                "Resultado del resolver: "
+                        + (result.success()
+                                ? "SUCCESS"
+                                : "FAILED"));
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "Breakpoints totales: "
+                        + result.totalBreakpoints());
+
+        writeLine(
+                stream,
+                "Breakpoints resueltos: "
+                        + result.resolvedBreakpoints());
+
+        writeLine(
+                stream,
+                "Breakpoints no resueltos: "
+                        + result.unresolvedBreakpoints());
+
+        if (result.resolutions() != null
+                && !result.resolutions().isEmpty()) {
+
+            writeLine(
+                    stream,
+                    "");
+
+            writeLine(
+                    stream,
+                    "PUNTOS LÓGICOS:");
+
+            for (BreakpointResolution resolution
+                    : result.resolutions()) {
+
+                writeLine(
+                        stream,
+                        "");
+
+                writeLine(
+                        stream,
+                        "  "
+                                + resolution.sourceFile()
+                                + ":"
+                                + resolution.lineNumber());
+
+                writeLine(
+                        stream,
+                        "    Estado: "
+                                + resolution.status());
+
+                writeLine(
+                        stream,
+                        "    PC: "
+                                + resolution.formattedAddresses());
+
+                writeLine(
+                        stream,
+                        "    Mensaje: "
+                                + resolution.message());
+            }
+        }
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "Nota: las direcciones PC representan "
+                        + "resolución ELF/DWARF. No existe "
+                        + "halt hardware asociado actualmente.");
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "Mensaje: "
+                        + result.message());
+    }
+
+    // =========================================================
     // RESUMEN FINAL
     // =========================================================
 
@@ -1423,8 +1671,24 @@ public final class BuildSiwaElfHandler
             ProjectElfBuildResult result,
             ValidationResult instructionValidation,
             SiwaElfMemoryValidator.ValidationResult memoryValidation,
-            ProjectMappingResult dwarfMapping) {
+            ProjectMappingResult dwarfMapping,
+            ProjectResolutionResult breakpointResolution) {
 
+        /*
+         * IMPORTANT:
+         *
+         * Breakpoint resolution is intentionally NOT
+         * part of overallSuccess.
+         *
+         * A logical breakpoint may legitimately point
+         * to a source line without executable code.
+         *
+         * In that case:
+         *
+         * UNRESOLVED
+         *
+         * does not make the ELF invalid.
+         */
         boolean overallSuccess =
                 result.success()
                         && instructionValidation != null
@@ -1505,6 +1769,34 @@ public final class BuildSiwaElfHandler
                                     : "FAILED"));
         }
 
+        /*
+         * Stage 20.13-D.
+         *
+         * This line is informative only.
+         */
+        if (breakpointResolution == null
+                || !breakpointResolution.executed()) {
+
+            writeLine(
+                    stream,
+                    "Resolución de breakpoints lógicos: NO EJECUTADA");
+
+        } else {
+
+            writeLine(
+                    stream,
+                    "Resolución de breakpoints lógicos: SUCCESS ("
+                            + breakpointResolution
+                                    .resolvedBreakpoints()
+                            + "/"
+                            + breakpointResolution
+                                    .totalBreakpoints()
+                            + " RESOLVED, "
+                            + breakpointResolution
+                                    .unresolvedBreakpoints()
+                            + " UNRESOLVED)");
+        }
+
         writeLine(
                 stream,
                 "");
@@ -1559,15 +1851,38 @@ public final class BuildSiwaElfHandler
                             + "utilizable para las fuentes C "
                             + "del proyecto.");
 
+        } else if (breakpointResolution != null
+                && breakpointResolution.executed()
+                && breakpointResolution
+                        .unresolvedBreakpoints() > 0) {
+
+            /*
+             * The ELF remains valid.
+             *
+             * Some logical test points simply do not
+             * correspond to executable source lines.
+             */
+            writeLine(
+                    stream,
+                    "Mensaje: El ELF SIWA fue generado "
+                            + "correctamente, cumple con la ISA "
+                            + "y el mapa de memoria, y contiene "
+                            + "mapeo DWARF utilizable. "
+                            + breakpointResolution
+                                    .unresolvedBreakpoints()
+                            + " breakpoint(s) lógico(s) permanecen "
+                            + "UNRESOLVED sin invalidar el ELF.");
+
         } else {
 
             writeLine(
                     stream,
                     "Mensaje: El ELF SIWA fue generado "
                             + "correctamente, cumple con la ISA "
-                            + "y el mapa de memoria, y contiene "
-                            + "mapeo DWARF utilizable para "
-                            + "relacionar líneas fuente con PCs.");
+                            + "y el mapa de memoria, contiene "
+                            + "mapeo DWARF utilizable y los "
+                            + "breakpoints lógicos fueron "
+                            + "procesados contra el ELF actual.");
         }
 
         if (result.runtimeFiles() != null) {

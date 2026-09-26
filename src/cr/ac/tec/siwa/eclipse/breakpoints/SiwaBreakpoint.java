@@ -2,14 +2,16 @@
 
 package cr.ac.tec.siwa.eclipse.breakpoints;
 
+import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import org.eclipse.core.resources.IFile;
 
 /**
  * Represents a SIWA logical breakpoint / test point.
  *
- * Current SIWA breakpoint semantics:
+ * Current semantics:
  *
  * - Source-level logical marker.
  * - Associated with a workspace source file.
@@ -17,62 +19,65 @@ import org.eclipse.core.resources.IFile;
  * - Can be enabled or disabled.
  * - Persists through Eclipse resource markers.
  *
+ * Stage 20.13-D:
+ *
+ * A logical point may additionally be resolved
+ * against DWARF information from the current ELF.
+ *
+ * Example:
+ *
+ * main.c : 6
+ *      ->
+ * 0x00000040
+ * 0x00000050
+ *
  * IMPORTANT:
  *
- * This object does NOT represent a hardware debugger
- * breakpoint and does NOT imply that the SIWA core can
- * be halted at the selected source line.
- *
- * The current SIWA RTL implements EBREAK as an
- * architectural BREAKPOINT trap.
- *
- * No RISC-V Debug Module, DMI, halt/resume or
- * single-step backend is currently associated with
- * these source-level points.
- *
- * A future execution backend may resolve:
- *
- * source line
- *      ->
- * ELF / DWARF
- *      ->
- * PC address
- *      ->
- * simulation instrumentation
+ * A resolved PC address does NOT mean that SIWA
+ * currently provides hardware halt/debug support.
  */
 public final class SiwaBreakpoint {
 
-    /**
-     * User-visible breakpoint kind.
-     */
     public static final String KIND_LABEL =
             "Logical breakpoint / test point";
 
-    /**
-     * Current execution semantics.
-     */
     public static final String EXECUTION_SEMANTICS =
-            "Source-level marker only";
+            "Source-level marker resolved through ELF/DWARF";
 
-    /**
-     * Current hardware-debug semantics.
-     */
     public static final String HARDWARE_SEMANTICS =
             "No hardware halt is currently associated "
                     + "with this point";
 
-    /**
-     * Current architectural EBREAK behavior.
-     */
     public static final String EBREAK_SEMANTICS =
             "EBREAK generates a BREAKPOINT trap";
 
-    /**
-     * Possible future backend path.
-     */
     public static final String FUTURE_BACKEND =
             "Source line -> ELF/DWARF -> PC -> "
                     + "simulation instrumentation";
+
+    /**
+     * DWARF resolution state.
+     */
+    public enum ResolutionStatus {
+
+        /**
+         * No current ELF/DWARF resolution has been
+         * performed for this logical point.
+         */
+        NOT_RESOLVED,
+
+        /**
+         * At least one PC address was obtained from
+         * the current ELF DWARF information.
+         */
+        RESOLVED,
+
+        /**
+         * Resolution was attempted, but the selected
+         * source line currently has no PC association.
+         */
+        UNRESOLVED
+    }
 
     private final IFile file;
 
@@ -80,12 +85,17 @@ public final class SiwaBreakpoint {
 
     private boolean enabled;
 
+    private final ResolutionStatus resolutionStatus;
+
+    private final List<Long> pcAddresses;
+
+    private final String elfPath;
+
+    private final String resolutionMessage;
+
     /**
-     * Creates an enabled SIWA logical breakpoint /
-     * test point.
-     *
-     * @param file source file
-     * @param lineNumber source line, starting at 1
+     * Creates an enabled logical point without a
+     * current DWARF resolution.
      */
     public SiwaBreakpoint(
             IFile file,
@@ -98,16 +108,35 @@ public final class SiwaBreakpoint {
     }
 
     /**
-     * Creates a SIWA logical breakpoint / test point.
-     *
-     * @param file source file
-     * @param lineNumber source line, starting at 1
-     * @param enabled initial point state
+     * Creates a logical point without a current
+     * DWARF resolution.
      */
     public SiwaBreakpoint(
             IFile file,
             int lineNumber,
             boolean enabled) {
+
+        this(
+                file,
+                lineNumber,
+                enabled,
+                ResolutionStatus.NOT_RESOLVED,
+                List.of(),
+                "",
+                "");
+    }
+
+    /**
+     * Complete breakpoint constructor.
+     */
+    public SiwaBreakpoint(
+            IFile file,
+            int lineNumber,
+            boolean enabled,
+            ResolutionStatus resolutionStatus,
+            List<Long> pcAddresses,
+            String elfPath,
+            String resolutionMessage) {
 
         if (file == null) {
 
@@ -129,44 +158,52 @@ public final class SiwaBreakpoint {
 
         this.enabled =
                 enabled;
+
+        this.resolutionStatus =
+                resolutionStatus == null
+                        ? ResolutionStatus.NOT_RESOLVED
+                        : resolutionStatus;
+
+        this.pcAddresses =
+                pcAddresses == null
+                        ? List.of()
+                        : List.copyOf(
+                                pcAddresses);
+
+        this.elfPath =
+                elfPath == null
+                        ? ""
+                        : elfPath;
+
+        this.resolutionMessage =
+                resolutionMessage == null
+                        ? ""
+                        : resolutionMessage;
     }
 
-    /**
-     * Returns the source file associated with
-     * this logical point.
-     */
+    // =========================================================
+    // SOURCE
+    // =========================================================
+
     public IFile getFile() {
 
         return file;
     }
 
-    /**
-     * Returns the source line.
-     *
-     * Line numbers start at 1.
-     */
     public int getLineNumber() {
 
         return lineNumber;
     }
 
-    /**
-     * Returns whether this logical point is enabled.
-     *
-     * Enabled means that the point is active for a
-     * future execution/instrumentation backend.
-     *
-     * It does not mean that a hardware debug trigger
-     * is currently active.
-     */
+    // =========================================================
+    // ENABLED STATE
+    // =========================================================
+
     public boolean isEnabled() {
 
         return enabled;
     }
 
-    /**
-     * Enables or disables this logical point.
-     */
     public void setEnabled(
             boolean enabled) {
 
@@ -174,39 +211,114 @@ public final class SiwaBreakpoint {
                 enabled;
     }
 
-    /**
-     * Enables this logical point.
-     */
     public void enable() {
 
         enabled =
                 true;
     }
 
-    /**
-     * Disables this logical point.
-     */
     public void disable() {
 
         enabled =
                 false;
     }
 
-    /**
-     * Returns the semantic type shown by the UI.
-     */
+    // =========================================================
+    // SEMANTICS
+    // =========================================================
+
     public String getKindLabel() {
 
         return KIND_LABEL;
     }
 
+    // =========================================================
+    // STAGE 20.13-D
+    // DWARF RESOLUTION
+    // =========================================================
+
+    public ResolutionStatus getResolutionStatus() {
+
+        return resolutionStatus;
+    }
+
+    public boolean isResolved() {
+
+        return resolutionStatus
+                == ResolutionStatus.RESOLVED
+                && !pcAddresses.isEmpty();
+    }
+
+    public List<Long> getPcAddresses() {
+
+        return pcAddresses;
+    }
+
+    public int getPcAddressCount() {
+
+        return pcAddresses.size();
+    }
+
+    public String getElfPath() {
+
+        return elfPath;
+    }
+
+    public String getResolutionMessage() {
+
+        return resolutionMessage;
+    }
+
+    public String getResolutionLabel() {
+
+        return switch (resolutionStatus) {
+
+            case RESOLVED ->
+                    "Resolved";
+
+            case UNRESOLVED ->
+                    "Unresolved";
+
+            case NOT_RESOLVED ->
+                    "Not resolved";
+        };
+    }
+
+    public String getFormattedPcAddresses() {
+
+        if (pcAddresses.isEmpty()) {
+
+            return "-";
+        }
+
+        return pcAddresses
+                .stream()
+                .map(
+                        SiwaBreakpoint::formatAddress)
+                .collect(
+                        Collectors.joining(
+                                ", "));
+    }
+
+    private static String formatAddress(
+            long address) {
+
+        return String.format(
+                "0x%08X",
+                address);
+    }
+
+    // =========================================================
+    // IDENTITY
+    // =========================================================
+
     /**
-     * Two SIWA logical points are equal when they
-     * reference the same workspace file and source
-     * line.
+     * Breakpoint identity continues to be only:
      *
-     * Enabled state is intentionally not part of
-     * point identity.
+     * file + line.
+     *
+     * ELF/DWARF state is deliberately not part of
+     * breakpoint identity.
      */
     @Override
     public boolean equals(
@@ -229,10 +341,6 @@ public final class SiwaBreakpoint {
                         other.file);
     }
 
-    /**
-     * Hash code follows the same identity rule
-     * used by equals().
-     */
     @Override
     public int hashCode() {
 
@@ -241,9 +349,6 @@ public final class SiwaBreakpoint {
                 lineNumber);
     }
 
-    /**
-     * Human-readable representation.
-     */
     @Override
     public String toString() {
 
@@ -254,6 +359,8 @@ public final class SiwaBreakpoint {
                 + (enabled
                         ? "enabled"
                         : "disabled")
+                + ", "
+                + getResolutionLabel()
                 + "]";
     }
 }
