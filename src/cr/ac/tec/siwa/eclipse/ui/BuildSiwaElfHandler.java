@@ -46,7 +46,11 @@ import cr.ac.tec.siwa.eclipse.breakpoints
 import cr.ac.tec.siwa.eclipse.breakpoints
         .SiwaBreakpointDwarfResolver.ProjectResolutionResult;
 
-import cr.ac.tec.siwa.eclipse.core.SiwaProjectService;
+import cr.ac.tec.siwa.eclipse.core
+        .SiwaProjectService;
+
+import cr.ac.tec.siwa.eclipse.execution
+        .SiwaExecutableArtifacts;
 
 import cr.ac.tec.siwa.eclipse.toolchain
         .SiwaBareMetalRuntimeGenerator.RuntimeFiles;
@@ -79,6 +83,15 @@ import cr.ac.tec.siwa.eclipse.toolchain
         .SiwaElfMemoryValidator.MemoryIssue;
 
 import cr.ac.tec.siwa.eclipse.toolchain
+        .SiwaExecutableArtifactGenerator;
+
+import cr.ac.tec.siwa.eclipse.toolchain
+        .SiwaExecutableArtifactGenerator.ArtifactGenerationResult;
+
+import cr.ac.tec.siwa.eclipse.toolchain
+        .SiwaExecutableArtifactGenerator.ToolGenerationResult;
+
+import cr.ac.tec.siwa.eclipse.toolchain
         .SiwaGccConsole;
 
 import cr.ac.tec.siwa.eclipse.toolchain
@@ -102,6 +115,7 @@ import cr.ac.tec.siwa.eclipse.toolchain
  * - startup.o
  * - linker.ld
  * - program.elf
+ * - program.map
  *
  * Stage 20.11:
  *
@@ -124,21 +138,26 @@ import cr.ac.tec.siwa.eclipse.toolchain
  * test-point markers against the DWARF mapping
  * of the current ELF.
  *
+ * Stage 20.14-B:
+ *
+ * Generates backend-independent executable
+ * artifacts derived from the authoritative ELF:
+ *
+ * - program.bin
+ * - program.lst
+ * - program.map
+ * - manifest.json
+ *
+ * program.elf remains the authoritative artifact.
+ *
+ * A VCS-specific HEX file is deliberately NOT
+ * generated until the real SIWA VCS hexadecimal
+ * representation is confirmed.
+ *
  * IMPORTANT:
  *
  * Breakpoint resolution does NOT provide hardware
  * halt functionality.
- *
- * Current breakpoint semantics remain:
- *
- * source file + line
- *      ->
- * DWARF
- *      ->
- * one or more PC addresses
- *
- * A future simulation backend may use those
- * addresses for instrumentation.
  */
 public final class BuildSiwaElfHandler
         extends AbstractHandler {
@@ -241,13 +260,9 @@ public final class BuildSiwaElfHandler
                              * Las direcciones PC almacenadas en los
                              * markers pertenecen a un ELF concreto.
                              *
-                             * Antes de generar un nuevo ELF se eliminan
-                             * las resoluciones anteriores para evitar
-                             * mostrar PCs obsoletas.
-                             *
-                             * El breakpoint lógico NO se elimina.
-                             * Únicamente vuelve temporalmente al estado
-                             * NOT_RESOLVED.
+                             * Antes de generar un nuevo ELF se invalidan
+                             * para no presentar direcciones de un ELF
+                             * anterior como si fueran actuales.
                              */
                             SiwaBreakpointDwarfResolver
                                     .invalidate(
@@ -265,6 +280,46 @@ public final class BuildSiwaElfHandler
                                     SiwaGccExecutor
                                             .buildElf(
                                                     project);
+
+                            // =============================================
+                            // ETAPA 20.14-B
+                            // ARTEFACTOS DERIVADOS DEL ELF
+                            // =============================================
+
+                            ArtifactGenerationResult artifactGeneration =
+                                    null;
+
+                            /*
+                             * Derived artifacts are created only from a
+                             * successfully generated authoritative ELF.
+                             */
+                            if (result.success()
+                                    && result.runtimeFiles() != null
+                                    && result
+                                            .runtimeFiles()
+                                            .elfFile() != null) {
+
+                                artifactGeneration =
+                                        SiwaExecutableArtifactGenerator
+                                                .generate(
+                                                        project.getName(),
+                                                        result.compiler(),
+                                                        result
+                                                                .runtimeFiles()
+                                                                .elfFile(),
+                                                        result
+                                                                .runtimeFiles()
+                                                                .mapFile());
+
+                                /*
+                                 * program.bin, program.lst and
+                                 * manifest.json are generated directly
+                                 * in the filesystem.
+                                 */
+                                project.refreshLocal(
+                                        IResource.DEPTH_INFINITE,
+                                        null);
+                            }
 
                             // =============================================
                             // ETAPA 20.11
@@ -300,9 +355,8 @@ public final class BuildSiwaElfHandler
                                     null;
 
                             /*
-                             * Las validaciones post-link solamente
-                             * pueden ejecutarse cuando program.elf
-                             * fue generado correctamente.
+                             * Post-link validation is possible only
+                             * after a valid ELF exists.
                              */
                             if (result.success()
                                     && result.runtimeFiles() != null
@@ -338,11 +392,6 @@ public final class BuildSiwaElfHandler
                                 // 20.13-C
                                 // -----------------------------------------
 
-                                /*
-                                 * Decode DWARF and retain only source
-                                 * mappings belonging to C files from
-                                 * the current Eclipse project.
-                                 */
                                 dwarfMapping =
                                         SiwaDwarfProjectMapper
                                                 .map(
@@ -356,15 +405,6 @@ public final class BuildSiwaElfHandler
                                 // 20.13-D
                                 // -----------------------------------------
 
-                                /*
-                                 * Resolve persistent logical breakpoint /
-                                 * test-point markers against the DWARF
-                                 * mapping of the newly generated ELF.
-                                 *
-                                 * This operation does NOT insert EBREAK
-                                 * and does NOT create hardware halt
-                                 * functionality.
-                                 */
                                 if (dwarfMapping != null
                                         && dwarfMapping.success()) {
 
@@ -380,22 +420,24 @@ public final class BuildSiwaElfHandler
                             }
 
                             /*
-                             * Present all build and validation results.
+                             * Present build, artifact-generation and
+                             * post-link validation results.
                              */
                             writeResult(
                                     stream,
                                     result,
+                                    artifactGeneration,
                                     instructionValidation,
                                     memoryValidation,
                                     dwarfMapping,
                                     breakpointResolution);
 
                             /*
-                             * A program-level FAILED result is an
-                             * expected validation outcome.
+                             * A program-level validation FAILED result
+                             * is an expected SIWA validation outcome.
                              *
-                             * It must not be treated as an internal
-                             * Eclipse Job failure.
+                             * It must not become an Eclipse internal
+                             * Job failure.
                              */
                             return Status.OK_STATUS;
 
@@ -557,8 +599,8 @@ public final class BuildSiwaElfHandler
 
         writeLine(
                 stream,
-                "ISA, ABI, mapa de memoria, DWARF y "
-                        + "breakpoints lógicos procesados "
+                "ISA, ABI, artefactos ejecutables, mapa de memoria, "
+                        + "DWARF y breakpoints lógicos procesados "
                         + "mediante el flujo SIWA.");
 
         writeLine(
@@ -573,6 +615,7 @@ public final class BuildSiwaElfHandler
     private void writeResult(
             MessageConsoleStream stream,
             ProjectElfBuildResult result,
+            ArtifactGenerationResult artifactGeneration,
             ValidationResult instructionValidation,
             SiwaElfMemoryValidator.ValidationResult memoryValidation,
             ProjectMappingResult dwarfMapping,
@@ -612,6 +655,10 @@ public final class BuildSiwaElfHandler
                     "[NO EJECUTADO] "
                             + result.message());
 
+            writeExecutableArtifacts(
+                    stream,
+                    artifactGeneration);
+
             writeInstructionValidation(
                     stream,
                     instructionValidation);
@@ -631,6 +678,7 @@ public final class BuildSiwaElfHandler
             writeSummary(
                     stream,
                     result,
+                    artifactGeneration,
                     instructionValidation,
                     memoryValidation,
                     dwarfMapping,
@@ -832,6 +880,14 @@ public final class BuildSiwaElfHandler
         }
 
         // -----------------------------------------------------
+        // ETAPA 20.14-B
+        // -----------------------------------------------------
+
+        writeExecutableArtifacts(
+                stream,
+                artifactGeneration);
+
+        // -----------------------------------------------------
         // ETAPA 20.11
         // -----------------------------------------------------
 
@@ -870,10 +926,250 @@ public final class BuildSiwaElfHandler
         writeSummary(
                 stream,
                 result,
+                artifactGeneration,
                 instructionValidation,
                 memoryValidation,
                 dwarfMapping,
                 breakpointResolution);
+    }
+
+    // =========================================================
+    // ETAPA 20.14-B
+    // ARTEFACTOS EJECUTABLES
+    // =========================================================
+
+    private void writeExecutableArtifacts(
+            MessageConsoleStream stream,
+            ArtifactGenerationResult result) {
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "------------------------------------------------------------");
+
+        writeLine(
+                stream,
+                "ARTEFACTOS EJECUTABLES SIWA");
+
+        writeLine(
+                stream,
+                "------------------------------------------------------------");
+
+        if (result == null) {
+
+            writeLine(
+                    stream,
+                    "Resultado: NO EJECUTADO");
+
+            writeLine(
+                    stream,
+                    "Los artefactos derivados no se generaron "
+                            + "porque no existe un ELF válido.");
+
+            return;
+        }
+
+        if (!result.executed()) {
+
+            writeLine(
+                    stream,
+                    "Resultado: NO EJECUTADO");
+
+            writeLine(
+                    stream,
+                    "Mensaje: "
+                            + result.message());
+
+            return;
+        }
+
+        writeLine(
+                stream,
+                "Resultado: "
+                        + (result.success()
+                                ? "SUCCESS"
+                                : "FAILED"));
+
+        writeLine(
+                stream,
+                "");
+
+        writeArtifactToolResult(
+                stream,
+                "BINARIO PLANO",
+                result.binaryResult());
+
+        writeLine(
+                stream,
+                "");
+
+        writeArtifactToolResult(
+                stream,
+                "LISTADO / DISASSEMBLY",
+                result.listingResult());
+
+        SiwaExecutableArtifacts artifacts =
+                result.artifacts();
+
+        if (artifacts != null) {
+
+            writeLine(
+                    stream,
+                    "");
+
+            writeLine(
+                    stream,
+                    "ARCHIVOS:");
+
+            writeLine(
+                    stream,
+                    "  ELF autoritativo:");
+
+            writeLine(
+                    stream,
+                    "    "
+                            + artifacts.getElfFile());
+
+            writeLine(
+                    stream,
+                    "  BIN:");
+
+            writeLine(
+                    stream,
+                    "    "
+                            + (artifacts.hasBinFile()
+                                    ? artifacts.getBinFile()
+                                    : "<no generado>"));
+
+            writeLine(
+                    stream,
+                    "  MAP:");
+
+            writeLine(
+                    stream,
+                    "    "
+                            + (artifacts.hasMapFile()
+                                    ? artifacts.getMapFile()
+                                    : "<no disponible>"));
+
+            writeLine(
+                    stream,
+                    "  LST:");
+
+            writeLine(
+                    stream,
+                    "    "
+                            + (artifacts.hasListingFile()
+                                    ? artifacts.getListingFile()
+                                    : "<no generado>"));
+
+            writeLine(
+                    stream,
+                    "  Manifest:");
+
+            writeLine(
+                    stream,
+                    "    "
+                            + (artifacts.hasManifestFile()
+                                    ? artifacts.getManifestFile()
+                                    : "<no generado>"));
+
+            writeLine(
+                    stream,
+                    "  HEX:");
+
+            writeLine(
+                    stream,
+                    "    NO GENERADO");
+
+            writeLine(
+                    stream,
+                    "    Formato VCS SIWA pendiente "
+                            + "de confirmación.");
+        }
+
+        writeLine(
+                stream,
+                "");
+
+        writeLine(
+                stream,
+                "Mensaje: "
+                        + result.message());
+    }
+
+    private void writeArtifactToolResult(
+            MessageConsoleStream stream,
+            String title,
+            ToolGenerationResult result) {
+
+        writeLine(
+                stream,
+                title
+                        + ":");
+
+        if (result == null) {
+
+            writeLine(
+                    stream,
+                    "  Resultado: NO EJECUTADO");
+
+            return;
+        }
+
+        writeLine(
+                stream,
+                "  Resultado: "
+                        + (result.success()
+                                ? "SUCCESS"
+                                : "FAILED"));
+
+        if (result.tool() != null) {
+
+            writeLine(
+                    stream,
+                    "  Herramienta:");
+
+            writeLine(
+                    stream,
+                    "    "
+                            + result.tool());
+        }
+
+        if (result.command() != null
+                && !result.command().isEmpty()) {
+
+            writeLine(
+                    stream,
+                    "  Comando:");
+
+            writeLine(
+                    stream,
+                    "    "
+                            + formatCommand(
+                                    result.command()));
+        }
+
+        writeLine(
+                stream,
+                "  Código de salida: "
+                        + result.exitCode());
+
+        if (result.output() != null
+                && !result.output().isBlank()) {
+
+            writeLine(
+                    stream,
+                    "  Mensaje:");
+
+            writeLine(
+                    stream,
+                    "    "
+                            + result.output());
+        }
     }
 
     // =========================================================
@@ -1669,28 +1965,27 @@ public final class BuildSiwaElfHandler
     private void writeSummary(
             MessageConsoleStream stream,
             ProjectElfBuildResult result,
+            ArtifactGenerationResult artifactGeneration,
             ValidationResult instructionValidation,
             SiwaElfMemoryValidator.ValidationResult memoryValidation,
             ProjectMappingResult dwarfMapping,
             ProjectResolutionResult breakpointResolution) {
 
         /*
-         * IMPORTANT:
+         * The complete pipeline now includes executable
+         * artifact generation because these files are the
+         * input contract for the execution backends.
          *
-         * Breakpoint resolution is intentionally NOT
-         * part of overallSuccess.
+         * Breakpoint resolution remains informative only.
          *
-         * A logical breakpoint may legitimately point
-         * to a source line without executable code.
-         *
-         * In that case:
-         *
-         * UNRESOLVED
-         *
-         * does not make the ELF invalid.
+         * A source line may legitimately have no executable
+         * instruction and therefore remain UNRESOLVED without
+         * making the program invalid.
          */
         boolean overallSuccess =
                 result.success()
+                        && artifactGeneration != null
+                        && artifactGeneration.success()
                         && instructionValidation != null
                         && instructionValidation.success()
                         && memoryValidation != null
@@ -1720,6 +2015,23 @@ public final class BuildSiwaElfHandler
                         + (result.success()
                                 ? "SUCCESS"
                                 : "FAILED"));
+
+        if (artifactGeneration == null) {
+
+            writeLine(
+                    stream,
+                    "Generación de artefactos ejecutables: "
+                            + "NO EJECUTADA");
+
+        } else {
+
+            writeLine(
+                    stream,
+                    "Generación de artefactos ejecutables: "
+                            + (artifactGeneration.success()
+                                    ? "SUCCESS"
+                                    : "FAILED"));
+        }
 
         if (instructionValidation == null) {
 
@@ -1770,22 +2082,26 @@ public final class BuildSiwaElfHandler
         }
 
         /*
-         * Stage 20.13-D.
-         *
-         * This line is informative only.
+         * Breakpoint resolution does not determine ELF
+         * validity.
          */
         if (breakpointResolution == null
                 || !breakpointResolution.executed()) {
 
             writeLine(
                     stream,
-                    "Resolución de breakpoints lógicos: NO EJECUTADA");
+                    "Resolución de breakpoints lógicos: "
+                            + "NO EJECUTADA");
 
         } else {
 
             writeLine(
                     stream,
-                    "Resolución de breakpoints lógicos: SUCCESS ("
+                    "Resolución de breakpoints lógicos: "
+                            + (breakpointResolution.success()
+                                    ? "SUCCESS"
+                                    : "FAILED")
+                            + " ("
                             + breakpointResolution
                                     .resolvedBreakpoints()
                             + "/"
@@ -1815,15 +2131,25 @@ public final class BuildSiwaElfHandler
                     "Mensaje: La generación del ELF falló. "
                             + result.message());
 
+        } else if (artifactGeneration == null
+                || !artifactGeneration.success()) {
+
+            writeLine(
+                    stream,
+                    "Mensaje: El ELF fue generado, pero no fue "
+                            + "posible completar los artefactos "
+                            + "ejecutables requeridos por el flujo "
+                            + "multibackend SIWA.");
+
         } else if (instructionValidation == null
                 || memoryValidation == null
                 || dwarfMapping == null) {
 
             writeLine(
                     stream,
-                    "Mensaje: El ELF fue generado, pero "
-                            + "una o más validaciones post-link "
-                            + "no pudieron ejecutarse.");
+                    "Mensaje: El ELF y sus artefactos fueron "
+                            + "generados, pero una o más validaciones "
+                            + "post-link no pudieron ejecutarse.");
 
         } else if (!instructionValidation.success()) {
 
@@ -1845,10 +2171,10 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "Mensaje: El ELF fue generado y es "
-                            + "compatible con SIWA, pero no fue "
-                            + "posible obtener un mapeo DWARF "
-                            + "utilizable para las fuentes C "
+                    "Mensaje: El ELF fue generado y sus "
+                            + "artefactos derivados están disponibles, "
+                            + "pero no fue posible obtener un mapeo "
+                            + "DWARF utilizable para las fuentes C "
                             + "del proyecto.");
 
         } else if (breakpointResolution != null
@@ -1856,17 +2182,12 @@ public final class BuildSiwaElfHandler
                 && breakpointResolution
                         .unresolvedBreakpoints() > 0) {
 
-            /*
-             * The ELF remains valid.
-             *
-             * Some logical test points simply do not
-             * correspond to executable source lines.
-             */
             writeLine(
                     stream,
-                    "Mensaje: El ELF SIWA fue generado "
-                            + "correctamente, cumple con la ISA "
-                            + "y el mapa de memoria, y contiene "
+                    "Mensaje: El ELF SIWA y sus artefactos "
+                            + "ejecutables fueron generados "
+                            + "correctamente, cumplen con la ISA "
+                            + "y el mapa de memoria, y contienen "
                             + "mapeo DWARF utilizable. "
                             + breakpointResolution
                                     .unresolvedBreakpoints()
@@ -1877,12 +2198,13 @@ public final class BuildSiwaElfHandler
 
             writeLine(
                     stream,
-                    "Mensaje: El ELF SIWA fue generado "
-                            + "correctamente, cumple con la ISA "
-                            + "y el mapa de memoria, contiene "
+                    "Mensaje: El ELF SIWA y sus artefactos "
+                            + "ejecutables fueron generados "
+                            + "correctamente, cumplen con la ISA "
+                            + "y el mapa de memoria, contienen "
                             + "mapeo DWARF utilizable y los "
-                            + "breakpoints lógicos fueron "
-                            + "procesados contra el ELF actual.");
+                            + "breakpoints lógicos fueron procesados "
+                            + "contra el ELF actual.");
         }
 
         if (result.runtimeFiles() != null) {
@@ -1900,6 +2222,42 @@ public final class BuildSiwaElfHandler
                             + result
                                     .runtimeFiles()
                                     .mapFile());
+        }
+
+        if (artifactGeneration != null
+                && artifactGeneration.artifacts() != null) {
+
+            SiwaExecutableArtifacts artifacts =
+                    artifactGeneration.artifacts();
+
+            if (artifacts.hasBinFile()) {
+
+                writeLine(
+                        stream,
+                        "BIN: "
+                                + artifacts.getBinFile());
+            }
+
+            if (artifacts.hasListingFile()) {
+
+                writeLine(
+                        stream,
+                        "LST: "
+                                + artifacts.getListingFile());
+            }
+
+            if (artifacts.hasManifestFile()) {
+
+                writeLine(
+                        stream,
+                        "Manifest: "
+                                + artifacts.getManifestFile());
+            }
+
+            writeLine(
+                    stream,
+                    "HEX VCS: NO GENERADO "
+                            + "(formato pendiente de confirmación)");
         }
 
         writeLine(
@@ -2022,8 +2380,8 @@ public final class BuildSiwaElfHandler
         } catch (IOException exception) {
 
             /*
-             * Cerrar la consola no debe modificar
-             * el resultado de la construcción.
+             * Closing the console must not change the
+             * build result.
              */
         }
     }
