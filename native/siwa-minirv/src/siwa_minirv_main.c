@@ -1,7 +1,7 @@
 /*
  * SIWA MiniRV
  *
- * Stage 20.15-B.
+ * Stage 20.15-C.
  *
  * Native functional/architectural execution backend.
  */
@@ -37,7 +37,7 @@ print_version(void)
         SIWA_MINIRV_UPSTREAM_COMMIT);
 
     printf(
-        "backend status: core-active\n");
+        "backend status: local-memory-policy-active\n");
 }
 
 static void
@@ -58,7 +58,7 @@ print_upstream(void)
         "license: MIT\n");
 
     printf(
-        "SIWA adaptation: external wrapper\n");
+        "SIWA adaptation: external wrapper + custom local memory bus\n");
 
     printf(
         "upstream source modified: no\n");
@@ -93,28 +93,31 @@ print_help(
     printf("\n");
 
     printf(
-        "Stage 20.15-B capabilities:\n");
+        "Stage 20.15-C capabilities:\n");
 
     printf(
         "  - PC reset at 0x00000000\n");
 
     printf(
-        "  - SIWA FETCH range enforcement\n");
+        "  - FETCH 0x00000000-0x000007FF\n");
 
     printf(
-        "  - 4-byte instruction alignment\n");
+        "  - DATA  0x00000800-0x00001FFF\n");
 
     printf(
-        "  - bounded local execution\n");
+        "  - BYTE/HALF/WORD alignment validation\n");
 
     printf(
-        "  - RV32M rejection\n");
+        "  - LOAD/STORE access-fault validation\n");
 
     printf(
-        "  - RV32A rejection\n");
+        "  - mcause/mepc/mtval trap capture\n");
 
     printf(
-        "  - FENCE/FENCE.I rejection\n");
+        "  - explicit little-endian local memory bus\n");
+
+    printf(
+        "  - RV32M/RV32A/FENCE rejection\n");
 
     printf(
         "  - WFI functional NOP\n");
@@ -122,7 +125,8 @@ print_help(
     printf("\n");
 
     printf(
-        "SYSTEM/CSR semantics are intentionally pending.\n");
+        "Full mtvec/mstatus trap entry and CSR semantics are "
+        "intentionally pending.\n");
 }
 
 static int
@@ -134,7 +138,8 @@ parse_max_steps(
 
     unsigned long long parsed;
 
-    errno = 0;
+    errno =
+        0;
 
     parsed =
         strtoull(
@@ -258,6 +263,11 @@ run_binary(
         SIWA_MINIRV_FETCH_END);
 
     printf(
+        "DATA:  0x%08X - 0x%08X\n",
+        SIWA_MINIRV_DATA_START,
+        SIWA_MINIRV_DATA_END);
+
+    printf(
         "Max instructions: %" PRIu64 "\n",
         maxSteps);
 
@@ -290,6 +300,34 @@ run_binary(
     printf(
         "Last instruction: 0x%08X\n",
         result.instruction);
+
+    if (result.trapPending)
+    {
+        printf("\n");
+
+        printf(
+            "TRAP CAPTURE\n");
+
+        printf(
+            "------------\n");
+
+        printf(
+            "mcause: %u (0x%08X)\n",
+            result.mcause,
+            result.mcause);
+
+        printf(
+            "mepc:   0x%08X\n",
+            result.mepc);
+
+        printf(
+            "mtval:  0x%08X\n",
+            result.mtval);
+
+        printf(
+            "Trap entry: captured only; mtvec/mstatus transition "
+            "pending later stage.\n");
+    }
 
     print_register_summary(
         core);
@@ -332,6 +370,16 @@ run_binary(
 
             exitCode =
                 5;
+            break;
+
+        case SIWA_MINIRV_STOP_TRAP:
+            fprintf(
+                stderr,
+                "Execution stopped after capturing a SIWA "
+                "memory-access trap.\n");
+
+            exitCode =
+                7;
             break;
 
         default:

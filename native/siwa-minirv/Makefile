@@ -1,8 +1,9 @@
 # SIWA MiniRV
 #
-# Stage 20.15-B
+# Stage 20.15-C
 #
-# Native functional/architectural execution backend.
+# Native functional/architectural execution backend with explicit
+# local-memory policy.
 
 SHELL := /bin/sh
 
@@ -22,10 +23,12 @@ UPSTREAM_HEADER := $(UPSTREAM_DIR)/mini-rv32ima.h
 
 SOURCES := \
 	src/siwa_minirv_main.c \
-	src/siwa_minirv_core.c
+	src/siwa_minirv_core.c \
+	src/siwa_minirv_memory.c
 
 HEADERS := \
-	src/siwa_minirv_core.h
+	src/siwa_minirv_core.h \
+	src/siwa_minirv_memory.h
 
 CPPFLAGS += -isystem $(UPSTREAM_DIR)
 
