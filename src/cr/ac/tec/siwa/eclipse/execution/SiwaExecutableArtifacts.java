@@ -10,17 +10,19 @@ import java.util.Objects;
  * Represents the executable artifacts derived from
  * one SIWA GCC build.
  *
- * Stage 20.14-A defines the central artifact contract.
+ * Stage 20.14-A introduced the common artifact
+ * contract.
  *
- * Stage 20.14-B will implement the real generation
- * of derived artifacts.
+ * Stage 20.14-C completes that contract with generic
+ * artifact lookup and consistent HEX semantics.
  *
  * IMPORTANT:
  *
- * The ELF file is always the authoritative artifact.
+ * program.elf is always the authoritative artifact.
  *
- * Other files such as BIN, HEX, MAP and LST are
- * derived representations.
+ * BIN, HEX, MAP, LISTING and MANIFEST are derived or
+ * supporting artifacts and must never replace the
+ * ELF as the source of architectural/debug truth.
  */
 public final class SiwaExecutableArtifacts {
 
@@ -54,12 +56,31 @@ public final class SiwaExecutableArtifacts {
                 normalizeOptional(
                         builder.hexFile);
 
-        this.hexFormat =
-                builder.hexFile == null
-                        ? SiwaHexFormat.NONE
-                        : Objects.requireNonNullElse(
-                                builder.hexFormat,
-                                SiwaHexFormat.UNKNOWN);
+        /*
+         * HEX has explicit semantics.
+         *
+         * No file:
+         *
+         *     format = NONE
+         *
+         * File present without a known format:
+         *
+         *     format = UNKNOWN
+         */
+        if (this.hexFile == null) {
+
+            this.hexFormat =
+                    SiwaHexFormat.NONE;
+
+        } else {
+
+            this.hexFormat =
+                    builder.hexFormat == null
+                            || builder.hexFormat
+                                    == SiwaHexFormat.NONE
+                                            ? SiwaHexFormat.UNKNOWN
+                                            : builder.hexFormat;
+        }
 
         this.mapFile =
                 normalizeOptional(
@@ -133,11 +154,7 @@ public final class SiwaExecutableArtifacts {
                     hexFile;
 
             this.hexFormat =
-                    hexFile == null
-                            ? SiwaHexFormat.NONE
-                            : Objects.requireNonNullElse(
-                                    hexFormat,
-                                    SiwaHexFormat.UNKNOWN);
+                    hexFormat;
 
             return this;
         }
@@ -183,6 +200,15 @@ public final class SiwaExecutableArtifacts {
     public Path getElfFile() {
 
         return elfFile;
+    }
+
+    /**
+     * Returns the directory containing the
+     * authoritative ELF.
+     */
+    public Path getBuildDirectory() {
+
+        return elfFile.getParent();
     }
 
     // =========================================================
@@ -242,6 +268,72 @@ public final class SiwaExecutableArtifacts {
     public boolean hasManifestFile() {
 
         return manifestFile != null;
+    }
+
+    // =========================================================
+    // GENERIC ARTIFACT ACCESS
+    // =========================================================
+
+    /**
+     * Returns the path associated with one artifact
+     * kind.
+     *
+     * Optional artifacts return null when absent.
+     */
+    public Path getPath(
+            SiwaArtifactKind kind) {
+
+        Objects.requireNonNull(
+                kind,
+                "Artifact kind cannot be null.");
+
+        return switch (kind) {
+
+            case ELF ->
+                    elfFile;
+
+            case BIN ->
+                    binFile;
+
+            case HEX ->
+                    hexFile;
+
+            case MAP ->
+                    mapFile;
+
+            case LISTING ->
+                    listingFile;
+
+            case MANIFEST ->
+                    manifestFile;
+        };
+    }
+
+    /**
+     * Returns true when the selected artifact has a
+     * path associated with this bundle.
+     *
+     * This method does not access the filesystem.
+     *
+     * Use SiwaExecutableArtifactsValidator when
+     * filesystem validation is required.
+     */
+    public boolean hasArtifact(
+            SiwaArtifactKind kind) {
+
+        return getPath(
+                kind) != null;
+    }
+
+    /**
+     * Returns the authoritative ELF path.
+     *
+     * This explicit alias helps backend code avoid
+     * treating BIN or HEX as the canonical executable.
+     */
+    public Path getAuthoritativeArtifact() {
+
+        return elfFile;
     }
 
     // =========================================================
