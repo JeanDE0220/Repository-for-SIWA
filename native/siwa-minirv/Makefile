@@ -1,9 +1,8 @@
 # SIWA MiniRV
 #
-# Stage 20.15-A
+# Stage 20.15-B
 #
-# Builds the native bootstrap executable without
-# requiring Eclipse or Java.
+# Native functional/architectural execution backend.
 
 SHELL := /bin/sh
 
@@ -18,16 +17,26 @@ UPSTREAM_COMMIT := $(shell cat $(UPSTREAM_COMMIT_FILE))
 BUILD_DIR := build
 TARGET := $(BUILD_DIR)/siwa-minirv
 
-SOURCE := src/siwa_minirv_main.c
-
 UPSTREAM_DIR := third_party/mini-rv32ima
 UPSTREAM_HEADER := $(UPSTREAM_DIR)/mini-rv32ima.h
 
+SOURCES := \
+	src/siwa_minirv_main.c \
+	src/siwa_minirv_core.c
+
+HEADERS := \
+	src/siwa_minirv_core.h
+
 CPPFLAGS += -isystem $(UPSTREAM_DIR)
-CPPFLAGS += -DSIWA_MINIRV_VERSION=\"$(VERSION)\"
-CPPFLAGS += -DSIWA_MINIRV_UPSTREAM_COMMIT=\"$(UPSTREAM_COMMIT)\"
+
+CPPFLAGS += \
+	-DSIWA_MINIRV_VERSION=\"$(VERSION)\"
+
+CPPFLAGS += \
+	-DSIWA_MINIRV_UPSTREAM_COMMIT=\"$(UPSTREAM_COMMIT)\"
 
 CFLAGS ?= -O2 -g
+
 CFLAGS += -std=gnu11
 CFLAGS += -Wall
 CFLAGS += -Wextra
@@ -36,9 +45,18 @@ CFLAGS += -Wpedantic
 .PHONY: all
 all: $(TARGET)
 
-$(TARGET): $(SOURCE) $(UPSTREAM_HEADER) $(VERSION_FILE) $(UPSTREAM_COMMIT_FILE)
+$(TARGET): \
+	$(SOURCES) \
+	$(HEADERS) \
+	$(UPSTREAM_HEADER) \
+	$(VERSION_FILE) \
+	$(UPSTREAM_COMMIT_FILE)
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(SOURCE) -o $(TARGET)
+	$(CC) \
+		$(CPPFLAGS) \
+		$(CFLAGS) \
+		$(SOURCES) \
+		-o $(TARGET)
 
 .PHONY: test
 test: $(TARGET)

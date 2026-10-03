@@ -1,37 +1,19 @@
 /*
  * SIWA MiniRV
  *
- * Created by: Jean Paul Dobrosky Espinoza
+ * Stage 20.15-B.
  *
- * Bootstrap executable for the future SIWA
- * functional/architectural execution backend.
- *
- * Stage 20.15-A.
- *
- * IMPORTANT:
- *
- * This stage does NOT execute RISC-V instructions.
- *
- * mini-rv32ima is incorporated only as an upstream
- * core baseline.
- *
- * SIWA-specific ISA, memory, CSR, trap and peripheral
- * behavior will be introduced in later stages.
+ * Native functional/architectural execution backend.
  */
 
+#include <errno.h>
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-/*
- * mini-rv32ima uses static linkage by default.
- *
- * During the bootstrap stage the execution implementation is not
- * enabled yet, so use external linkage for the upstream prototype
- * to avoid declaring an unused static function.
- */
-#define MINIRV32_DECORATE extern
-#include "mini-rv32ima.h"
+#include "siwa_minirv_core.h"
 
 #ifndef SIWA_MINIRV_VERSION
 #define SIWA_MINIRV_VERSION "unknown"
@@ -41,7 +23,10 @@
 #define SIWA_MINIRV_UPSTREAM_COMMIT "unknown"
 #endif
 
-static void print_version(void)
+#define SIWA_MINIRV_DEFAULT_MAX_STEPS 1000u
+
+static void
+print_version(void)
 {
     printf(
         "SIWA MiniRV %s\n",
@@ -52,10 +37,11 @@ static void print_version(void)
         SIWA_MINIRV_UPSTREAM_COMMIT);
 
     printf(
-        "backend status: bootstrap-only\n");
+        "backend status: core-active\n");
 }
 
-static void print_upstream(void)
+static void
+print_upstream(void)
 {
     printf(
         "upstream repository: "
@@ -70,126 +56,298 @@ static void print_upstream(void)
 
     printf(
         "license: MIT\n");
+
+    printf(
+        "SIWA adaptation: external wrapper\n");
+
+    printf(
+        "upstream source modified: no\n");
 }
 
-static void print_help(
-    const char *program_name)
+static void
+print_help(
+    const char *programName)
 {
+    printf("Usage:\n");
+
     printf(
-        "Usage: %s [option]\n",
-        program_name);
+        "  %s --help\n",
+        programName);
+
+    printf(
+        "  %s --version\n",
+        programName);
+
+    printf(
+        "  %s --upstream\n",
+        programName);
+
+    printf(
+        "  %s --self-test\n",
+        programName);
+
+    printf(
+        "  %s --run-bin <program.bin> [max-steps]\n",
+        programName);
 
     printf("\n");
 
     printf(
-        "SIWA MiniRV bootstrap executable.\n");
+        "Stage 20.15-B capabilities:\n");
+
+    printf(
+        "  - PC reset at 0x00000000\n");
+
+    printf(
+        "  - SIWA FETCH range enforcement\n");
+
+    printf(
+        "  - 4-byte instruction alignment\n");
+
+    printf(
+        "  - bounded local execution\n");
+
+    printf(
+        "  - RV32M rejection\n");
+
+    printf(
+        "  - RV32A rejection\n");
+
+    printf(
+        "  - FENCE/FENCE.I rejection\n");
+
+    printf(
+        "  - WFI functional NOP\n");
 
     printf("\n");
 
     printf(
-        "This stage does not execute SIWA programs yet.\n");
-
-    printf("\n");
-
-    printf(
-        "Options:\n");
-
-    printf(
-        "  --help       Show this help message\n");
-
-    printf(
-        "  --version    Show SIWA MiniRV version\n");
-
-    printf(
-        "  --upstream   Show imported upstream information\n");
-
-    printf(
-        "  --self-test  Run bootstrap integration checks\n");
+        "SYSTEM/CSR semantics are intentionally pending.\n");
 }
 
-static int run_self_test(void)
+static int
+parse_max_steps(
+    const char *text,
+    uint64_t *value)
 {
-    struct MiniRV32IMAState state = {0};
+    char *end;
 
-    size_t register_count =
-        sizeof(state.regs)
-        / sizeof(state.regs[0]);
+    unsigned long long parsed;
 
-    int success = 1;
+    errno = 0;
 
-    printf(
-        "SIWA MiniRV bootstrap self-test\n");
+    parsed =
+        strtoull(
+            text,
+            &end,
+            10);
 
-    printf(
-        "--------------------------------\n");
-
-    printf(
-        "uint32_t width: %zu bytes\n",
-        sizeof(uint32_t));
-
-    printf(
-        "upstream register count: %zu\n",
-        register_count);
-
-    printf(
-        "initial PC: 0x%08X\n",
-        state.pc);
-
-    /*
-     * These checks validate only integration of the
-     * upstream data structure.
-     *
-     * They do NOT validate SIWA execution behavior.
-     */
-
-    if (sizeof(uint32_t) != 4)
+    if (errno != 0
+        || end == text
+        || *end != '\0'
+        || parsed == 0)
     {
-        fprintf(
-            stderr,
-            "[FAILED] uint32_t is not 32 bits.\n");
-
-        success = 0;
+        return 0;
     }
 
-    if (register_count != 32)
-    {
-        fprintf(
-            stderr,
-            "[FAILED] upstream state does not expose "
-            "32 general-purpose registers.\n");
+    *value =
+        (uint64_t)parsed;
 
-        success = 0;
-    }
+    return 1;
+}
 
-    if (state.pc != 0)
-    {
-        fprintf(
-            stderr,
-            "[FAILED] zero-initialized bootstrap PC "
-            "is not zero.\n");
+static void
+print_register_summary(
+    const SiwaMiniRVCore *core)
+{
+    unsigned int index;
 
-        success = 0;
-    }
+    printf("\n");
 
-    if (!success)
+    printf(
+        "REGISTERS\n");
+
+    printf(
+        "---------\n");
+
+    for (index = 0;
+         index < 32;
+         index++)
     {
         printf(
-            "RESULT: FAILED\n");
+            "x%-2u = 0x%08X%s",
+            index,
+            siwa_minirv_core_get_register(
+                core,
+                index),
+            ((index + 1) % 4 == 0)
+                ? "\n"
+                : "    ");
+    }
+}
+
+static int
+run_binary(
+    const char *path,
+    uint64_t maxSteps)
+{
+    SiwaMiniRVCore *core;
+
+    SiwaMiniRVRunResult result;
+
+    size_t loadedSize =
+        0;
+
+    char errorMessage[512];
+
+    int exitCode =
+        0;
+
+    core =
+        siwa_minirv_core_create();
+
+    if (core == NULL)
+    {
+        fprintf(
+            stderr,
+            "Unable to create SIWA MiniRV core.\n");
+
+        return 1;
+    }
+
+    if (!siwa_minirv_core_load_binary(
+            core,
+            path,
+            &loadedSize,
+            errorMessage,
+            sizeof(errorMessage)))
+    {
+        fprintf(
+            stderr,
+            "Load failed: %s\n",
+            errorMessage);
+
+        siwa_minirv_core_destroy(
+            core);
 
         return 1;
     }
 
     printf(
-        "RESULT: SUCCESS\n");
+        "SIWA MiniRV execution\n");
 
     printf(
-        "NOTE: instruction execution is intentionally "
-        "disabled in stage 20.15-A.\n");
+        "=====================\n");
 
-    return 0;
+    printf(
+        "Image: %s\n",
+        path);
+
+    printf(
+        "Loaded bytes: %zu\n",
+        loadedSize);
+
+    printf(
+        "Reset PC: 0x%08X\n",
+        siwa_minirv_core_get_pc(
+            core));
+
+    printf(
+        "FETCH: 0x%08X - 0x%08X\n",
+        SIWA_MINIRV_FETCH_START,
+        SIWA_MINIRV_FETCH_END);
+
+    printf(
+        "Max instructions: %" PRIu64 "\n",
+        maxSteps);
+
+    result =
+        siwa_minirv_core_run(
+            core,
+            maxSteps);
+
+    printf("\n");
+
+    printf(
+        "EXECUTION RESULT\n");
+
+    printf(
+        "----------------\n");
+
+    printf(
+        "Stop reason: %s\n",
+        siwa_minirv_stop_reason_name(
+            result.reason));
+
+    printf(
+        "Retired instructions: %" PRIu64 "\n",
+        result.retiredInstructions);
+
+    printf(
+        "PC: 0x%08X\n",
+        result.pc);
+
+    printf(
+        "Last instruction: 0x%08X\n",
+        result.instruction);
+
+    print_register_summary(
+        core);
+
+    printf("\n");
+
+    switch (result.reason)
+    {
+        case SIWA_MINIRV_STOP_STEP_LIMIT:
+        case SIWA_MINIRV_STOP_NONE:
+            exitCode =
+                0;
+            break;
+
+        case SIWA_MINIRV_STOP_SYSTEM_PENDING:
+            fprintf(
+                stderr,
+                "Execution reached a SYSTEM/CSR instruction whose "
+                "SIWA semantics are pending a later stage.\n");
+
+            exitCode =
+                3;
+            break;
+
+        case SIWA_MINIRV_STOP_UNSUPPORTED_INSTRUCTION:
+            fprintf(
+                stderr,
+                "Execution reached an instruction outside the "
+                "current SIWA execution policy.\n");
+
+            exitCode =
+                4;
+            break;
+
+        case SIWA_MINIRV_STOP_FETCH_ACCESS_FAULT:
+        case SIWA_MINIRV_STOP_FETCH_MISALIGNED:
+            fprintf(
+                stderr,
+                "Execution violated the current SIWA FETCH policy.\n");
+
+            exitCode =
+                5;
+            break;
+
+        default:
+            exitCode =
+                6;
+            break;
+    }
+
+    siwa_minirv_core_destroy(
+        core);
+
+    return exitCode;
 }
 
-int main(
+int
+main(
     int argc,
     char **argv)
 {
@@ -199,18 +357,6 @@ int main(
             argv[0]);
 
         return 0;
-    }
-
-    if (argc != 2)
-    {
-        fprintf(
-            stderr,
-            "Invalid number of arguments.\n");
-
-        print_help(
-            argv[0]);
-
-        return 2;
     }
 
     if (strcmp(
@@ -245,7 +391,48 @@ int main(
             argv[1],
             "--self-test") == 0)
     {
-        return run_self_test();
+        return
+            siwa_minirv_core_self_test(
+                stdout);
+    }
+
+    if (strcmp(
+            argv[1],
+            "--run-bin") == 0)
+    {
+        uint64_t maxSteps =
+            SIWA_MINIRV_DEFAULT_MAX_STEPS;
+
+        if (argc != 3
+            && argc != 4)
+        {
+            fprintf(
+                stderr,
+                "--run-bin requires a binary path and "
+                "optionally max-steps.\n");
+
+            return 2;
+        }
+
+        if (argc == 4)
+        {
+            if (!parse_max_steps(
+                    argv[3],
+                    &maxSteps))
+            {
+                fprintf(
+                    stderr,
+                    "Invalid max-steps value: %s\n",
+                    argv[3]);
+
+                return 2;
+            }
+        }
+
+        return
+            run_binary(
+                argv[2],
+                maxSteps);
     }
 
     fprintf(
