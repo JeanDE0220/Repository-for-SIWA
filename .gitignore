@@ -31,3 +31,6 @@ target/
 
 .DS_Store
 Thumbs.db
+
+# SIWA MiniRV native build output
+/native/siwa-minirv/build/
