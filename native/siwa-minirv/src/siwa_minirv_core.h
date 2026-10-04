@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "siwa_minirv_csr.h"
 #include "siwa_minirv_memory.h"
 
 typedef struct SiwaMiniRVCore SiwaMiniRVCore;
@@ -30,23 +31,27 @@ typedef enum
 } SiwaMiniRVStopReason;
 
 /*
- * RISC-V synchronous exception cause numbers used by the current SIWA
- * architectural baseline.
- *
- * Stage 20.15-C captures memory/fetch trap metadata but intentionally
- * does not yet perform full mtvec/mstatus trap entry. That behavior is
- * completed with the SIWA CSR/trap stage.
+ * Synchronous exception cause numbers used by the
+ * current SIWA architectural baseline.
  */
 typedef enum
 {
     SIWA_MINIRV_TRAP_INSTRUCTION_ADDRESS_MISALIGNED = 0,
+
     SIWA_MINIRV_TRAP_INSTRUCTION_ACCESS_FAULT = 1,
+
     SIWA_MINIRV_TRAP_ILLEGAL_INSTRUCTION = 2,
+
     SIWA_MINIRV_TRAP_BREAKPOINT = 3,
+
     SIWA_MINIRV_TRAP_LOAD_ADDRESS_MISALIGNED = 4,
+
     SIWA_MINIRV_TRAP_LOAD_ACCESS_FAULT = 5,
+
     SIWA_MINIRV_TRAP_STORE_ADDRESS_MISALIGNED = 6,
+
     SIWA_MINIRV_TRAP_STORE_ACCESS_FAULT = 7,
+
     SIWA_MINIRV_TRAP_ECALL_MACHINE = 11
 
 } SiwaMiniRVTrapCause;
@@ -112,7 +117,7 @@ siwa_minirv_core_run(
     uint64_t maxInstructions);
 
 /*
- * State access
+ * Architectural state access
  */
 
 uint32_t
@@ -152,12 +157,26 @@ uint32_t
 siwa_minirv_core_get_mtval(
     const SiwaMiniRVCore *core);
 
+SiwaMiniRVCsrResult
+siwa_minirv_core_read_csr(
+    const SiwaMiniRVCore *core,
+    uint32_t address,
+    uint32_t *value);
+
+uint64_t
+siwa_minirv_core_get_mtime(
+    const SiwaMiniRVCore *core);
+
+uint64_t
+siwa_minirv_core_get_mtimecmp(
+    const SiwaMiniRVCore *core);
+
 const char *
 siwa_minirv_stop_reason_name(
     SiwaMiniRVStopReason reason);
 
 /*
- * Stage-specific test suite.
+ * Stage-specific regression.
  */
 
 int

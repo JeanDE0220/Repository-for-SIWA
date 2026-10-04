@@ -1,9 +1,10 @@
 /*
  * SIWA MiniRV
  *
- * Stage 20.15-C.
- *
  * Native functional/architectural execution backend.
+ *
+ * This stage adds the current SIWA CSR bank, architectural
+ * trap entry, MRET and functional machine-timer behavior.
  */
 
 #include <errno.h>
@@ -37,7 +38,7 @@ print_version(void)
         SIWA_MINIRV_UPSTREAM_COMMIT);
 
     printf(
-        "backend status: local-memory-policy-active\n");
+        "backend status: siwa-csr-timer-policy-active\n");
 }
 
 static void
@@ -58,7 +59,8 @@ print_upstream(void)
         "license: MIT\n");
 
     printf(
-        "SIWA adaptation: external wrapper + custom local memory bus\n");
+        "SIWA adaptation: external wrapper + custom local "
+        "memory/CSR/timer policy\n");
 
     printf(
         "upstream source modified: no\n");
@@ -93,7 +95,7 @@ print_help(
     printf("\n");
 
     printf(
-        "Stage 20.15-C capabilities:\n");
+        "Stage 20.15-D capabilities:\n");
 
     printf(
         "  - PC reset at 0x00000000\n");
@@ -111,22 +113,49 @@ print_help(
         "  - LOAD/STORE access-fault validation\n");
 
     printf(
-        "  - mcause/mepc/mtval trap capture\n");
-
-    printf(
         "  - explicit little-endian local memory bus\n");
 
     printf(
-        "  - RV32M/RV32A/FENCE rejection\n");
+        "  - RV32M/RV32A/FENCE -> Illegal Instruction trap\n");
 
     printf(
         "  - WFI functional NOP\n");
 
+    printf(
+        "  - current SIWA CSR whitelist\n");
+
+    printf(
+        "  - CSRRW/CSRRS/CSRRC and immediate forms\n");
+
+    printf(
+        "  - mstatus/misa/mie/mtvec/mscratch/mepc/mcause/mtval/mip\n");
+
+    printf(
+        "  - GPIO and mtime/mtimecmp custom CSRs\n");
+
+    printf(
+        "  - mtvec/mstatus architectural trap entry\n");
+
+    printf(
+        "  - ECALL, EBREAK and MRET\n");
+
+    printf(
+        "  - MTIP/MTIE/MIE machine-timer interrupt\n");
+
+    printf(
+        "  - functional 64-bit mtime model\n");
+
     printf("\n");
 
     printf(
-        "Full mtvec/mstatus trap entry and CSR semantics are "
-        "intentionally pending.\n");
+        "Timer note: one core step advances mtime by one functional "
+        "backend tick; this is not an RTL cycle-accurate timing model.\n");
+
+    printf("\n");
+
+    printf(
+        "SPI, UART and remaining SIWA endpoints are intentionally "
+        "deferred to stage 20.15-E.\n");
 }
 
 static int
@@ -191,6 +220,117 @@ print_register_summary(
     }
 }
 
+static uint32_t
+read_csr_for_summary(
+    const SiwaMiniRVCore *core,
+    uint32_t address)
+{
+    uint32_t value =
+        0;
+
+    if (siwa_minirv_core_read_csr(
+            core,
+            address,
+            &value) != SIWA_CSR_RESULT_OK)
+    {
+        return 0;
+    }
+
+    return value;
+}
+
+static void
+print_csr_timer_summary(
+    const SiwaMiniRVCore *core)
+{
+    uint32_t mstatus;
+
+    uint32_t misa;
+
+    uint32_t mie;
+
+    uint32_t mtvec;
+
+    uint32_t mip;
+
+    uint64_t mtime;
+
+    uint64_t mtimecmp;
+
+    mstatus =
+        read_csr_for_summary(
+            core,
+            SIWA_CSR_MSTATUS);
+
+    misa =
+        read_csr_for_summary(
+            core,
+            SIWA_CSR_MISA);
+
+    mie =
+        read_csr_for_summary(
+            core,
+            SIWA_CSR_MIE);
+
+    mtvec =
+        read_csr_for_summary(
+            core,
+            SIWA_CSR_MTVEC);
+
+    mip =
+        read_csr_for_summary(
+            core,
+            SIWA_CSR_MIP);
+
+    mtime =
+        siwa_minirv_core_get_mtime(
+            core);
+
+    mtimecmp =
+        siwa_minirv_core_get_mtimecmp(
+            core);
+
+    printf("\n");
+
+    printf(
+        "CSR/TIMER SUMMARY\n");
+
+    printf(
+        "-----------------\n");
+
+    printf(
+        "mstatus  = 0x%08X\n",
+        mstatus);
+
+    printf(
+        "misa     = 0x%08X\n",
+        misa);
+
+    printf(
+        "mie      = 0x%08X\n",
+        mie);
+
+    printf(
+        "mtvec    = 0x%08X\n",
+        mtvec);
+
+    printf(
+        "mip      = 0x%08X\n",
+        mip);
+
+    printf(
+        "mtime    = 0x%016" PRIX64
+        " (%" PRIu64 ")\n",
+        mtime,
+        mtime);
+
+    printf(
+        "mtimecmp = 0x%016" PRIX64
+        " (%" PRIu64 ")\n",
+        mtimecmp,
+        mtimecmp);
+}
+
 static int
 run_binary(
     const char *path,
@@ -245,6 +385,9 @@ run_binary(
         "=====================\n");
 
     printf(
+        "Stage: 20.15-D\n");
+
+    printf(
         "Image: %s\n",
         path);
 
@@ -270,6 +413,9 @@ run_binary(
     printf(
         "Max instructions: %" PRIu64 "\n",
         maxSteps);
+
+    printf(
+        "Timer model: one functional mtime tick per core step\n");
 
     result =
         siwa_minirv_core_run(
@@ -306,14 +452,13 @@ run_binary(
         printf("\n");
 
         printf(
-            "TRAP CAPTURE\n");
+            "TRAP / INTERRUPT\n");
 
         printf(
-            "------------\n");
+            "----------------\n");
 
         printf(
-            "mcause: %u (0x%08X)\n",
-            result.mcause,
+            "mcause: 0x%08X\n",
             result.mcause);
 
         printf(
@@ -325,11 +470,14 @@ run_binary(
             result.mtval);
 
         printf(
-            "Trap entry: captured only; mtvec/mstatus transition "
-            "pending later stage.\n");
+            "Trap entry: SIWA mtvec/mstatus architectural "
+            "transition applied.\n");
     }
 
     print_register_summary(
+        core);
+
+    print_csr_timer_summary(
         core);
 
     printf("\n");
@@ -337,22 +485,38 @@ run_binary(
     switch (result.reason)
     {
         case SIWA_MINIRV_STOP_STEP_LIMIT:
+
         case SIWA_MINIRV_STOP_NONE:
+
             exitCode =
                 0;
+
             break;
 
+        /*
+         * Kept for compatibility with the host-facing stop
+         * reason API. Stage 20.15-D should normally handle
+         * supported SYSTEM/CSR instructions internally.
+         */
         case SIWA_MINIRV_STOP_SYSTEM_PENDING:
+
             fprintf(
                 stderr,
-                "Execution reached a SYSTEM/CSR instruction whose "
-                "SIWA semantics are pending a later stage.\n");
+                "Execution reached a SYSTEM/CSR state that is "
+                "not implemented by the current SIWA policy.\n");
 
             exitCode =
                 3;
+
             break;
 
+        /*
+         * Kept for compatibility with the existing API.
+         * Unsupported ISA encodings in the normal 20.15-D
+         * execution path are converted to Illegal Instruction.
+         */
         case SIWA_MINIRV_STOP_UNSUPPORTED_INSTRUCTION:
+
             fprintf(
                 stderr,
                 "Execution reached an instruction outside the "
@@ -360,31 +524,46 @@ run_binary(
 
             exitCode =
                 4;
+
             break;
 
         case SIWA_MINIRV_STOP_FETCH_ACCESS_FAULT:
+
         case SIWA_MINIRV_STOP_FETCH_MISALIGNED:
+
             fprintf(
                 stderr,
-                "Execution violated the current SIWA FETCH policy.\n");
+                "Execution stopped after a SIWA instruction-fetch "
+                "trap; CSR trap entry has been applied.\n");
 
             exitCode =
                 5;
+
             break;
 
         case SIWA_MINIRV_STOP_TRAP:
+
             fprintf(
                 stderr,
-                "Execution stopped after capturing a SIWA "
-                "memory-access trap.\n");
+                "Execution stopped after a SIWA architectural "
+                "trap or interrupt; mtvec/mstatus transition "
+                "has been applied.\n");
 
             exitCode =
                 7;
+
             break;
 
         default:
+
+            fprintf(
+                stderr,
+                "Execution stopped because of an internal or "
+                "upstream backend condition.\n");
+
             exitCode =
                 6;
+
             break;
     }
 

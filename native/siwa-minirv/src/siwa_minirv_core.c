@@ -25,10 +25,6 @@
 #define MINIRV32_RAM_IMAGE_OFFSET \
     0x00000000u
 
-/*
- * Stage 20.15-C does not expose upstream CLINT/generic MMIO behavior.
- * Peripheral routing is implemented explicitly in later SIWA stages.
- */
 #define MINIRV32_MMIO_RANGE(n) \
     (0)
 
@@ -123,6 +119,8 @@ struct SiwaMiniRVCore
 {
     struct MiniRV32IMAState cpu;
 
+    SiwaMiniRVCsrState csr;
+
     uint8_t image[SIWA_MINIRV_UPSTREAM_STORAGE_SIZE];
 
     size_t loadedSize;
@@ -185,22 +183,36 @@ siwa_increment_cycle(
 }
 
 static void
-siwa_record_trap(
+siwa_take_trap(
     SiwaMiniRVCore *core,
     uint32_t cause,
-    uint32_t mtval)
+    uint32_t trapValue)
 {
+    uint32_t trapTarget;
+
+    if (core == NULL)
+    {
+        return;
+    }
+
     core->trapPending =
         1;
 
-    core->cpu.mcause =
-        cause;
+    trapTarget =
+        siwa_minirv_csr_enter_trap(
+            &core->csr,
+            cause,
+            core->cpu.pc,
+            trapValue);
 
-    core->cpu.mepc =
-        core->cpu.pc;
+    core->cpu.pc =
+        trapTarget;
 
-    core->cpu.mtval =
-        mtval;
+    core->cpu.regs[0] =
+        0;
+
+    core->stopReason =
+        SIWA_MINIRV_STOP_TRAP;
 }
 
 static int
@@ -451,6 +463,273 @@ siwa_classify_instruction(
 }
 
 static int
+siwa_execute_csr_instruction(
+    SiwaMiniRVCore *core,
+    uint32_t instruction)
+{
+    uint32_t funct3;
+
+    uint32_t csrAddress;
+
+    uint32_t rdIndex;
+
+    uint32_t rs1Index;
+
+    uint32_t sourceValue;
+
+    uint32_t oldValue;
+
+    uint32_t writeValue;
+
+    int writeRequested;
+
+    SiwaMiniRVCsrResult result;
+
+    funct3 =
+        (instruction >> 12)
+        &
+        0x7u;
+
+    csrAddress =
+        (instruction >> 20)
+        &
+        0x0FFFu;
+
+    rdIndex =
+        (instruction >> 7)
+        &
+        0x1Fu;
+
+    rs1Index =
+        (instruction >> 15)
+        &
+        0x1Fu;
+
+    result =
+        siwa_minirv_csr_read(
+            &core->csr,
+            csrAddress,
+            &oldValue);
+
+    /*
+     * SIWA MiniRV intentionally exposes only the current
+     * validated CSR whitelist.
+     *
+     * Do not inherit the generic/upstream CSR map.
+     */
+    if (result !=
+        SIWA_CSR_RESULT_OK)
+    {
+        siwa_take_trap(
+            core,
+            SIWA_MINIRV_TRAP_ILLEGAL_INSTRUCTION,
+            instruction);
+
+        return 0;
+    }
+
+    /*
+     * Immediate forms use the rs1 field as the five-bit zimm.
+     */
+    sourceValue =
+        (funct3 >= 5u)
+        ? rs1Index
+        : core->cpu.regs[rs1Index];
+
+    writeValue =
+        oldValue;
+
+    writeRequested =
+        1;
+
+    switch (funct3)
+    {
+        case 1u:
+            /* CSRRW */
+
+        case 5u:
+            /* CSRRWI */
+
+            writeValue =
+                sourceValue;
+
+            break;
+
+        case 2u:
+            /* CSRRS */
+
+        case 6u:
+            /* CSRRSI */
+
+            /*
+             * rs1=x0 or zimm=0 suppresses the CSR write.
+             */
+            writeRequested =
+                sourceValue != 0u;
+
+            writeValue =
+                oldValue
+                |
+                sourceValue;
+
+            break;
+
+        case 3u:
+            /* CSRRC */
+
+        case 7u:
+            /* CSRRCI */
+
+            writeRequested =
+                sourceValue != 0u;
+
+            writeValue =
+                oldValue
+                &
+                ~sourceValue;
+
+            break;
+
+        default:
+
+            siwa_take_trap(
+                core,
+                SIWA_MINIRV_TRAP_ILLEGAL_INSTRUCTION,
+                instruction);
+
+            return 0;
+    }
+
+    if (writeRequested)
+    {
+        result =
+            siwa_minirv_csr_write(
+                &core->csr,
+                csrAddress,
+                writeValue);
+
+        if (result !=
+            SIWA_CSR_RESULT_OK)
+        {
+            siwa_take_trap(
+                core,
+                SIWA_MINIRV_TRAP_ILLEGAL_INSTRUCTION,
+                instruction);
+
+            return 0;
+        }
+    }
+
+    /*
+     * CSR instructions always return the previous CSR value
+     * in rd, unless rd=x0.
+     */
+    if (rdIndex != 0u)
+    {
+        core->cpu.regs[rdIndex] =
+            oldValue;
+    }
+
+    core->cpu.pc +=
+        4u;
+
+    core->cpu.regs[0] =
+        0u;
+
+    siwa_increment_cycle(
+        &core->cpu);
+
+    core->retiredInstructions++;
+
+    return 1;
+}
+
+static int
+siwa_execute_system_instruction(
+    SiwaMiniRVCore *core,
+    uint32_t instruction)
+{
+    uint32_t funct3 =
+        (instruction >> 12)
+        &
+        0x7u;
+
+    if (instruction ==
+        0x00000073u)
+    {
+        /*
+         * ECALL from machine mode.
+         */
+        siwa_take_trap(
+            core,
+            SIWA_MINIRV_TRAP_ECALL_MACHINE,
+            0u);
+
+        return 0;
+    }
+
+    if (instruction ==
+        0x00100073u)
+    {
+        /*
+         * EBREAK is a BREAKPOINT exception.
+         *
+         * It is not treated as a native-debug halt.
+         */
+        siwa_take_trap(
+            core,
+            SIWA_MINIRV_TRAP_BREAKPOINT,
+            core->cpu.pc);
+
+        return 0;
+    }
+
+    if (instruction ==
+        0x30200073u)
+    {
+        /*
+         * MRET.
+         */
+        core->cpu.pc =
+            siwa_minirv_csr_mret(
+                &core->csr);
+
+        core->cpu.regs[0] =
+            0u;
+
+        siwa_increment_cycle(
+            &core->cpu);
+
+        core->retiredInstructions++;
+
+        return 1;
+    }
+
+    /*
+     * Six Zicsr instructions.
+     */
+    if (funct3 == 1u
+        || funct3 == 2u
+        || funct3 == 3u
+        || funct3 == 5u
+        || funct3 == 6u
+        || funct3 == 7u)
+    {
+        return
+            siwa_execute_csr_instruction(
+                core,
+                instruction);
+    }
+
+    siwa_take_trap(
+        core,
+        SIWA_MINIRV_TRAP_ILLEGAL_INSTRUCTION,
+        instruction);
+
+    return 0;
+}
+
+static int
 siwa_decode_memory_access(
     const SiwaMiniRVCore *core,
     uint32_t instruction,
@@ -619,13 +898,10 @@ siwa_validate_memory_access(
             : SIWA_MINIRV_TRAP_LOAD_ACCESS_FAULT;
     }
 
-    siwa_record_trap(
+    siwa_take_trap(
         core,
         cause,
         validation.address);
-
-    core->stopReason =
-        SIWA_MINIRV_STOP_TRAP;
 
     return 0;
 }
@@ -680,6 +956,9 @@ siwa_minirv_core_reset(
      */
     core->cpu.extraflags =
         3u;
+
+    siwa_minirv_csr_reset(
+        &core->csr);
 
     core->retiredInstructions =
         0;
@@ -898,11 +1177,43 @@ siwa_minirv_core_step(
     core->lastInstruction =
         0;
 
+    /*
+     * Functional timer model.
+     *
+     * One call to step advances mtime by one functional
+     * backend tick.
+     *
+     * This is deliberately NOT declared equivalent to
+     * one hardware clock cycle.
+     */
+    siwa_minirv_csr_tick(
+        &core->csr);
+
     pc =
         core->cpu.pc;
 
     core->lastPc =
         pc;
+
+    /*
+     * SIWA machine timer interrupt:
+     *
+     * MTIP
+     * &&
+     * mie.MTIE
+     * &&
+     * mstatus.MIE
+     */
+    if (siwa_minirv_csr_timer_interrupt_enabled(
+            &core->csr))
+    {
+        siwa_take_trap(
+            core,
+            SIWA_MCAUSE_TIMER_INT,
+            0u);
+
+        return 0;
+    }
 
     fetchValidation =
         siwa_minirv_memory_validate_fetch(
@@ -913,17 +1224,22 @@ siwa_minirv_core_step(
         if (fetchValidation.fault ==
             SIWA_MINIRV_MEMORY_FAULT_MISALIGNED)
         {
-            siwa_record_trap(
+            siwa_take_trap(
                 core,
                 SIWA_MINIRV_TRAP_INSTRUCTION_ADDRESS_MISALIGNED,
                 pc);
 
+            /*
+             * Preserve the more specific host-side stop reason
+             * while the architectural trap has already been
+             * entered.
+             */
             core->stopReason =
                 SIWA_MINIRV_STOP_FETCH_MISALIGNED;
         }
         else
         {
-            siwa_record_trap(
+            siwa_take_trap(
                 core,
                 SIWA_MINIRV_TRAP_INSTRUCTION_ACCESS_FAULT,
                 pc);
@@ -949,8 +1265,15 @@ siwa_minirv_core_step(
     if (policy ==
         SIWA_POLICY_UNSUPPORTED)
     {
-        core->stopReason =
-            SIWA_MINIRV_STOP_UNSUPPORTED_INSTRUCTION;
+        /*
+         * RV32M, RV32A, FENCE/FENCE.I and other unsupported
+         * encodings become architectural Illegal Instruction
+         * exceptions once the CSR/trap path is active.
+         */
+        siwa_take_trap(
+            core,
+            SIWA_MINIRV_TRAP_ILLEGAL_INSTRUCTION,
+            instruction);
 
         return 0;
     }
@@ -958,15 +1281,18 @@ siwa_minirv_core_step(
     if (policy ==
         SIWA_POLICY_SYSTEM_PENDING)
     {
-        core->stopReason =
-            SIWA_MINIRV_STOP_SYSTEM_PENDING;
-
-        return 0;
+        return
+            siwa_execute_system_instruction(
+                core,
+                instruction);
     }
 
     if (policy ==
         SIWA_POLICY_WFI_NOP)
     {
+        /*
+         * SIWA WFI is a functional NOP.
+         */
         siwa_increment_cycle(
             &core->cpu);
 
@@ -982,8 +1308,9 @@ siwa_minirv_core_step(
     }
 
     /*
-     * LOAD/STORE effective address, width, alignment and local DATA
-     * permissions are validated before upstream execution.
+     * LOAD/STORE effective address, width, alignment and
+     * local DATA permissions are validated before upstream
+     * execution.
      */
     if (!siwa_validate_memory_access(
             core,
@@ -992,6 +1319,14 @@ siwa_minirv_core_step(
         return 0;
     }
 
+    /*
+     * Keep elapsedUs = 0.
+     *
+     * The generic mini-rv32ima timer/CLINT mechanism is NOT
+     * the SIWA timer implementation.
+     *
+     * SIWA mtime is maintained separately in SiwaMiniRVCsrState.
+     */
     upstreamResult =
         MiniRV32IMAStep(
             &core->cpu,
@@ -1072,13 +1407,13 @@ siwa_minirv_core_run(
         core->trapPending;
 
     result.mcause =
-        core->cpu.mcause;
+        core->csr.mcause;
 
     result.mepc =
-        core->cpu.mepc;
+        core->csr.mepc;
 
     result.mtval =
-        core->cpu.mtval;
+        core->csr.mtval;
 
     return result;
 }
@@ -1170,7 +1505,7 @@ siwa_minirv_core_get_mcause(
     }
 
     return
-        core->cpu.mcause;
+        core->csr.mcause;
 }
 
 uint32_t
@@ -1183,7 +1518,7 @@ siwa_minirv_core_get_mepc(
     }
 
     return
-        core->cpu.mepc;
+        core->csr.mepc;
 }
 
 uint32_t
@@ -1196,7 +1531,54 @@ siwa_minirv_core_get_mtval(
     }
 
     return
-        core->cpu.mtval;
+        core->csr.mtval;
+}
+
+SiwaMiniRVCsrResult
+siwa_minirv_core_read_csr(
+    const SiwaMiniRVCore *core,
+    uint32_t address,
+    uint32_t *value)
+{
+    if (core == NULL)
+    {
+        return
+            SIWA_CSR_RESULT_UNKNOWN;
+    }
+
+    return
+        siwa_minirv_csr_read(
+            &core->csr,
+            address,
+            value);
+}
+
+uint64_t
+siwa_minirv_core_get_mtime(
+    const SiwaMiniRVCore *core)
+{
+    if (core == NULL)
+    {
+        return 0;
+    }
+
+    return
+        siwa_minirv_csr_get_mtime(
+            &core->csr);
+}
+
+uint64_t
+siwa_minirv_core_get_mtimecmp(
+    const SiwaMiniRVCore *core)
+{
+    if (core == NULL)
+    {
+        return 0;
+    }
+
+    return
+        siwa_minirv_csr_get_mtimecmp(
+            &core->csr);
 }
 
 const char *
@@ -1246,6 +1628,25 @@ siwa_store_test_word(
         value);
 }
 
+static uint32_t
+siwa_encode_csr_instruction(
+    uint32_t funct3,
+    uint32_t rd,
+    uint32_t csrAddress,
+    uint32_t rs1OrZimm)
+{
+    return
+        ((csrAddress & 0x0FFFu) << 20)
+        |
+        ((rs1OrZimm & 0x1Fu) << 15)
+        |
+        ((funct3 & 0x7u) << 12)
+        |
+        ((rd & 0x1Fu) << 7)
+        |
+        0x73u;
+}
+
 static int
 siwa_expect_trap(
     FILE *output,
@@ -1279,18 +1680,18 @@ siwa_expect_trap(
     }
 
     if (!core->trapPending
-        || core->cpu.mcause != expectedCause
-        || core->cpu.mepc != 0x00000000u
-        || core->cpu.mtval != expectedMtval)
+        || core->csr.mcause != expectedCause
+        || core->csr.mepc != 0x00000000u
+        || core->csr.mtval != expectedMtval)
     {
         fprintf(
             output,
             "[FAILED] %s trap metadata is incorrect "
             "(mcause=%u mepc=0x%08X mtval=0x%08X).\n",
             name,
-            core->cpu.mcause,
-            core->cpu.mepc,
-            core->cpu.mtval);
+            core->csr.mcause,
+            core->csr.mepc,
+            core->csr.mtval);
 
         return 0;
     }
@@ -1300,9 +1701,9 @@ siwa_expect_trap(
         "%s: SUCCESS "
         "(mcause=%u mepc=0x%08X mtval=0x%08X)\n",
         name,
-        core->cpu.mcause,
-        core->cpu.mepc,
-        core->cpu.mtval);
+        core->csr.mcause,
+        core->csr.mepc,
+        core->csr.mtval);
 
     return 1;
 }
@@ -1630,7 +2031,7 @@ siwa_minirv_core_self_test(
             "LOAD access fault",
             core,
             SIWA_MINIRV_TRAP_LOAD_ACCESS_FAULT,
-            0x000007FCu))
+            0x00000000u))
     {
         success =
             0;
@@ -1688,14 +2089,15 @@ siwa_minirv_core_self_test(
             "STORE access fault",
             core,
             SIWA_MINIRV_TRAP_STORE_ACCESS_FAULT,
-            0x00002000u))
+            0x00000000u))
     {
         success =
             0;
     }
 
     /*
-     * RV32M regression.
+     * RV32M / RV32A / FENCE are not part of current SIWA.
+     * They must become architectural Illegal Instruction traps.
      */
 
     siwa_minirv_core_reset(
@@ -1704,39 +2106,18 @@ siwa_minirv_core_self_test(
     siwa_store_test_word(
         core,
         0x00000000u,
-        0x022081B3u);
+        0x022081B3u); /* mul x3, x1, x2 */
 
-    if (siwa_minirv_core_step(
-            core))
-    {
-        fprintf(
+    if (!siwa_expect_trap(
             output,
-            "[FAILED] RV32M instruction was executed.\n");
-
+            "RV32M Illegal Instruction",
+            core,
+            SIWA_MINIRV_TRAP_ILLEGAL_INSTRUCTION,
+            0x00000000u))
+    {
         success =
             0;
     }
-    else if (siwa_minirv_core_get_stop_reason(
-                 core) !=
-             SIWA_MINIRV_STOP_UNSUPPORTED_INSTRUCTION)
-    {
-        fprintf(
-            output,
-            "[FAILED] RV32M rejection reason is incorrect.\n");
-
-        success =
-            0;
-    }
-    else
-    {
-        fprintf(
-            output,
-            "RV32M rejection: SUCCESS\n");
-    }
-
-    /*
-     * RV32A regression.
-     */
 
     siwa_minirv_core_reset(
         core);
@@ -1744,39 +2125,18 @@ siwa_minirv_core_self_test(
     siwa_store_test_word(
         core,
         0x00000000u,
-        0x0000002Fu);
+        0x0000002Fu); /* AMO opcode */
 
-    if (siwa_minirv_core_step(
-            core))
-    {
-        fprintf(
+    if (!siwa_expect_trap(
             output,
-            "[FAILED] RV32A instruction was executed.\n");
-
+            "RV32A Illegal Instruction",
+            core,
+            SIWA_MINIRV_TRAP_ILLEGAL_INSTRUCTION,
+            0x00000000u))
+    {
         success =
             0;
     }
-    else if (siwa_minirv_core_get_stop_reason(
-                 core) !=
-             SIWA_MINIRV_STOP_UNSUPPORTED_INSTRUCTION)
-    {
-        fprintf(
-            output,
-            "[FAILED] RV32A rejection reason is incorrect.\n");
-
-        success =
-            0;
-    }
-    else
-    {
-        fprintf(
-            output,
-            "RV32A rejection: SUCCESS\n");
-    }
-
-    /*
-     * FENCE regression.
-     */
 
     siwa_minirv_core_reset(
         core);
@@ -1784,34 +2144,17 @@ siwa_minirv_core_self_test(
     siwa_store_test_word(
         core,
         0x00000000u,
-        0x0000000Fu);
+        0x0000000Fu); /* fence */
 
-    if (siwa_minirv_core_step(
-            core))
-    {
-        fprintf(
+    if (!siwa_expect_trap(
             output,
-            "[FAILED] FENCE was executed.\n");
-
+            "FENCE Illegal Instruction",
+            core,
+            SIWA_MINIRV_TRAP_ILLEGAL_INSTRUCTION,
+            0x00000000u))
+    {
         success =
             0;
-    }
-    else if (siwa_minirv_core_get_stop_reason(
-                 core) !=
-             SIWA_MINIRV_STOP_UNSUPPORTED_INSTRUCTION)
-    {
-        fprintf(
-            output,
-            "[FAILED] FENCE rejection reason is incorrect.\n");
-
-        success =
-            0;
-    }
-    else
-    {
-        fprintf(
-            output,
-            "FENCE rejection: SUCCESS\n");
     }
 
     /*
@@ -1839,13 +2182,13 @@ siwa_minirv_core_self_test(
         ||
         !core->trapPending
         ||
-        core->cpu.mcause !=
+        core->csr.mcause !=
             SIWA_MINIRV_TRAP_INSTRUCTION_ADDRESS_MISALIGNED
         ||
-        core->cpu.mepc !=
-            0x00000002u
+        core->csr.mepc !=
+            0x00000000u
         ||
-        core->cpu.mtval !=
+        core->csr.mtval !=
             0x00000002u)
     {
         fprintf(
@@ -1883,13 +2226,13 @@ siwa_minirv_core_self_test(
         ||
         !core->trapPending
         ||
-        core->cpu.mcause !=
+        core->csr.mcause !=
             SIWA_MINIRV_TRAP_INSTRUCTION_ACCESS_FAULT
         ||
-        core->cpu.mepc !=
+        core->csr.mepc !=
             0x00000800u
         ||
-        core->cpu.mtval !=
+        core->csr.mtval !=
             0x00000800u)
     {
         fprintf(
@@ -1906,6 +2249,503 @@ siwa_minirv_core_self_test(
             "FETCH access-fault trap capture: SUCCESS\n");
     }
 
+
+    siwa_minirv_core_reset(
+        core);
+
+    if (core->csr.misa !=
+            SIWA_CSR_MISA_RESET
+        ||
+        siwa_minirv_csr_get_mtime(
+            &core->csr) != 0u
+        ||
+        siwa_minirv_csr_get_mtimecmp(
+            &core->csr) !=
+            UINT64_C(0x8000000000000000)
+        ||
+        siwa_minirv_csr_is_current(
+            0xFFFu))
+    {
+        fprintf(
+            output,
+            "[FAILED] CSR reset/whitelist state is incorrect.\n");
+
+        success =
+            0;
+    }
+    else
+    {
+        fprintf(
+            output,
+            "CSR reset + strict whitelist: SUCCESS\n");
+    }
+
+    /*
+     * Exercise all six CSR instruction forms.
+     */
+
+    siwa_minirv_core_reset(
+        core);
+
+    core->cpu.regs[1] =
+        0x12345670u;
+
+    core->cpu.regs[4] =
+        0x0000000Fu;
+
+    siwa_store_test_word(
+        core,
+        0x00000000u,
+        siwa_encode_csr_instruction(
+            1u,
+            2u,
+            SIWA_CSR_MSCRATCH,
+            1u));
+
+    siwa_store_test_word(
+        core,
+        0x00000004u,
+        siwa_encode_csr_instruction(
+            2u,
+            3u,
+            SIWA_CSR_MSCRATCH,
+            4u));
+
+    siwa_store_test_word(
+        core,
+        0x00000008u,
+        siwa_encode_csr_instruction(
+            3u,
+            5u,
+            SIWA_CSR_MSCRATCH,
+            4u));
+
+    siwa_store_test_word(
+        core,
+        0x0000000Cu,
+        siwa_encode_csr_instruction(
+            5u,
+            6u,
+            SIWA_CSR_GPIO,
+            31u));
+
+    siwa_store_test_word(
+        core,
+        0x00000010u,
+        siwa_encode_csr_instruction(
+            6u,
+            7u,
+            SIWA_CSR_GPIO,
+            1u));
+
+    siwa_store_test_word(
+        core,
+        0x00000014u,
+        siwa_encode_csr_instruction(
+            7u,
+            8u,
+            SIWA_CSR_GPIO,
+            16u));
+
+    if (!siwa_minirv_core_step(core)
+        || !siwa_minirv_core_step(core)
+        || !siwa_minirv_core_step(core)
+        || !siwa_minirv_core_step(core)
+        || !siwa_minirv_core_step(core)
+        || !siwa_minirv_core_step(core)
+        || core->cpu.regs[2] != 0x00000000u
+        || core->cpu.regs[3] != 0x12345670u
+        || core->cpu.regs[5] != 0x1234567Fu
+        || core->cpu.regs[6] != 0x00000000u
+        || core->cpu.regs[7] != 0x0000001Fu
+        || core->cpu.regs[8] != 0x0000001Fu
+        || core->csr.mscratch != 0x12345670u
+        || core->csr.gpio != 0x0000000Fu
+        || core->cpu.pc != 0x00000018u)
+    {
+        fprintf(
+            output,
+            "[FAILED] Six CSR instruction forms regression failed.\n");
+
+        success =
+            0;
+    }
+    else
+    {
+        fprintf(
+            output,
+            "CSRRW/CSRRS/CSRRC + immediate forms: SUCCESS\n");
+    }
+
+    /*
+     * SIWA CSR masks and writable misa.
+     */
+
+    siwa_minirv_core_reset(
+        core);
+
+    core->cpu.regs[1] =
+        0x00000123u;
+
+    siwa_store_test_word(
+        core,
+        0x00000000u,
+        siwa_encode_csr_instruction(
+            1u,
+            0u,
+            SIWA_CSR_MTVEC,
+            1u));
+
+    if (!siwa_minirv_core_step(core)
+        || core->csr.mtvec !=
+            0x00000120u)
+    {
+        fprintf(
+            output,
+            "[FAILED] mtvec 16-byte alignment mask failed.\n");
+
+        success =
+            0;
+    }
+    else
+    {
+        fprintf(
+            output,
+            "mtvec 16-byte alignment: SUCCESS\n");
+    }
+
+    core->cpu.regs[1] =
+        0x00000023u;
+
+    siwa_store_test_word(
+        core,
+        0x00000004u,
+        siwa_encode_csr_instruction(
+            1u,
+            0u,
+            SIWA_CSR_MEPC,
+            1u));
+
+    if (!siwa_minirv_core_step(core)
+        || core->csr.mepc !=
+            0x00000020u)
+    {
+        fprintf(
+            output,
+            "[FAILED] mepc 4-byte alignment mask failed.\n");
+
+        success =
+            0;
+    }
+    else
+    {
+        fprintf(
+            output,
+            "mepc 4-byte alignment: SUCCESS\n");
+    }
+
+    core->cpu.regs[1] =
+        0x12345678u;
+
+    siwa_store_test_word(
+        core,
+        0x00000008u,
+        siwa_encode_csr_instruction(
+            1u,
+            0u,
+            SIWA_CSR_MISA,
+            1u));
+
+    if (!siwa_minirv_core_step(core)
+        || core->csr.misa !=
+            0x12345678u)
+    {
+        fprintf(
+            output,
+            "[FAILED] Writable SIWA misa behavior failed.\n");
+
+        success =
+            0;
+    }
+    else
+    {
+        fprintf(
+            output,
+            "Writable misa behavior: SUCCESS\n");
+    }
+
+    /*
+     * Unknown/legacy CSR addresses must not alias
+     * the local SIWA MiniRV CSR bank.
+     */
+
+    siwa_minirv_core_reset(
+        core);
+
+    core->csr.mtval =
+        0xA5A5A5A5u;
+
+    siwa_store_test_word(
+        core,
+        0x00000000u,
+        siwa_encode_csr_instruction(
+            1u,
+            1u,
+            0xFFFu,
+            0u));
+
+    if (!siwa_expect_trap(
+            output,
+            "Unknown CSR Illegal Instruction",
+            core,
+            SIWA_MINIRV_TRAP_ILLEGAL_INSTRUCTION,
+            0xA5A5A5A5u))
+    {
+        success =
+            0;
+    }
+
+    /*
+     * EBREAK and ECALL machine-mode trap behavior.
+     */
+
+    siwa_minirv_core_reset(
+        core);
+
+    siwa_store_test_word(
+        core,
+        0x00000000u,
+        0x00100073u); /* ebreak */
+
+    if (!siwa_expect_trap(
+            output,
+            "EBREAK breakpoint trap",
+            core,
+            SIWA_MINIRV_TRAP_BREAKPOINT,
+            0x00000000u))
+    {
+        success =
+            0;
+    }
+
+    siwa_minirv_core_reset(
+        core);
+
+    core->csr.mtval =
+        0x13579BDFu;
+
+    siwa_store_test_word(
+        core,
+        0x00000000u,
+        0x00000073u); /* ecall */
+
+    if (!siwa_expect_trap(
+            output,
+            "ECALL machine trap",
+            core,
+            SIWA_MINIRV_TRAP_ECALL_MACHINE,
+            0x13579BDFu))
+    {
+        success =
+            0;
+    }
+
+    /*
+     * Full trap entry through mtvec followed by
+     * the validated SIWA MRET behavior.
+     */
+
+    siwa_minirv_core_reset(
+        core);
+
+    siwa_minirv_csr_write(
+        &core->csr,
+        SIWA_CSR_MTVEC,
+        0x00000100u);
+
+    siwa_minirv_csr_write(
+        &core->csr,
+        SIWA_CSR_MSTATUS,
+        SIWA_MSTATUS_MIE);
+
+    siwa_store_test_word(
+        core,
+        0x00000000u,
+        0x00100073u); /* ebreak */
+
+    siwa_store_test_word(
+        core,
+        0x00000100u,
+        0x30200073u); /* mret */
+
+    if (siwa_minirv_core_step(core)
+        || core->cpu.pc != 0x00000100u
+        || core->csr.mepc != 0x00000000u
+        || (core->csr.mstatus &
+            SIWA_MSTATUS_MIE) != 0u
+        || (core->csr.mstatus &
+            SIWA_MSTATUS_MPIE) == 0u
+        || (core->csr.mstatus &
+            SIWA_MSTATUS_MPP_MASK)
+            != SIWA_MSTATUS_MPP_M)
+    {
+        fprintf(
+            output,
+            "[FAILED] SIWA mtvec/mstatus trap entry failed.\n");
+
+        success =
+            0;
+    }
+    else if (!siwa_minirv_core_step(core)
+             || core->cpu.pc != 0x00000000u
+             || (core->csr.mstatus &
+                 SIWA_MSTATUS_MIE) == 0u
+             || (core->csr.mstatus &
+                 SIWA_MSTATUS_MPIE) == 0u
+             || (core->csr.mstatus &
+                 SIWA_MSTATUS_MPP_MASK)
+                 != SIWA_MSTATUS_MPP_M)
+    {
+        fprintf(
+            output,
+            "[FAILED] SIWA MRET transition failed.\n");
+
+        success =
+            0;
+    }
+    else
+    {
+        fprintf(
+            output,
+            "mtvec trap entry + MRET: SUCCESS\n");
+    }
+
+    /*
+     * The validated SIWA baseline permits software writes
+     * to both halves of mtime.
+     */
+
+    siwa_minirv_core_reset(
+        core);
+
+    siwa_minirv_csr_write(
+        &core->csr,
+        SIWA_CSR_MTIME_HIGH,
+        0x12345678u);
+
+    siwa_minirv_csr_write(
+        &core->csr,
+        SIWA_CSR_MTIME_LOW,
+        0xFFFFFFFFu);
+
+    siwa_minirv_csr_tick(
+        &core->csr);
+
+    if (siwa_minirv_csr_get_mtime(
+            &core->csr)
+        != UINT64_C(0x1234567900000000))
+    {
+        fprintf(
+            output,
+            "[FAILED] Writable mtime/carry behavior failed.\n");
+
+        success =
+            0;
+    }
+    else
+    {
+        fprintf(
+            output,
+            "Writable mtime + 64-bit carry: SUCCESS\n");
+    }
+
+    /*
+     * Functional timer interrupt.
+     *
+     * SIWA MiniRV advances mtime by one functional
+     * execution tick per step.
+     *
+     * This is NOT a cycle-accurate timing model.
+     */
+
+    siwa_minirv_core_reset(
+        core);
+
+    siwa_minirv_csr_write(
+        &core->csr,
+        SIWA_CSR_MTVEC,
+        0x00000100u);
+
+    siwa_minirv_csr_write(
+        &core->csr,
+        SIWA_CSR_MTIMECMP_HIGH,
+        0x00000000u);
+
+    siwa_minirv_csr_write(
+        &core->csr,
+        SIWA_CSR_MTIMECMP_LOW,
+        0x00000003u);
+
+    siwa_minirv_csr_write(
+        &core->csr,
+        SIWA_CSR_MIE,
+        SIWA_MIE_MTIE);
+
+    siwa_minirv_csr_write(
+        &core->csr,
+        SIWA_CSR_MSTATUS,
+        SIWA_MSTATUS_MIE);
+
+    siwa_store_test_word(
+        core,
+        0x00000000u,
+        0x00108093u); /* addi x1, x1, 1 */
+
+    siwa_store_test_word(
+        core,
+        0x00000004u,
+        0x00108093u); /* addi x1, x1, 1 */
+
+    siwa_store_test_word(
+        core,
+        0x00000008u,
+        0x00108093u); /* must not retire */
+
+    if (!siwa_minirv_core_step(core)
+        || !siwa_minirv_core_step(core)
+        || siwa_minirv_core_step(core)
+        || core->stopReason !=
+            SIWA_MINIRV_STOP_TRAP
+        || !core->trapPending
+        || core->csr.mcause !=
+            SIWA_MCAUSE_TIMER_INT
+        || core->csr.mepc !=
+            0x00000008u
+        || core->cpu.pc !=
+            0x00000100u
+        || core->cpu.regs[1] !=
+            2u
+        || siwa_minirv_csr_get_mtime(
+            &core->csr) != 3u
+        || (core->csr.mstatus &
+            SIWA_MSTATUS_MIE) != 0u
+        || (core->csr.mstatus &
+            SIWA_MSTATUS_MPIE) == 0u)
+    {
+        fprintf(
+            output,
+            "[FAILED] SIWA functional timer interrupt failed.\n");
+
+        success =
+            0;
+    }
+    else
+    {
+        fprintf(
+            output,
+            "Timer MTIP/MTIE/MIE -> mcause 0x80000007: SUCCESS\n");
+    }
+
     fprintf(
         output,
         "RESULT: %s\n",
@@ -1915,8 +2755,9 @@ siwa_minirv_core_self_test(
 
     fprintf(
         output,
-        "NOTE: stage 20.15-C captures mcause/mepc/mtval and stops. "
-        "Full mtvec/mstatus trap entry is intentionally deferred.\n");
+        "NOTE: stage 20.15-D models current SIWA CSR/trap/timer "
+        "semantics. Timer ticks are functional execution ticks, not "
+        "RTL cycle equivalents.\n");
 
     siwa_minirv_core_destroy(
         core);
