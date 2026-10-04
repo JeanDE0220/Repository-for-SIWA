@@ -1,12 +1,11 @@
 /*
  * SIWA MiniRV
  *
- * Stage 20.15-E
  *
  * Native functional/architectural execution backend.
  *
- * This stage adds functional SPI, UART bus transport and Self-FETCH
- * endpoint handling on top of the validated memory/CSR/timer model.
+ * This stage adds a machine-readable JSON Lines control protocol on top
+ * of the validated SIWA MiniRV execution backend.
  */
 
 #include <errno.h>
@@ -17,6 +16,7 @@
 #include <string.h>
 
 #include "siwa_minirv_core.h"
+#include "siwa_minirv_protocol.h"
 
 #ifndef SIWA_MINIRV_VERSION
 #define SIWA_MINIRV_VERSION "unknown"
@@ -40,7 +40,7 @@ print_version(void)
         SIWA_MINIRV_UPSTREAM_COMMIT);
 
     printf(
-        "backend status: siwa-peripheral-policy-active\n");
+        "backend status: siwa-native-protocol-active\n");
 }
 
 static void
@@ -62,7 +62,7 @@ print_upstream(void)
 
     printf(
         "SIWA adaptation: external wrapper + custom local "
-        "memory/CSR/timer/peripheral policy\n");
+        "memory/CSR/timer/peripheral policy + native JSONL control protocol\n");
 
     printf(
         "upstream source modified: no\n");
@@ -91,13 +91,21 @@ print_help(
         programName);
 
     printf(
+        "  %s --protocol-self-test\n",
+        programName);
+
+    printf(
+        "  %s --protocol\n",
+        programName);
+
+    printf(
         "  %s --run-bin <program.bin> [max-steps]\n",
         programName);
 
     printf("\n");
 
     printf(
-        "Stage 20.15-E capabilities:\n");
+        "Stage 20.15-F capabilities:\n");
 
     printf(
         "  - PC reset at 0x00000000\n");
@@ -155,6 +163,21 @@ print_help(
 
     printf(
         "  - WFI functional NOP\n");
+
+    printf(
+        "  - JSON Lines native control protocol over stdin/stdout\n");
+
+    printf(
+        "  - hello/capabilities, load, reset, step and bounded run\n");
+
+    printf(
+        "  - state/register/CSR inspection over the protocol\n");
+
+    printf(
+        "  - UART RX injection and last-TX inspection\n");
+
+    printf(
+        "  - explicit unsupported capabilities for pause/continue/breakpoints\n");
 
     printf("\n");
 
@@ -402,7 +425,7 @@ run_binary(
         "=====================\n");
 
     printf(
-        "Stage: 20.15-E\n");
+        "Stage: 20.15-F\n");
 
     printf(
         "Image: %s\n",
@@ -653,6 +676,25 @@ main(
     {
         return
             siwa_minirv_core_self_test(
+                stdout);
+    }
+
+    if (strcmp(
+            argv[1],
+            "--protocol-self-test") == 0)
+    {
+        return
+            siwa_minirv_protocol_self_test(
+                stdout);
+    }
+
+    if (strcmp(
+            argv[1],
+            "--protocol") == 0)
+    {
+        return
+            siwa_minirv_protocol_run(
+                stdin,
                 stdout);
     }
 

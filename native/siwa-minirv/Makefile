@@ -1,9 +1,9 @@
 # SIWA MiniRV
 #
-# Stage 20.15-E
+# Stage 20.15-F
 #
 # Native functional/architectural execution backend with explicit
-# local-memory, CSR, timer and peripheral policies.
+# local-memory, CSR, timer, peripheral and native-protocol policies.
 
 SHELL := /bin/sh
 
@@ -26,13 +26,15 @@ SOURCES := \
 	src/siwa_minirv_core.c \
 	src/siwa_minirv_memory.c \
 	src/siwa_minirv_csr.c \
-	src/siwa_minirv_peripherals.c
+	src/siwa_minirv_peripherals.c \
+	src/siwa_minirv_protocol.c
 
 HEADERS := \
 	src/siwa_minirv_core.h \
 	src/siwa_minirv_memory.h \
 	src/siwa_minirv_csr.h \
-	src/siwa_minirv_peripherals.h
+	src/siwa_minirv_peripherals.h \
+	src/siwa_minirv_protocol.h
 
 CPPFLAGS += -isystem $(UPSTREAM_DIR)
 
@@ -70,6 +72,7 @@ test: $(TARGET)
 	$(TARGET) --version
 	$(TARGET) --upstream
 	$(TARGET) --self-test
+	$(TARGET) --protocol-self-test
 
 .PHONY: clean
 clean:
