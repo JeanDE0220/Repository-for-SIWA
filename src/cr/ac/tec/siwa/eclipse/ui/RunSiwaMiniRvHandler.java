@@ -214,13 +214,18 @@ public final class RunSiwaMiniRvHandler
                                     .request()
                                     .hasBreakpointAddresses()) {
 
-                                throw new SiwaExecutionException(
-                                        "El proyecto contiene "
-                                                + "breakpoints SIWA activos. "
-                                                + "MiniRV no los soportará "
-                                                + "hasta 20.15-H.");
-                            }
+                                writeLine(
+                                        stream,
+                                        "Breakpoints PC enviados a MiniRV: "
+                                                + preparation
+                                                        .request()
+                                                        .getBreakpointAddresses()
+                                                        .size());
 
+                                writeLine(
+                                        stream,
+                                        "");
+                            }
                             try (SiwaExecutionSession session =
                                     backend.prepare(
                                             preparation.request())) {

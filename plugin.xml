@@ -119,7 +119,7 @@
 
 
       <!-- =================================================== -->
-      <!-- STAGE 20.5 - GCC CHECK                              -->
+      <!-- GCC CHECK                                           -->
       <!-- =================================================== -->
 
       <command
@@ -129,7 +129,7 @@
 
 
       <!-- =================================================== -->
-      <!-- STAGE 20.7 - OBJECT FILE BUILD                      -->
+      <!-- OBJECT FILE BUILD                                   -->
       <!-- =================================================== -->
 
       <command
@@ -139,7 +139,7 @@
 
 
       <!-- =================================================== -->
-      <!-- STAGE 20.9 - BARE-METAL ELF BUILD                   -->
+      <!-- BARE-METAL ELF BUILD                                -->
       <!-- =================================================== -->
 
       <command
@@ -149,12 +149,22 @@
 
 
       <!-- =================================================== -->
-      <!-- STAGE 20.15-G - SIWA MINIRV EXECUTION              -->
+      <!-- SIWA MINIRV EXECUTION                               -->
       <!-- =================================================== -->
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.runMiniRv"
             name="Ejecutar con SIWA MiniRV">
+      </command>
+
+
+      <!-- =================================================== -->
+      <!--  SIWA MINIRV DEBUG CONTROL          -->
+      <!-- =================================================== -->
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.startMiniRvDebug"
+            name="Iniciar depuración con SIWA MiniRV">
       </command>
 
 
@@ -175,7 +185,7 @@
 
 
       <!-- =================================================== -->
-      <!-- STAGE 19.5-F - LOGICAL BREAKPOINTS                 -->
+      <!-- LOGICAL BREAKPOINTS                                 -->
       <!-- =================================================== -->
 
       <command
@@ -225,7 +235,7 @@
 
 
       <!-- =================================================== -->
-      <!-- STAGE 20.9 - ELF BUILD HANDLER                      -->
+      <!-- ELF BUILD HANDLER                                   -->
       <!-- =================================================== -->
 
       <handler
@@ -235,12 +245,22 @@
 
 
       <!-- =================================================== -->
-      <!-- STAGE 20.15-G - SIWA MINIRV HANDLER                -->
+      <!-- SIWA MINIRV EXECUTION HANDLER                       -->
       <!-- =================================================== -->
 
       <handler
             class="cr.ac.tec.siwa.eclipse.ui.RunSiwaMiniRvHandler"
             commandId="cr.ac.tec.siwa.eclipse.command.runMiniRv">
+      </handler>
+
+
+      <!-- =================================================== -->
+      <!-- SIWA MINIRV DEBUG HANDLER          -->
+      <!-- =================================================== -->
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.StartSiwaMiniRvDebugHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.startMiniRvDebug">
       </handler>
 
 
@@ -286,11 +306,6 @@
          <menu
                id="cr.ac.tec.siwa.eclipse.menu.siwa"
                label="SIWA">
-
-            <!--
-                 Show the SIWA menu only when exactly
-                 one Eclipse project is selected.
-            -->
 
             <visibleWhen>
 
@@ -407,7 +422,7 @@
 
 
             <!-- ================================================= -->
-            <!-- VALIDATION / GCC / SOURCE                         -->
+            <!-- VALIDATION                                       -->
             <!-- ================================================= -->
 
             <command
@@ -439,7 +454,7 @@
 
 
             <!-- ================================================= -->
-            <!-- STAGE 20.5 - GCC CHECK                            -->
+            <!-- GCC CHECK                                        -->
             <!-- ================================================= -->
 
             <command
@@ -471,7 +486,7 @@
 
 
             <!-- ================================================= -->
-            <!-- STAGE 20.7 - GCC OBJECT BUILD                     -->
+            <!-- OBJECT BUILD                                     -->
             <!-- ================================================= -->
 
             <command
@@ -503,7 +518,7 @@
 
 
             <!-- ================================================= -->
-            <!-- STAGE 20.9 - BARE-METAL ELF BUILD                -->
+            <!-- ELF BUILD                                        -->
             <!-- ================================================= -->
 
             <command
@@ -535,7 +550,7 @@
 
 
             <!-- ================================================= -->
-            <!-- STAGE 20.15-G - LOCAL MINIRV EXECUTION           -->
+            <!-- SIWA MINIRV EXECUTION                             -->
             <!-- ================================================= -->
 
             <command
@@ -565,6 +580,42 @@
 
             </command>
 
+
+            <!-- ================================================= -->
+            <!--INTERACTIVE MINIRV DEBUG        -->
+            <!-- ================================================= -->
+
+            <command
+                  commandId="cr.ac.tec.siwa.eclipse.command.startMiniRvDebug"
+                  label="Iniciar depuración con SIWA MiniRV"
+                  style="push">
+
+               <visibleWhen>
+
+                  <with
+                        variable="selection">
+
+                     <iterate
+                           ifEmpty="false"
+                           operator="and">
+
+                        <test
+                              property="org.eclipse.core.resources.projectNature"
+                              value="cr.ac.tec.siwa.eclipse.siwaNature">
+                        </test>
+
+                     </iterate>
+
+                  </with>
+
+               </visibleWhen>
+
+            </command>
+
+
+            <!-- ================================================= -->
+            <!-- ASSEMBLY                                         -->
+            <!-- ================================================= -->
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.addAssembly"
@@ -695,7 +746,7 @@
 
 
             <!-- ================================================= -->
-            <!-- STAGE 19.5-F - LOGICAL BREAKPOINT / TEST POINT   -->
+            <!-- LOGICAL BREAKPOINT / TEST POINT                   -->
             <!-- ================================================= -->
 
             <command
@@ -766,7 +817,7 @@
 
 
       <!-- =================================================== -->
-      <!-- STAGE 19.5-F - SIWA LOGICAL BREAKPOINTS             -->
+      <!-- SIWA LOGICAL BREAKPOINTS                            -->
       <!-- =================================================== -->
 
       <view
@@ -775,6 +826,20 @@
             class="cr.ac.tec.siwa.eclipse.breakpoints.SiwaBreakpointsView"
             id="cr.ac.tec.siwa.eclipse.views.breakpoints"
             name="SIWA Logical Breakpoints"
+            restorable="true">
+      </view>
+
+
+      <!-- =================================================== -->
+      <!-- SIWA MINIRV DEBUG VIEW             -->
+      <!-- =================================================== -->
+
+      <view
+            allowMultiple="false"
+            category="cr.ac.tec.siwa.eclipse.views.category"
+            class="cr.ac.tec.siwa.eclipse.execution.minirv.SiwaMiniRvDebugView"
+            id="cr.ac.tec.siwa.eclipse.views.minirvDebug"
+            name="SIWA MiniRV Debug"
             restorable="true">
       </view>
 
@@ -836,21 +901,13 @@
             categoryId="org.eclipse.cdt.ui.defaultProposalCategory"
             class="cr.ac.tec.siwa.eclipse.completion.SiwaCompletionProposalComputer">
 
-         <!-- Normal C source code -->
-
          <partition
                type="__dftl_partition_content_type">
          </partition>
 
-
-         <!-- Preprocessor directives such as #include -->
-
          <partition
                type="__c_preprocessor">
          </partition>
-
-
-         <!-- C strings, required for inline assembly -->
 
          <partition
                type="__c_string">

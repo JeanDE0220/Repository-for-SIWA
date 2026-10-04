@@ -4,7 +4,6 @@ package cr.ac.tec.siwa.eclipse.execution.minirv;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -16,50 +15,45 @@ import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionRequest;
 import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionSession;
 
 /**
- * Eclipse-side backend for the native
- * SIWA MiniRV process.
+ * Eclipse-side SIWA MiniRV backend.
  *
- * No CPU state is implemented in Java.
+ * Stage 20.15-H.
  *
- * All execution is delegated to:
- *
- * siwa-minirv --protocol
+ * The native process still advertises pause/continue/breakpoints=false.
+ * Those capabilities are implemented by this Eclipse backend on top of
+ * the already validated protocol-v1 step/state operations. This keeps
+ * the distinction between native protocol capabilities and composite
+ * Eclipse-backend capabilities explicit.
  */
-public final class SiwaMiniRvBackend
-        implements SiwaExecutionBackend {
+public final class SiwaMiniRvBackend implements SiwaExecutionBackend {
 
-    public static final String ID =
-            "siwa-minirv";
+    public static final String ID = "siwa-minirv";
+    public static final String DISPLAY_NAME = "SIWA MiniRV";
 
-    public static final String DISPLAY_NAME =
-            "SIWA MiniRV";
-
-    private static final Set<SiwaExecutionCapability>
-            CAPABILITIES =
-                    Set.copyOf(
-                            EnumSet.of(
-                                    SiwaExecutionCapability.PREPARE,
-                                    SiwaExecutionCapability.RUN,
-                                    SiwaExecutionCapability.RESET,
-                                    SiwaExecutionCapability.STEP,
-                                    SiwaExecutionCapability.READ_REGISTERS));
+    private static final Set<SiwaExecutionCapability> CAPABILITIES =
+            Set.copyOf(EnumSet.of(
+                    SiwaExecutionCapability.PREPARE,
+                    SiwaExecutionCapability.RUN,
+                    SiwaExecutionCapability.RESET,
+                    SiwaExecutionCapability.STOP,
+                    SiwaExecutionCapability.PAUSE,
+                    SiwaExecutionCapability.CONTINUE,
+                    SiwaExecutionCapability.STEP,
+                    SiwaExecutionCapability.READ_REGISTERS,
+                    SiwaExecutionCapability.PC_BREAKPOINTS));
 
     @Override
     public String getId() {
-
         return ID;
     }
 
     @Override
     public String getDisplayName() {
-
         return DISPLAY_NAME;
     }
 
     @Override
-    public Set<SiwaExecutionCapability>
-            getCapabilities() {
-
+    public Set<SiwaExecutionCapability> getCapabilities() {
         return CAPABILITIES;
     }
 
@@ -68,24 +62,20 @@ public final class SiwaMiniRvBackend
 
         try {
 
-            SiwaMiniRvExecutableLocator.Resolution
-                    resolution =
-                            SiwaMiniRvExecutableLocator
-                                    .resolve();
+            SiwaMiniRvExecutableLocator.Resolution resolution =
+                    SiwaMiniRvExecutableLocator.resolve();
 
-            return SiwaBackendAvailability
-                    .available(
-                            "SIWA MiniRV disponible en "
-                                    + resolution.executable()
-                                    + " ("
-                                    + resolution.source()
-                                    + ").");
+            return SiwaBackendAvailability.available(
+                    "SIWA MiniRV disponible en "
+                            + resolution.executable()
+                            + " ("
+                            + resolution.source()
+                            + ").");
 
         } catch (SiwaExecutionException exception) {
 
-            return SiwaBackendAvailability
-                    .unavailable(
-                            exception.getMessage());
+            return SiwaBackendAvailability.unavailable(
+                    exception.getMessage());
         }
     }
 
@@ -98,24 +88,13 @@ public final class SiwaMiniRvBackend
         if (request == null) {
 
             throw new SiwaExecutionException(
-                    "SIWA MiniRV requiere una "
-                            + "solicitud de ejecución válida.");
-        }
-
-        if (request.hasBreakpointAddresses()) {
-
-            throw new SiwaExecutionException(
-                    "SIWA MiniRV todavía no soporta "
-                            + "breakpoints de ejecución. "
-                            + "Esta capacidad se implementará "
-                            + "en 20.15-H.");
+                    "SIWA MiniRV requiere una solicitud de ejecución válida.");
         }
 
         if (request.isTraceRequested()) {
 
             throw new SiwaExecutionException(
-                    "SIWA MiniRV todavía no soporta "
-                            + "trazas normalizadas.");
+                    "SIWA MiniRV todavía no soporta trazas normalizadas.");
         }
 
         if (!request
@@ -123,8 +102,8 @@ public final class SiwaMiniRvBackend
                 .hasBinFile()) {
 
             throw new SiwaExecutionException(
-                    "SIWA MiniRV requiere program.bin "
-                            + "derivado de program.elf.");
+                    "SIWA MiniRV requiere program.bin derivado del "
+                            + "program.elf autoritativo.");
         }
 
         Path binary =
@@ -140,10 +119,15 @@ public final class SiwaMiniRvBackend
                             + binary);
         }
 
-        SiwaMiniRvExecutableLocator.Resolution
-                resolution =
-                        SiwaMiniRvExecutableLocator
-                                .resolve();
+        for (long address
+                : request.getBreakpointAddresses()) {
+
+            validateBreakpointAddress(
+                    address);
+        }
+
+        SiwaMiniRvExecutableLocator.Resolution resolution =
+                SiwaMiniRvExecutableLocator.resolve();
 
         SiwaMiniRvProtocolClient client =
                 null;
@@ -151,10 +135,9 @@ public final class SiwaMiniRvBackend
         try {
 
             client =
-                    SiwaMiniRvProtocolClient
-                            .start(
-                                    resolution.executable(),
-                                    request.getWorkingDirectory());
+                    SiwaMiniRvProtocolClient.start(
+                            resolution.executable(),
+                            request.getWorkingDirectory());
 
             SiwaMiniRvProtocolClient.HelloInfo hello =
                     client.hello();
@@ -178,15 +161,28 @@ public final class SiwaMiniRvBackend
                     client.close();
 
                 } catch (SiwaExecutionException ignored) {
-
-                    /*
-                     * Conservamos el error original
-                     * de preparación.
-                     */
+                    // Preserve the original preparation failure.
                 }
             }
 
             throw exception;
+        }
+    }
+
+    private static void validateBreakpointAddress(
+            long address)
+            throws SiwaExecutionException {
+
+        if (address < 0L
+                || address > 0x000007FCL
+                || (address & 0x3L) != 0L) {
+
+            throw new SiwaExecutionException(
+                    String.format(
+                            "Breakpoint PC inválido para FETCH local SIWA: "
+                                    + "0x%08X. Debe estar alineado a 4 bytes "
+                                    + "entre 0x00000000 y 0x000007FC.",
+                            address & 0xFFFFFFFFL));
         }
     }
 }

@@ -23,13 +23,19 @@ import com.google.gson.JsonParser;
 import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionException;
 
 /**
- * Java client for the SIWA MiniRV JSON Lines
- * protocol implemented in Stage 20.15-F.
+ * Java-side JSON Lines client for the native
+ * SIWA MiniRV control protocol.
  *
- * Only one request is outstanding at a time.
+ * Stage 20.15-H keeps protocol version 1.
  *
- * Interactive asynchronous execution belongs
- * to Stage 20.15-H.
+ * Important:
+ *
+ * - The native process remains independent from Eclipse.
+ * - stdout is reserved for JSON Lines.
+ * - stderr is consumed separately.
+ * - Only one request is outstanding at a time.
+ * - Native pause/continue/breakpoints remain unsupported.
+ * - Eclipse implements those higher-level controls using step/state.
  */
 final class SiwaMiniRvProtocolClient
         implements AutoCloseable {
@@ -46,7 +52,7 @@ final class SiwaMiniRvProtocolClient
 
     private final BufferedReader reader;
 
-    private final StringBuilder stderr =
+    private final StringBuilder standardError =
             new StringBuilder();
 
     private final Thread stderrThread;
@@ -76,7 +82,7 @@ final class SiwaMiniRvProtocolClient
 
         this.stderrThread =
                 new Thread(
-                        this::drainStderr,
+                        this::drainStandardError,
                         "SIWA-MiniRV-stderr");
 
         this.stderrThread.setDaemon(
@@ -129,6 +135,15 @@ final class SiwaMiniRvProtocolClient
         }
     }
 
+    /**
+     * Performs the protocol handshake and verifies
+     * exactly the native capabilities implemented
+     * by Stage 20.15-F.
+     *
+     * Pause, continue and breakpoints remain false
+     * at native protocol level. Stage 20.15-H
+     * implements them in the Eclipse layer.
+     */
     synchronized HelloInfo hello()
             throws SiwaExecutionException {
 
@@ -143,10 +158,9 @@ final class SiwaMiniRvProtocolClient
                         "protocol");
 
         int protocolVersion =
-                Math.toIntExact(
-                        requireLong(
-                                response,
-                                "protocol_version"));
+                requireInt(
+                        response,
+                        "protocol_version");
 
         String backendVersion =
                 requireString(
@@ -211,9 +225,18 @@ final class SiwaMiniRvProtocolClient
                 "read_registers",
                 true);
 
+        requireCapability(
+                capabilities,
+                "read_csr",
+                true);
+
         /*
-         * Estas capacidades pertenecen a
-         * Stage 20.15-H.
+         * These are deliberately false in the
+         * native process.
+         *
+         * Stage 20.15-H implements them in Java
+         * by orchestrating repeated step/state
+         * operations.
          */
         requireCapability(
                 capabilities,
@@ -242,6 +265,10 @@ final class SiwaMiniRvProtocolClient
                 upstreamCommit);
     }
 
+    /**
+     * Loads the raw program.bin image into the
+     * persistent native SIWA MiniRV process.
+     */
     synchronized JsonObject load(
             Path binary)
             throws SiwaExecutionException {
@@ -263,6 +290,9 @@ final class SiwaMiniRvProtocolClient
                                         .toString()));
     }
 
+    /**
+     * Resets the already loaded image.
+     */
     synchronized JsonObject reset()
             throws SiwaExecutionException {
 
@@ -271,6 +301,9 @@ final class SiwaMiniRvProtocolClient
                 null);
     }
 
+    /**
+     * Executes exactly one architectural step.
+     */
     synchronized JsonObject step()
             throws SiwaExecutionException {
 
@@ -279,6 +312,15 @@ final class SiwaMiniRvProtocolClient
                 null);
     }
 
+    /**
+     * Executes a bounded native run.
+     *
+     * Stage 20.15-G uses this for the simple
+     * "Ejecutar con SIWA MiniRV" command.
+     *
+     * Stage 20.15-H controlled Continue instead
+     * uses repeated step() calls in Java.
+     */
     synchronized JsonObject run(
             long maxInstructions)
             throws SiwaExecutionException {
@@ -287,7 +329,7 @@ final class SiwaMiniRvProtocolClient
 
             throw new SiwaExecutionException(
                     "El límite de instrucciones "
-                            + "debe ser positivo.");
+                            + "debe ser mayor que cero.");
         }
 
         return request(
@@ -298,6 +340,9 @@ final class SiwaMiniRvProtocolClient
                                 maxInstructions));
     }
 
+    /**
+     * Returns the current architectural state.
+     */
     synchronized JsonObject state()
             throws SiwaExecutionException {
 
@@ -306,6 +351,9 @@ final class SiwaMiniRvProtocolClient
                 null);
     }
 
+    /**
+     * Reads all 32 architectural integer registers.
+     */
     synchronized List<Long> registers()
             throws SiwaExecutionException {
 
@@ -321,7 +369,7 @@ final class SiwaMiniRvProtocolClient
         if (element == null
                 || !element.isJsonArray()) {
 
-            throw malformed(
+            throw malformedResponse(
                     "La respuesta 'registers' "
                             + "no contiene un arreglo.");
         }
@@ -331,7 +379,7 @@ final class SiwaMiniRvProtocolClient
 
         if (array.size() != 32) {
 
-            throw malformed(
+            throw malformedResponse(
                     "La respuesta 'registers' contiene "
                             + array.size()
                             + " registros en lugar de 32.");
@@ -351,12 +399,134 @@ final class SiwaMiniRvProtocolClient
                 values);
     }
 
-    boolean isAlive() {
+    /**
+     * Reads one architectural integer register.
+     *
+     * The native protocol already implemented
+     * this command in Stage 20.15-F.
+     */
+    synchronized long readRegister(
+            int index)
+            throws SiwaExecutionException {
 
-        return !closed
-                && process.isAlive();
+        if (index < 0
+                || index >= 32) {
+
+            throw new SiwaExecutionException(
+                    "Índice de registro inválido: "
+                            + index
+                            + ". Debe estar entre 0 y 31.");
+        }
+
+        JsonObject response =
+                request(
+                        "read_register",
+                        json ->
+                                json.addProperty(
+                                        "index",
+                                        index));
+
+        return requireLong(
+                response,
+                "value");
     }
 
+    /**
+     * Reads a SIWA CSR through the native
+     * protocol command:
+     *
+     * {
+     *   "command":"read_csr",
+     *   "address":...
+     * }
+     *
+     * This method is required by Stage 20.15-H.
+     */
+    synchronized long readCsr(
+            int address)
+            throws SiwaExecutionException {
+
+        if (address < 0
+                || address > 0x0FFF) {
+
+            throw new SiwaExecutionException(
+                    String.format(
+                            "Dirección CSR inválida: 0x%X. "
+                                    + "Debe ser una dirección "
+                                    + "de 12 bits.",
+                            address));
+        }
+
+        JsonObject response =
+                request(
+                        "read_csr",
+                        json ->
+                                json.addProperty(
+                                        "address",
+                                        address));
+
+        return requireLong(
+                response,
+                "value");
+    }
+
+    /**
+     * Returns the last functional UART packet
+     * emitted by SIWA MiniRV.
+     */
+    synchronized JsonObject uartTx()
+            throws SiwaExecutionException {
+
+        return request(
+                "uart_tx",
+                null);
+    }
+
+    /**
+     * Queues a functional UART response.
+     *
+     * Kept here because the native protocol
+     * already supports it, although the debug
+     * UI does not expose it yet.
+     */
+    synchronized JsonObject queueUartRx(
+            int destination,
+            int source,
+            int opcode,
+            long address,
+            long data)
+            throws SiwaExecutionException {
+
+        return request(
+                "queue_uart_rx",
+                json -> {
+
+                    json.addProperty(
+                            "destination",
+                            destination);
+
+                    json.addProperty(
+                            "source",
+                            source);
+
+                    json.addProperty(
+                            "opcode",
+                            opcode);
+
+                    json.addProperty(
+                            "address",
+                            address);
+
+                    json.addProperty(
+                            "data",
+                            data);
+                });
+    }
+
+    /**
+     * Sends one request and waits synchronously
+     * for the corresponding JSONL response.
+     */
     synchronized JsonObject request(
             String command,
             Consumer<JsonObject> customizer)
@@ -368,8 +538,8 @@ final class SiwaMiniRvProtocolClient
                 || command.isBlank()) {
 
             throw new SiwaExecutionException(
-                    "El comando del protocolo "
-                            + "SIWA MiniRV no puede estar vacío.");
+                    "El comando SIWA MiniRV "
+                            + "no puede estar vacío.");
         }
 
         long id =
@@ -407,7 +577,8 @@ final class SiwaMiniRvProtocolClient
             if (line == null) {
 
                 throw new SiwaExecutionException(
-                        "SIWA MiniRV cerró stdout inesperadamente."
+                        "SIWA MiniRV cerró stdout "
+                                + "inesperadamente."
                                 + stderrSuffix());
             }
 
@@ -417,9 +588,8 @@ final class SiwaMiniRvProtocolClient
 
             if (!parsed.isJsonObject()) {
 
-                throw malformed(
-                        "La respuesta no es "
-                                + "un objeto JSON: "
+                throw malformedResponse(
+                        "La respuesta no es un objeto JSON: "
                                 + line);
             }
 
@@ -433,11 +603,10 @@ final class SiwaMiniRvProtocolClient
 
             if (responseId != id) {
 
-                throw malformed(
+                throw malformedResponse(
                         "El id de respuesta "
                                 + responseId
-                                + " no coincide con "
-                                + "el id solicitado "
+                                + " no coincide con el id solicitado "
                                 + id
                                 + ".");
             }
@@ -449,12 +618,15 @@ final class SiwaMiniRvProtocolClient
             if (okElement == null
                     || !okElement.isJsonPrimitive()) {
 
-                throw malformed(
+                throw malformedResponse(
                         "La respuesta no contiene "
                                 + "el campo booleano 'ok'.");
             }
 
-            if (!okElement.getAsBoolean()) {
+            boolean ok =
+                    okElement.getAsBoolean();
+
+            if (!ok) {
 
                 throw protocolError(
                         response);
@@ -476,13 +648,40 @@ final class SiwaMiniRvProtocolClient
 
         } catch (RuntimeException exception) {
 
-            throw malformed(
+            throw malformedResponse(
                     "No fue posible decodificar "
                             + "la respuesta JSON: "
                             + exception.getMessage());
         }
     }
 
+    /**
+     * Returns the stderr accumulated so far.
+     */
+    String getStandardErrorSnapshot() {
+
+        synchronized (standardError) {
+
+            return standardError.toString();
+        }
+    }
+
+    /**
+     * True while the protocol client and native
+     * process are both still active.
+     */
+    boolean isAlive() {
+
+        return !closed
+                && process.isAlive();
+    }
+
+    /**
+     * Closes the protocol session.
+     *
+     * Whenever possible, `quit` is sent before
+     * destroying the native process.
+     */
     @Override
     public synchronized void close()
             throws SiwaExecutionException {
@@ -492,7 +691,7 @@ final class SiwaMiniRvProtocolClient
             return;
         }
 
-        SiwaExecutionException quitFailure =
+        SiwaExecutionException failure =
                 null;
 
         if (process.isAlive()) {
@@ -505,7 +704,7 @@ final class SiwaMiniRvProtocolClient
 
             } catch (SiwaExecutionException exception) {
 
-                quitFailure =
+                failure =
                         exception;
             }
         }
@@ -518,6 +717,10 @@ final class SiwaMiniRvProtocolClient
             writer.close();
 
         } catch (IOException ignored) {
+
+            /*
+             * Native process teardown continues.
+             */
         }
 
         try {
@@ -525,6 +728,10 @@ final class SiwaMiniRvProtocolClient
             reader.close();
 
         } catch (IOException ignored) {
+
+            /*
+             * Native process teardown continues.
+             */
         }
 
         if (process.isAlive()) {
@@ -532,9 +739,9 @@ final class SiwaMiniRvProtocolClient
             process.destroy();
         }
 
-        if (quitFailure != null) {
+        if (failure != null) {
 
-            throw quitFailure;
+            throw failure;
         }
     }
 
@@ -557,7 +764,11 @@ final class SiwaMiniRvProtocolClient
         }
     }
 
-    private void drainStderr() {
+    /**
+     * Reads native stderr independently from
+     * stdout so that stdout remains valid JSONL.
+     */
+    private void drainStandardError() {
 
         try (BufferedReader errorReader =
                 new BufferedReader(
@@ -571,15 +782,15 @@ final class SiwaMiniRvProtocolClient
                     errorReader.readLine())
                     != null) {
 
-                synchronized (stderr) {
+                synchronized (standardError) {
 
-                    if (stderr.length() > 0) {
+                    if (standardError.length() > 0) {
 
-                        stderr.append(
+                        standardError.append(
                                 System.lineSeparator());
                     }
 
-                    stderr.append(
+                    standardError.append(
                             line);
                 }
             }
@@ -587,8 +798,8 @@ final class SiwaMiniRvProtocolClient
         } catch (IOException ignored) {
 
             /*
-             * Es normal durante el cierre del
-             * proceso nativo.
+             * The native process may close stderr
+             * during normal shutdown.
              */
         }
     }
@@ -634,28 +845,27 @@ final class SiwaMiniRvProtocolClient
                         + stderrSuffix());
     }
 
-    private SiwaExecutionException malformed(
+    private SiwaExecutionException malformedResponse(
             String detail) {
 
         return new SiwaExecutionException(
-                "Respuesta SIWA MiniRV "
-                        + "mal formada: "
+                "Respuesta SIWA MiniRV mal formada: "
                         + detail
                         + stderrSuffix());
     }
 
     private String stderrSuffix() {
 
-        synchronized (stderr) {
+        String stderr =
+                getStandardErrorSnapshot();
 
-            if (stderr.length() == 0) {
+        if (stderr.isBlank()) {
 
-                return "";
-            }
-
-            return " stderr nativo: "
-                    + stderr;
+            return "";
         }
+
+        return " stderr nativo: "
+                + stderr;
     }
 
     private static String requireString(
@@ -672,12 +882,23 @@ final class SiwaMiniRvProtocolClient
 
             throw new SiwaExecutionException(
                     "La respuesta SIWA MiniRV "
-                            + "no contiene el campo '"
+                            + "no contiene el campo string '"
                             + field
                             + "'.");
         }
 
         return element.getAsString();
+    }
+
+    private static int requireInt(
+            JsonObject object,
+            String field)
+            throws SiwaExecutionException {
+
+        return Math.toIntExact(
+                requireLong(
+                        object,
+                        field));
     }
 
     private static long requireLong(
@@ -694,8 +915,7 @@ final class SiwaMiniRvProtocolClient
 
             throw new SiwaExecutionException(
                     "La respuesta SIWA MiniRV "
-                            + "no contiene el campo "
-                            + "numérico '"
+                            + "no contiene el campo numérico '"
                             + field
                             + "'.");
         }
@@ -709,7 +929,8 @@ final class SiwaMiniRvProtocolClient
             throw new SiwaExecutionException(
                     "El campo '"
                             + field
-                            + "' no es un entero válido.",
+                            + "' no contiene "
+                            + "un entero válido.",
                     exception);
         }
     }
@@ -736,6 +957,9 @@ final class SiwaMiniRvProtocolClient
         return element.getAsJsonObject();
     }
 
+    /**
+     * Validates one capability returned by hello.
+     */
     private static void requireCapability(
             JsonObject capabilities,
             String name,
@@ -762,16 +986,20 @@ final class SiwaMiniRvProtocolClient
         if (actual != expected) {
 
             throw new SiwaExecutionException(
-                    "La capacidad '"
+                    "La capacidad nativa '"
                             + name
                             + "' fue reportada como "
                             + actual
-                            + ", pero 20.15-G espera "
+                            + ", pero esta integración esperaba "
                             + expected
                             + ".");
         }
     }
 
+    /**
+     * Immutable result of the native hello
+     * handshake.
+     */
     record HelloInfo(
             String protocol,
             int protocolVersion,

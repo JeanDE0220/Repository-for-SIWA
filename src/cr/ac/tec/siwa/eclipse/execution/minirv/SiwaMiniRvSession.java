@@ -3,8 +3,11 @@
 package cr.ac.tec.siwa.eclipse.execution.minirv;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -17,8 +20,15 @@ import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionSession;
 import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionState;
 
 /**
- * One persistent SIWA MiniRV native
- * execution session.
+ * Persistent SIWA MiniRV execution/debug session.
+ *
+ * Stage 20.15-H.
+ *
+ * Breakpoints, Pause and Continue are intentionally orchestrated in Java
+ * over the already validated protocol-v1 step/state operations.
+ *
+ * EBREAK remains an architectural SIWA trap and is not converted into a
+ * debugger breakpoint.
  */
 public final class SiwaMiniRvSession
         implements SiwaExecutionSession {
@@ -42,12 +52,23 @@ public final class SiwaMiniRvSession
 
     private final long runInstructionLimit;
 
-    private SiwaExecutionState state =
+    private final Set<Long> breakpointAddresses =
+            new LinkedHashSet<>();
+
+    private final AtomicBoolean pauseRequested =
+            new AtomicBoolean(false);
+
+    private final AtomicBoolean stopRequested =
+            new AtomicBoolean(false);
+
+    private volatile SiwaExecutionState state =
             SiwaExecutionState.READY;
 
-    private NativeState lastNativeState;
+    private volatile NativeState lastNativeState;
 
-    private boolean closed;
+    private volatile Long lastBreakpointHit;
+
+    private volatile boolean closed;
 
     SiwaMiniRvSession(
             SiwaMiniRvBackend backend,
@@ -76,6 +97,9 @@ public final class SiwaMiniRvSession
                 resolveRunInstructionLimit(
                         request);
 
+        this.breakpointAddresses.addAll(
+                request.getBreakpointAddresses());
+
         this.lastNativeState =
                 parseState(
                         client.state());
@@ -84,8 +108,7 @@ public final class SiwaMiniRvSession
     @Override
     public String getId() {
 
-        return request
-                .getExecutionId();
+        return request.getExecutionId();
     }
 
     @Override
@@ -101,20 +124,9 @@ public final class SiwaMiniRvSession
     }
 
     @Override
-    public synchronized SiwaExecutionState
-            getState() {
+    public SiwaExecutionState getState() {
 
         return state;
-    }
-
-    public String getProtocolName() {
-
-        return hello.protocol();
-    }
-
-    public int getProtocolVersion() {
-
-        return hello.protocolVersion();
     }
 
     public String getBackendVersion() {
@@ -127,11 +139,19 @@ public final class SiwaMiniRvSession
         return hello.upstreamCommit();
     }
 
-    public java.nio.file.Path
-            getNativeExecutable() {
+    public String getProtocolName() {
 
-        return executableResolution
-                .executable();
+        return hello.protocol();
+    }
+
+    public int getProtocolVersion() {
+
+        return hello.protocolVersion();
+    }
+
+    public java.nio.file.Path getNativeExecutable() {
+
+        return executableResolution.executable();
     }
 
     public long getRunInstructionLimit() {
@@ -139,77 +159,151 @@ public final class SiwaMiniRvSession
         return runInstructionLimit;
     }
 
-    public synchronized NativeState
-            getLastNativeState() {
+    public NativeState getLastNativeState() {
 
         return lastNativeState;
     }
 
+    public synchronized int getBreakpointCount() {
+
+        return breakpointAddresses.size();
+    }
+
+    public synchronized Set<Long> getBreakpointAddresses() {
+
+        return Set.copyOf(
+                breakpointAddresses);
+    }
+
     @Override
-    public synchronized SiwaExecutionResult run()
+    public SiwaExecutionResult run()
             throws SiwaExecutionException,
             InterruptedException {
 
         ensureUsable();
+        ensureNotRunning();
+
+        pauseRequested.set(false);
+        stopRequested.set(false);
+
+        return runControlledBounded(
+                runInstructionLimit);
+    }
+
+    private SiwaExecutionResult runControlledBounded(
+            long maxInstructions)
+            throws SiwaExecutionException,
+            InterruptedException {
 
         state =
                 SiwaExecutionState.RUNNING;
 
-        JsonObject response;
+        long executed =
+                0L;
 
-        try {
+        boolean suppressCurrentBreakpoint =
+                shouldSuppressCurrentBreakpoint();
 
-            response =
-                    client.run(
-                            runInstructionLimit);
+        lastBreakpointHit =
+                null;
 
-        } catch (SiwaExecutionException exception) {
+        while (executed
+                < maxInstructions) {
 
-            state =
-                    SiwaExecutionState.FAILED;
+            if (stopRequested.get()) {
 
-            throw exception;
+                markLocalReason(
+                        "STOP");
+
+                state =
+                        SiwaExecutionState.STOPPED;
+
+                break;
+            }
+
+            if (pauseRequested.get()) {
+
+                markLocalReason(
+                        "PAUSE");
+
+                state =
+                        SiwaExecutionState.PAUSED;
+
+                break;
+            }
+
+            if (!suppressCurrentBreakpoint
+                    && hasBreakpointAtCurrentPc()) {
+
+                lastBreakpointHit =
+                        lastNativeState.pc();
+
+                markLocalReason(
+                        "BREAKPOINT");
+
+                state =
+                        SiwaExecutionState.PAUSED;
+
+                break;
+            }
+
+            suppressCurrentBreakpoint =
+                    false;
+
+            JsonObject response =
+                    client.step();
+
+            boolean advanced =
+                    getBoolean(
+                            response,
+                            "advanced",
+                            false);
+
+            lastNativeState =
+                    parseState(
+                            response);
+
+            if (advanced) {
+
+                executed++;
+            }
+
+            if (!advanced
+                    || !"NONE".equals(
+                            lastNativeState.reason())) {
+
+                state =
+                        stateForStopReason(
+                                lastNativeState.reason());
+
+                break;
+            }
         }
 
-        lastNativeState =
-                parseState(
-                        response);
+        if (executed
+                >= maxInstructions
+                && state
+                        == SiwaExecutionState.RUNNING) {
+
+            markLocalReason(
+                    "STEP_LIMIT");
+
+            state =
+                    SiwaExecutionState.READY;
+        }
 
         String reason =
-                getString(
-                        response,
-                        "run_reason",
-                        lastNativeState.reason());
+                lastNativeState == null
+                        ? "NONE"
+                        : lastNativeState.reason();
 
         boolean success =
                 isNonFailureStopReason(
-                        reason);
-
-        /*
-         * STEP_LIMIT y WAITING_IO no cierran
-         * la sesión.
-         *
-         * El proceso sigue disponible para
-         * recibir más comandos.
-         */
-        state =
-                success
-                        ? SiwaExecutionState.READY
-                        : SiwaExecutionState.STOPPED;
-
-        long executed =
-                getLong(
-                        response,
-                        "executed_instructions",
-                        0L);
-
-        String message =
-                "SIWA MiniRV ejecutó "
-                        + executed
-                        + " instrucción(es); "
-                        + "razón de parada: "
-                        + reason
-                        + ".";
+                        reason)
+                        || "PAUSE".equals(
+                                reason)
+                        || "STOP".equals(
+                                reason);
 
         return new SiwaExecutionResult(
                 backend.getId(),
@@ -218,48 +312,242 @@ public final class SiwaMiniRvSession
                 success,
                 state,
                 success ? 0 : 1,
-                message,
-                response.toString(),
+                "SIWA MiniRV ejecutó "
+                        + executed
+                        + " instrucción(es) bajo control Eclipse; razón: "
+                        + reason
+                        + ".",
+                "",
                 null,
                 Map.of());
     }
 
     @Override
-    public synchronized void reset()
+    public void reset()
             throws SiwaExecutionException,
             InterruptedException {
 
         ensureUsable();
+        ensureNotRunning();
+
+        pauseRequested.set(false);
+        stopRequested.set(false);
+
+        lastBreakpointHit =
+                null;
 
         lastNativeState =
                 parseState(
                         client.reset());
 
         state =
-                SiwaExecutionState.READY;
+                SiwaExecutionState.PAUSED;
     }
 
     @Override
-    public synchronized void step()
+    public void stop()
             throws SiwaExecutionException,
             InterruptedException {
 
         ensureUsable();
 
-        lastNativeState =
-                parseState(
-                        client.step());
+        stopRequested.set(
+                true);
 
-        state =
-                isNonFailureStopReason(
-                        lastNativeState.reason())
-                                ? SiwaExecutionState.READY
-                                : SiwaExecutionState.STOPPED;
+        pauseRequested.set(
+                true);
+
+        if (state
+                != SiwaExecutionState.RUNNING) {
+
+            markLocalReason(
+                    "STOP");
+
+            state =
+                    SiwaExecutionState.STOPPED;
+        }
     }
 
     @Override
-    public synchronized Map<Integer, Long>
-            readRegisters()
+    public void pause()
+            throws SiwaExecutionException,
+            InterruptedException {
+
+        ensureUsable();
+
+        pauseRequested.set(
+                true);
+
+        if (state
+                != SiwaExecutionState.RUNNING) {
+
+            markLocalReason(
+                    "PAUSE");
+
+            state =
+                    SiwaExecutionState.PAUSED;
+        }
+    }
+
+    @Override
+    public void continueExecution()
+            throws SiwaExecutionException,
+            InterruptedException {
+
+        ensureUsable();
+        ensureNotRunning();
+
+        if (state
+                == SiwaExecutionState.STOPPED
+                || state
+                        == SiwaExecutionState.FAILED) {
+
+            throw new SiwaExecutionException(
+                    "La sesión SIWA MiniRV está detenida. "
+                            + "Use Reset antes de continuar.");
+        }
+
+        pauseRequested.set(false);
+        stopRequested.set(false);
+
+        state =
+                SiwaExecutionState.RUNNING;
+
+        boolean suppressCurrentBreakpoint =
+                shouldSuppressCurrentBreakpoint();
+
+        lastBreakpointHit =
+                null;
+
+        while (true) {
+
+            if (Thread
+                    .currentThread()
+                    .isInterrupted()) {
+
+                pauseRequested.set(
+                        true);
+
+                markLocalReason(
+                        "PAUSE");
+
+                state =
+                        SiwaExecutionState.PAUSED;
+
+                throw new InterruptedException(
+                        "SIWA MiniRV continue interrupted.");
+            }
+
+            if (stopRequested.get()) {
+
+                markLocalReason(
+                        "STOP");
+
+                state =
+                        SiwaExecutionState.STOPPED;
+
+                return;
+            }
+
+            if (pauseRequested.get()) {
+
+                markLocalReason(
+                        "PAUSE");
+
+                state =
+                        SiwaExecutionState.PAUSED;
+
+                return;
+            }
+
+            if (!suppressCurrentBreakpoint
+                    && hasBreakpointAtCurrentPc()) {
+
+                lastBreakpointHit =
+                        lastNativeState.pc();
+
+                markLocalReason(
+                        "BREAKPOINT");
+
+                state =
+                        SiwaExecutionState.PAUSED;
+
+                return;
+            }
+
+            suppressCurrentBreakpoint =
+                    false;
+
+            JsonObject response =
+                    client.step();
+
+            boolean advanced =
+                    getBoolean(
+                            response,
+                            "advanced",
+                            false);
+
+            lastNativeState =
+                    parseState(
+                            response);
+
+            if (!advanced
+                    || !"NONE".equals(
+                            lastNativeState.reason())) {
+
+                state =
+                        stateForStopReason(
+                                lastNativeState.reason());
+
+                return;
+            }
+        }
+    }
+
+    @Override
+    public void step()
+            throws SiwaExecutionException,
+            InterruptedException {
+
+        ensureUsable();
+        ensureNotRunning();
+
+        pauseRequested.set(false);
+        stopRequested.set(false);
+
+        lastBreakpointHit =
+                null;
+
+        JsonObject response =
+                client.step();
+
+        boolean advanced =
+                getBoolean(
+                        response,
+                        "advanced",
+                        false);
+
+        lastNativeState =
+                parseState(
+                        response);
+
+        if (advanced
+                && "NONE".equals(
+                        lastNativeState.reason())) {
+
+            state =
+                    SiwaExecutionState.PAUSED;
+
+            return;
+        }
+
+        state =
+                stateForStopReason(
+                        lastNativeState.reason());
+    }
+
+    @Override
+    public Map<Integer, Long> readRegisters()
             throws SiwaExecutionException,
             InterruptedException {
 
@@ -285,13 +573,64 @@ public final class SiwaMiniRvSession
     }
 
     @Override
-    public synchronized void close()
+    public synchronized void setBreakpoint(
+            long address)
+            throws SiwaExecutionException,
+            InterruptedException {
+
+        ensureUsable();
+
+        validateBreakpointAddress(
+                address);
+
+        breakpointAddresses.add(
+                address);
+    }
+
+    @Override
+    public synchronized void removeBreakpoint(
+            long address)
+            throws SiwaExecutionException,
+            InterruptedException {
+
+        ensureUsable();
+
+        breakpointAddresses.remove(
+                address);
+
+        if (lastBreakpointHit != null
+                && lastBreakpointHit.longValue()
+                        == address) {
+
+            lastBreakpointHit =
+                    null;
+        }
+    }
+
+    public long readCsr(
+            int address)
+            throws SiwaExecutionException {
+
+        ensureUsable();
+
+        return client.readCsr(
+                address);
+    }
+
+    @Override
+    public void close()
             throws SiwaExecutionException {
 
         if (closed) {
 
             return;
         }
+
+        stopRequested.set(
+                true);
+
+        pauseRequested.set(
+                true);
 
         closed =
                 true;
@@ -307,6 +646,33 @@ public final class SiwaMiniRvSession
         }
     }
 
+    private boolean shouldSuppressCurrentBreakpoint() {
+
+        return lastBreakpointHit != null
+                && lastNativeState != null
+                && lastNativeState.pc()
+                        == lastBreakpointHit.longValue();
+    }
+
+    private synchronized boolean
+            hasBreakpointAtCurrentPc() {
+
+        return lastNativeState != null
+                && breakpointAddresses.contains(
+                        lastNativeState.pc());
+    }
+
+    private void markLocalReason(
+            String reason) {
+
+        if (lastNativeState != null) {
+
+            lastNativeState =
+                    lastNativeState.withReason(
+                            reason);
+        }
+    }
+
     private void ensureUsable()
             throws SiwaExecutionException {
 
@@ -315,8 +681,7 @@ public final class SiwaMiniRvSession
                         == SiwaExecutionState.CLOSED) {
 
             throw new SiwaExecutionException(
-                    "La sesión SIWA MiniRV "
-                            + "está cerrada.");
+                    "La sesión SIWA MiniRV está cerrada.");
         }
 
         if (!client.isAlive()) {
@@ -330,10 +695,38 @@ public final class SiwaMiniRvSession
         }
     }
 
-    private static long
-            resolveRunInstructionLimit(
-                    SiwaExecutionRequest request)
-                    throws SiwaExecutionException {
+    private void ensureNotRunning()
+            throws SiwaExecutionException {
+
+        if (state
+                == SiwaExecutionState.RUNNING) {
+
+            throw new SiwaExecutionException(
+                    "La sesión SIWA MiniRV está ejecutándose. "
+                            + "Solicite Pause primero.");
+        }
+    }
+
+    private static void validateBreakpointAddress(
+            long address)
+            throws SiwaExecutionException {
+
+        if (address < 0L
+                || address > 0x000007FCL
+                || (address & 0x3L) != 0L) {
+
+            throw new SiwaExecutionException(
+                    String.format(
+                            "Breakpoint PC inválido: 0x%08X. "
+                                    + "Debe estar alineado a 4 bytes "
+                                    + "dentro de FETCH local.",
+                            address & 0xFFFFFFFFL));
+        }
+    }
+
+    private static long resolveRunInstructionLimit(
+            SiwaExecutionRequest request)
+            throws SiwaExecutionException {
 
         String text =
                 request
@@ -364,7 +757,7 @@ public final class SiwaMiniRvSession
         } catch (NumberFormatException exception) {
 
             throw new SiwaExecutionException(
-                    "Valor inválido para '"
+                    "Valor inválido para la opción '"
                             + OPTION_MAX_INSTRUCTIONS
                             + "': "
                             + text,
@@ -384,9 +777,8 @@ public final class SiwaMiniRvSession
                 || !stateElement.isJsonObject()) {
 
             throw new SiwaExecutionException(
-                    "La respuesta SIWA MiniRV "
-                            + "no contiene el objeto "
-                            + "'state': "
+                    "La respuesta SIWA MiniRV no contiene "
+                            + "un objeto state: "
                             + response);
         }
 
@@ -426,16 +818,40 @@ public final class SiwaMiniRvSession
                         "mtimecmp"));
     }
 
-    private static boolean
-            isNonFailureStopReason(
+    private static SiwaExecutionState
+            stateForStopReason(
                     String reason) {
 
-        return "NONE".equals(
-                reason)
-                || "STEP_LIMIT".equals(
-                        reason)
-                || "WAITING_IO".equals(
-                        reason);
+        if ("WAITING_IO".equals(reason)
+                || "BREAKPOINT".equals(reason)
+                || "PAUSE".equals(reason)) {
+
+            return SiwaExecutionState.PAUSED;
+        }
+
+        if ("NONE".equals(reason)
+                || "STEP_LIMIT".equals(reason)) {
+
+            return SiwaExecutionState.READY;
+        }
+
+        if ("STOP".equals(reason)) {
+
+            return SiwaExecutionState.STOPPED;
+        }
+
+        return SiwaExecutionState.STOPPED;
+    }
+
+    private static boolean isNonFailureStopReason(
+            String reason) {
+
+        return "NONE".equals(reason)
+                || "STEP_LIMIT".equals(reason)
+                || "WAITING_IO".equals(reason)
+                || "BREAKPOINT".equals(reason)
+                || "PAUSE".equals(reason)
+                || "STOP".equals(reason);
     }
 
     private static String requireString(
@@ -451,10 +867,9 @@ public final class SiwaMiniRvSession
                 || !element.isJsonPrimitive()) {
 
             throw new SiwaExecutionException(
-                    "Falta el campo '"
+                    "Falta el campo string '"
                             + field
-                            + "' en el estado "
-                            + "SIWA MiniRV.");
+                            + "' en el estado SIWA MiniRV.");
         }
 
         return element.getAsString();
@@ -475,8 +890,7 @@ public final class SiwaMiniRvSession
             throw new SiwaExecutionException(
                     "Falta el campo numérico '"
                             + field
-                            + "' en el estado "
-                            + "SIWA MiniRV.");
+                            + "' en el estado SIWA MiniRV.");
         }
 
         return element.getAsLong();
@@ -497,17 +911,16 @@ public final class SiwaMiniRvSession
             throw new SiwaExecutionException(
                     "Falta el campo booleano '"
                             + field
-                            + "' en el estado "
-                            + "SIWA MiniRV.");
+                            + "' en el estado SIWA MiniRV.");
         }
 
         return element.getAsBoolean();
     }
 
-    private static String getString(
+    private static boolean getBoolean(
             JsonObject object,
             String field,
-            String defaultValue) {
+            boolean defaultValue) {
 
         JsonElement element =
                 object.get(
@@ -516,22 +929,7 @@ public final class SiwaMiniRvSession
         return element == null
                 || !element.isJsonPrimitive()
                         ? defaultValue
-                        : element.getAsString();
-    }
-
-    private static long getLong(
-            JsonObject object,
-            String field,
-            long defaultValue) {
-
-        JsonElement element =
-                object.get(
-                        field);
-
-        return element == null
-                || !element.isJsonPrimitive()
-                        ? defaultValue
-                        : element.getAsLong();
+                        : element.getAsBoolean();
     }
 
     public record NativeState(
@@ -545,5 +943,21 @@ public final class SiwaMiniRvSession
             long mtval,
             long mtime,
             long mtimecmp) {
+
+        public NativeState withReason(
+                String newReason) {
+
+            return new NativeState(
+                    newReason,
+                    retiredInstructions,
+                    pc,
+                    lastInstruction,
+                    trapPending,
+                    mcause,
+                    mepc,
+                    mtval,
+                    mtime,
+                    mtimecmp);
+        }
     }
 }
