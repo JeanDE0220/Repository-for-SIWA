@@ -1,10 +1,12 @@
 /*
  * SIWA MiniRV
  *
+ * Stage 20.15-E
+ *
  * Native functional/architectural execution backend.
  *
- * This stage adds the current SIWA CSR bank, architectural
- * trap entry, MRET and functional machine-timer behavior.
+ * This stage adds functional SPI, UART bus transport and Self-FETCH
+ * endpoint handling on top of the validated memory/CSR/timer model.
  */
 
 #include <errno.h>
@@ -38,7 +40,7 @@ print_version(void)
         SIWA_MINIRV_UPSTREAM_COMMIT);
 
     printf(
-        "backend status: siwa-csr-timer-policy-active\n");
+        "backend status: siwa-peripheral-policy-active\n");
 }
 
 static void
@@ -60,7 +62,7 @@ print_upstream(void)
 
     printf(
         "SIWA adaptation: external wrapper + custom local "
-        "memory/CSR/timer policy\n");
+        "memory/CSR/timer/peripheral policy\n");
 
     printf(
         "upstream source modified: no\n");
@@ -95,7 +97,7 @@ print_help(
     printf("\n");
 
     printf(
-        "Stage 20.15-D capabilities:\n");
+        "Stage 20.15-E capabilities:\n");
 
     printf(
         "  - PC reset at 0x00000000\n");
@@ -107,13 +109,46 @@ print_help(
         "  - DATA  0x00000800-0x00001FFF\n");
 
     printf(
-        "  - BYTE/HALF/WORD alignment validation\n");
+        "  - SPI endpoint 0x00800000-0x00FFFFFF\n");
+
+    printf(
+        "  - UART endpoint 0x01000000-0x017FFFFF\n");
+
+    printf(
+        "  - Self-FETCH endpoint 0x01800000-0x01FFFFFF\n");
+
+    printf(
+        "  - single-core rejection of external-core destinations\n");
+
+    printf(
+        "  - SPI READ_4BYTE / WRITE_4BYTE / MEM_POINTER\n");
+
+    printf(
+        "  - SPI ERASE_4KB / ERASE_64KB / ERASE_FULL_CHIP\n");
+
+    printf(
+        "  - UART functional SIWA bus-packet TX/RX transport\n");
+
+    printf(
+        "  - UART load WAITING_IO when no external response exists\n");
+
+    printf(
+        "  - Self-FETCH functional read/write routing\n");
+
+    printf(
+        "  - BYTE/HALF/WORD local DATA alignment validation\n");
 
     printf(
         "  - LOAD/STORE access-fault validation\n");
 
     printf(
-        "  - explicit little-endian local memory bus\n");
+        "  - current SIWA CSR whitelist and Zicsr operations\n");
+
+    printf(
+        "  - ECALL, EBREAK, MRET and mtvec trap entry\n");
+
+    printf(
+        "  - MTIP/MTIE/MIE functional machine timer interrupt\n");
 
     printf(
         "  - RV32M/RV32A/FENCE -> Illegal Instruction trap\n");
@@ -121,41 +156,15 @@ print_help(
     printf(
         "  - WFI functional NOP\n");
 
-    printf(
-        "  - current SIWA CSR whitelist\n");
-
-    printf(
-        "  - CSRRW/CSRRS/CSRRC and immediate forms\n");
-
-    printf(
-        "  - mstatus/misa/mie/mtvec/mscratch/mepc/mcause/mtval/mip\n");
-
-    printf(
-        "  - GPIO and mtime/mtimecmp custom CSRs\n");
-
-    printf(
-        "  - mtvec/mstatus architectural trap entry\n");
-
-    printf(
-        "  - ECALL, EBREAK and MRET\n");
-
-    printf(
-        "  - MTIP/MTIE/MIE machine-timer interrupt\n");
-
-    printf(
-        "  - functional 64-bit mtime model\n");
-
     printf("\n");
 
     printf(
-        "Timer note: one core step advances mtime by one functional "
-        "backend tick; this is not an RTL cycle-accurate timing model.\n");
-
-    printf("\n");
+        "Timing note: timer and peripheral activity are functional "
+        "backend events, not RTL cycle-accurate timing.\n");
 
     printf(
-        "SPI, UART and remaining SIWA endpoints are intentionally "
-        "deferred to stage 20.15-E.\n");
+        "UART note: the backend models SIWA bus-packet transport; "
+        "serial baud/parity timing remains a VCS concern.\n");
 }
 
 static int
@@ -243,50 +252,11 @@ static void
 print_csr_timer_summary(
     const SiwaMiniRVCore *core)
 {
-    uint32_t mstatus;
-
-    uint32_t misa;
-
-    uint32_t mie;
-
-    uint32_t mtvec;
-
-    uint32_t mip;
-
-    uint64_t mtime;
-
-    uint64_t mtimecmp;
-
-    mstatus =
-        read_csr_for_summary(
-            core,
-            SIWA_CSR_MSTATUS);
-
-    misa =
-        read_csr_for_summary(
-            core,
-            SIWA_CSR_MISA);
-
-    mie =
-        read_csr_for_summary(
-            core,
-            SIWA_CSR_MIE);
-
-    mtvec =
-        read_csr_for_summary(
-            core,
-            SIWA_CSR_MTVEC);
-
-    mip =
-        read_csr_for_summary(
-            core,
-            SIWA_CSR_MIP);
-
-    mtime =
+    uint64_t mtime =
         siwa_minirv_core_get_mtime(
             core);
 
-    mtimecmp =
+    uint64_t mtimecmp =
         siwa_minirv_core_get_mtimecmp(
             core);
 
@@ -300,35 +270,82 @@ print_csr_timer_summary(
 
     printf(
         "mstatus  = 0x%08X\n",
-        mstatus);
+        read_csr_for_summary(
+            core,
+            SIWA_CSR_MSTATUS));
 
     printf(
         "misa     = 0x%08X\n",
-        misa);
+        read_csr_for_summary(
+            core,
+            SIWA_CSR_MISA));
 
     printf(
         "mie      = 0x%08X\n",
-        mie);
+        read_csr_for_summary(
+            core,
+            SIWA_CSR_MIE));
 
     printf(
         "mtvec    = 0x%08X\n",
-        mtvec);
+        read_csr_for_summary(
+            core,
+            SIWA_CSR_MTVEC));
 
     printf(
         "mip      = 0x%08X\n",
-        mip);
+        read_csr_for_summary(
+            core,
+            SIWA_CSR_MIP));
 
     printf(
-        "mtime    = 0x%016" PRIX64
-        " (%" PRIu64 ")\n",
+        "mtime    = 0x%016" PRIX64 " (%" PRIu64 ")\n",
         mtime,
         mtime);
 
     printf(
-        "mtimecmp = 0x%016" PRIX64
-        " (%" PRIu64 ")\n",
+        "mtimecmp = 0x%016" PRIX64 " (%" PRIu64 ")\n",
         mtimecmp,
         mtimecmp);
+}
+
+static void
+print_peripheral_summary(
+    const SiwaMiniRVCore *core)
+{
+    SiwaMiniRVBusPacket packet;
+
+    printf("\n");
+
+    printf(
+        "PERIPHERAL SUMMARY\n");
+
+    printf(
+        "------------------\n");
+
+    printf(
+        "SPI pointer = 0x%06X\n",
+        siwa_minirv_core_get_spi_pointer(
+            core));
+
+    if (siwa_minirv_core_get_last_uart_tx(
+            core,
+            &packet))
+    {
+        printf(
+            "UART last TX: dest=%u source=%u opcode=%u "
+            "address=0x%08X data=0x%08X\n",
+            packet.destination,
+            packet.source,
+            packet.opcode,
+            packet.address,
+            packet.data);
+    }
+    else
+    {
+        printf(
+            "UART last TX: none\n");
+    }
 }
 
 static int
@@ -385,7 +402,7 @@ run_binary(
         "=====================\n");
 
     printf(
-        "Stage: 20.15-D\n");
+        "Stage: 20.15-E\n");
 
     printf(
         "Image: %s\n",
@@ -411,11 +428,23 @@ run_binary(
         SIWA_MINIRV_DATA_END);
 
     printf(
-        "Max instructions: %" PRIu64 "\n",
-        maxSteps);
+        "SPI:   0x%08X - 0x%08X\n",
+        SIWA_MINIRV_IO_SPI_START,
+        SIWA_MINIRV_IO_SPI_END);
 
     printf(
-        "Timer model: one functional mtime tick per core step\n");
+        "UART:  0x%08X - 0x%08X\n",
+        SIWA_MINIRV_IO_UART_START,
+        SIWA_MINIRV_IO_UART_END);
+
+    printf(
+        "SELF-FETCH: 0x%08X - 0x%08X\n",
+        SIWA_MINIRV_IO_SELF_FETCH_START,
+        SIWA_MINIRV_IO_SELF_FETCH_END);
+
+    printf(
+        "Max instructions: %" PRIu64 "\n",
+        maxSteps);
 
     result =
         siwa_minirv_core_run(
@@ -480,6 +509,9 @@ run_binary(
     print_csr_timer_summary(
         core);
 
+    print_peripheral_summary(
+        core);
+
     printf("\n");
 
     switch (result.reason)
@@ -493,11 +525,17 @@ run_binary(
 
             break;
 
-        /*
-         * Kept for compatibility with the host-facing stop
-         * reason API. Stage 20.15-D should normally handle
-         * supported SYSTEM/CSR instructions internally.
-         */
+        case SIWA_MINIRV_STOP_WAITING_IO:
+
+            fprintf(
+                stderr,
+                "Execution is waiting for an external SIWA I/O response.\n");
+
+            exitCode =
+                8;
+
+            break;
+
         case SIWA_MINIRV_STOP_SYSTEM_PENDING:
 
             fprintf(
@@ -510,11 +548,6 @@ run_binary(
 
             break;
 
-        /*
-         * Kept for compatibility with the existing API.
-         * Unsupported ISA encodings in the normal 20.15-D
-         * execution path are converted to Illegal Instruction.
-         */
         case SIWA_MINIRV_STOP_UNSUPPORTED_INSTRUCTION:
 
             fprintf(

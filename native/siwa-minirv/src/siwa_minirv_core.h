@@ -7,6 +7,7 @@
 
 #include "siwa_minirv_csr.h"
 #include "siwa_minirv_memory.h"
+#include "siwa_minirv_peripherals.h"
 
 typedef struct SiwaMiniRVCore SiwaMiniRVCore;
 
@@ -24,6 +25,8 @@ typedef enum
 
     SIWA_MINIRV_STOP_SYSTEM_PENDING,
 
+    SIWA_MINIRV_STOP_WAITING_IO,
+
     SIWA_MINIRV_STOP_TRAP,
 
     SIWA_MINIRV_STOP_UPSTREAM
@@ -31,27 +34,19 @@ typedef enum
 } SiwaMiniRVStopReason;
 
 /*
- * Synchronous exception cause numbers used by the
- * current SIWA architectural baseline.
+ * RISC-V synchronous exception cause numbers used by the current SIWA
+ * architectural baseline.
  */
 typedef enum
 {
     SIWA_MINIRV_TRAP_INSTRUCTION_ADDRESS_MISALIGNED = 0,
-
     SIWA_MINIRV_TRAP_INSTRUCTION_ACCESS_FAULT = 1,
-
     SIWA_MINIRV_TRAP_ILLEGAL_INSTRUCTION = 2,
-
     SIWA_MINIRV_TRAP_BREAKPOINT = 3,
-
     SIWA_MINIRV_TRAP_LOAD_ADDRESS_MISALIGNED = 4,
-
     SIWA_MINIRV_TRAP_LOAD_ACCESS_FAULT = 5,
-
     SIWA_MINIRV_TRAP_STORE_ADDRESS_MISALIGNED = 6,
-
     SIWA_MINIRV_TRAP_STORE_ACCESS_FAULT = 7,
-
     SIWA_MINIRV_TRAP_ECALL_MACHINE = 11
 
 } SiwaMiniRVTrapCause;
@@ -117,7 +112,7 @@ siwa_minirv_core_run(
     uint64_t maxInstructions);
 
 /*
- * Architectural state access
+ * State access
  */
 
 uint32_t
@@ -171,12 +166,31 @@ uint64_t
 siwa_minirv_core_get_mtimecmp(
     const SiwaMiniRVCore *core);
 
+
+/*
+ * Peripheral state access.
+ */
+
+uint32_t
+siwa_minirv_core_get_spi_pointer(
+    const SiwaMiniRVCore *core);
+
+int
+siwa_minirv_core_get_last_uart_tx(
+    const SiwaMiniRVCore *core,
+    SiwaMiniRVBusPacket *packet);
+
+void
+siwa_minirv_core_queue_uart_rx(
+    SiwaMiniRVCore *core,
+    const SiwaMiniRVBusPacket *packet);
+
 const char *
 siwa_minirv_stop_reason_name(
     SiwaMiniRVStopReason reason);
 
 /*
- * Stage-specific regression.
+ * Stage-specific test suite.
  */
 
 int

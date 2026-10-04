@@ -1,3 +1,6 @@
+
+
+
 #ifndef SIWA_MINIRV_MEMORY_H
 #define SIWA_MINIRV_MEMORY_H
 
@@ -5,7 +8,6 @@
 
 /*
  * SIWA MiniRV memory baseline.
- *
  *
  * Architectural regions:
  *
@@ -118,3 +120,4 @@ siwa_minirv_memory_store4(
     uint32_t value);
 
 #endif
+
