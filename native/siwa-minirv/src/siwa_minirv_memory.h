@@ -6,7 +6,6 @@
 /*
  * SIWA MiniRV memory baseline.
  *
- * Stage 20.15-C.
  *
  * Architectural regions:
  *
