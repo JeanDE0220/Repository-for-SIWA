@@ -39,13 +39,15 @@ import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionSession;
 import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionState;
 
 /**
- * Interactive SIWA MiniRV control/debug view.
+ * Interactive SIWA MiniRV debug view.
  *
- * Stage 20.15-H.
+ * Stage 20.15-I adds:
  *
- * Important: this is backend/simulator debugging.
- * It does not claim that the current SIWA RTL contains
- * a RISC-V Debug Module or hardware triggers.
+ * - current instruction at PC;
+ * - source context from program.lst;
+ * - disassembly window around PC;
+ * - explicit distinction between current PC
+ *   instruction and the last retired instruction.
  */
 public final class SiwaMiniRvDebugView
         extends ViewPart {
@@ -55,23 +57,46 @@ public final class SiwaMiniRvDebugView
 
     private volatile SiwaMiniRvSession session;
 
+    private volatile SiwaDisassemblyIndex disassemblyIndex =
+            SiwaDisassemblyIndex.empty(
+                    "Sin contexto de desensamblado.");
+
     private Label projectValue;
+
     private Label stateValue;
+
     private Label reasonValue;
+
     private Label pcValue;
-    private Label instructionValue;
+
+    private Label currentInstructionValue;
+
+    private Label sourceContextValue;
+
+    private Label lastInstructionValue;
+
     private Label retiredValue;
+
     private Label mtimeValue;
+
     private Label breakpointValue;
+
     private Label trapValue;
+
     private Label messageValue;
+
+    private Text disassemblyText;
 
     private Text registersText;
 
     private Button stepButton;
+
     private Button continueButton;
+
     private Button pauseButton;
+
     private Button resetButton;
+
     private Button stopButton;
 
     @Override
@@ -82,6 +107,12 @@ public final class SiwaMiniRvDebugView
                 new GridLayout(
                         1,
                         false));
+
+        /*
+         * =====================================================
+         * ARCHITECTURAL STATE
+         * =====================================================
+         */
 
         Composite status =
                 new Composite(
@@ -120,10 +151,20 @@ public final class SiwaMiniRvDebugView
                         status,
                         "PC:");
 
-        instructionValue =
+        currentInstructionValue =
                 addRow(
                         status,
-                        "Última instrucción:");
+                        "Instrucción en PC:");
+
+        sourceContextValue =
+                addRow(
+                        status,
+                        "Fuente asociada:");
+
+        lastInstructionValue =
+                addRow(
+                        status,
+                        "Última instrucción retirada:");
 
         retiredValue =
                 addRow(
@@ -144,6 +185,12 @@ public final class SiwaMiniRvDebugView
                 addRow(
                         status,
                         "Trap pendiente:");
+
+        /*
+         * =====================================================
+         * EXECUTION CONTROLS
+         * =====================================================
+         */
 
         Composite controls =
                 new Composite(
@@ -192,6 +239,48 @@ public final class SiwaMiniRvDebugView
                         "Detener",
                         this::stopAsync);
 
+        /*
+         * =====================================================
+         * DISASSEMBLY
+         * =====================================================
+         */
+
+        Label disassemblyLabel =
+                new Label(
+                        parent,
+                        SWT.NONE);
+
+        disassemblyLabel.setText(
+                "Contexto de desensamblado (program.lst)");
+
+        disassemblyText =
+                new Text(
+                        parent,
+                        SWT.BORDER
+                                | SWT.MULTI
+                                | SWT.READ_ONLY
+                                | SWT.H_SCROLL
+                                | SWT.V_SCROLL);
+
+        GridData disassemblyData =
+                new GridData(
+                        SWT.FILL,
+                        SWT.FILL,
+                        true,
+                        false);
+
+        disassemblyData.heightHint =
+                170;
+
+        disassemblyText.setLayoutData(
+                disassemblyData);
+
+        /*
+         * =====================================================
+         * REGISTERS
+         * =====================================================
+         */
+
         Label registersLabel =
                 new Label(
                         parent,
@@ -222,6 +311,12 @@ public final class SiwaMiniRvDebugView
         registersText.setLayoutData(
                 registersData);
 
+        /*
+         * =====================================================
+         * STATUS MESSAGE
+         * =====================================================
+         */
+
         messageValue =
                 new Label(
                         parent,
@@ -237,6 +332,12 @@ public final class SiwaMiniRvDebugView
         showInactive(
                 "No hay una sesión SIWA MiniRV activa.");
     }
+
+    /*
+     * =========================================================
+     * SESSION START
+     * =========================================================
+     */
 
     public void start(
             IProject project) {
@@ -306,6 +407,19 @@ public final class SiwaMiniRvDebugView
                             session =
                                     miniRvSession;
 
+                            /*
+                             * program.lst is a derived visualization
+                             * artifact.
+                             *
+                             * program.elf remains authoritative.
+                             */
+                            disassemblyIndex =
+                                    SiwaDisassemblyIndex.load(
+                                            miniRvSession
+                                                    .getRequest()
+                                                    .getArtifacts()
+                                                    .getListingFile());
+
                             refreshFromSession(
                                     preparation.message());
 
@@ -343,6 +457,12 @@ public final class SiwaMiniRvDebugView
         job.schedule();
     }
 
+    /*
+     * =========================================================
+     * STEP
+     * =========================================================
+     */
+
     private void stepAsync() {
 
         runSessionJob(
@@ -357,6 +477,12 @@ public final class SiwaMiniRvDebugView
                 });
     }
 
+    /*
+     * =========================================================
+     * RESET
+     * =========================================================
+     */
+
     private void resetAsync() {
 
         runSessionJob(
@@ -370,6 +496,12 @@ public final class SiwaMiniRvDebugView
                                     + "PC = 0x00000000.");
                 });
     }
+
+    /*
+     * =========================================================
+     * CONTINUE
+     * =========================================================
+     */
 
     private void continueAsync() {
 
@@ -447,6 +579,12 @@ public final class SiwaMiniRvDebugView
         job.schedule();
     }
 
+    /*
+     * =========================================================
+     * PAUSE
+     * =========================================================
+     */
+
     private void pauseExecution() {
 
         SiwaMiniRvSession current =
@@ -463,8 +601,8 @@ public final class SiwaMiniRvDebugView
 
             setMessageAsync(
                     "Pausa solicitada. Se aplicará "
-                            + "al finalizar la instrucción arquitectónica "
-                            + "actualmente en curso.");
+                            + "al finalizar la instrucción "
+                            + "arquitectónica actualmente en curso.");
 
         } catch (Exception exception) {
 
@@ -472,6 +610,12 @@ public final class SiwaMiniRvDebugView
                     exception.getMessage());
         }
     }
+
+    /*
+     * =========================================================
+     * STOP
+     * =========================================================
+     */
 
     private void stopAsync() {
 
@@ -517,6 +661,10 @@ public final class SiwaMiniRvDebugView
                                         null;
                             }
 
+                            disassemblyIndex =
+                                    SiwaDisassemblyIndex.empty(
+                                            "Sesión cerrada.");
+
                             showInactive(
                                     "Sesión SIWA MiniRV "
                                             + "detenida y cerrada.");
@@ -547,6 +695,12 @@ public final class SiwaMiniRvDebugView
 
         job.schedule();
     }
+
+    /*
+     * =========================================================
+     * GENERIC SESSION JOB
+     * =========================================================
+     */
 
     private void runSessionJob(
             String name,
@@ -603,6 +757,12 @@ public final class SiwaMiniRvDebugView
         job.schedule();
     }
 
+    /*
+     * =========================================================
+     * UI REFRESH
+     * =========================================================
+     */
+
     private void refreshFromSession(
             String message)
             throws SiwaExecutionException,
@@ -637,6 +797,26 @@ public final class SiwaMiniRvDebugView
                         .getRequest()
                         .getProjectName();
 
+        SiwaDisassemblyIndex currentIndex =
+                disassemblyIndex;
+
+        String currentInstruction =
+                currentIndex.formatInstructionAt(
+                        nativeState.pc());
+
+        String sourceContext =
+                currentIndex.sourceContextAt(
+                        nativeState.pc());
+
+        String disassemblyContext =
+                currentIndex.formatContext(
+                        nativeState.pc(),
+                        2,
+                        5);
+
+        String listingStatus =
+                currentIndex.getStatusMessage();
+
         Display
                 .getDefault()
                 .asyncExec(
@@ -663,7 +843,22 @@ public final class SiwaMiniRvDebugView
                                             nativeState.pc()
                                                     & 0xFFFFFFFFL));
 
-                            instructionValue.setText(
+                            currentInstructionValue.setText(
+                                    currentInstruction);
+
+                            sourceContextValue.setText(
+                                    sourceContext);
+
+                            /*
+                             * IMPORTANT:
+                             *
+                             * lastInstruction is the instruction
+                             * already retired by MiniRV.
+                             *
+                             * At a PC breakpoint it is generally
+                             * the instruction BEFORE the current PC.
+                             */
+                            lastInstructionValue.setText(
                                     String.format(
                                             "0x%08X",
                                             nativeState.lastInstruction()
@@ -685,14 +880,29 @@ public final class SiwaMiniRvDebugView
                                     Boolean.toString(
                                             nativeState.trapPending()));
 
+                            disassemblyText.setText(
+                                    disassemblyContext);
+
                             registersText.setText(
                                     formatRegisters(
                                             registers));
 
-                            messageValue.setText(
+                            String completeMessage =
                                     message == null
                                             ? ""
-                                            : message);
+                                            : message;
+
+                            if (!listingStatus.isBlank()) {
+
+                                completeMessage =
+                                        completeMessage
+                                                + "  [Disassembly: "
+                                                + listingStatus
+                                                + "]";
+                            }
+
+                            messageValue.setText(
+                                    completeMessage);
 
                             updateButtons(
                                     executionState,
@@ -705,6 +915,12 @@ public final class SiwaMiniRvDebugView
                                             true);
                         });
     }
+
+    /*
+     * =========================================================
+     * PREPARING UI
+     * =========================================================
+     */
 
     private void showPreparing(
             String projectName) {
@@ -732,7 +948,13 @@ public final class SiwaMiniRvDebugView
                             pcValue.setText(
                                     "0x00000000");
 
-                            instructionValue.setText(
+                            currentInstructionValue.setText(
+                                    "-");
+
+                            sourceContextValue.setText(
+                                    "-");
+
+                            lastInstructionValue.setText(
                                     "0x00000000");
 
                             retiredValue.setText(
@@ -747,6 +969,10 @@ public final class SiwaMiniRvDebugView
                             trapValue.setText(
                                     "false");
 
+                            disassemblyText.setText(
+                                    "Preparando contexto "
+                                            + "de desensamblado...");
+
                             registersText.setText(
                                     "Preparando sesión...");
 
@@ -758,6 +984,12 @@ public final class SiwaMiniRvDebugView
                                     false);
                         });
     }
+
+    /*
+     * =========================================================
+     * RUNNING UI
+     * =========================================================
+     */
 
     private void updateRunningUi(
             String message) {
@@ -785,6 +1017,12 @@ public final class SiwaMiniRvDebugView
                         });
     }
 
+    /*
+     * =========================================================
+     * INACTIVE UI
+     * =========================================================
+     */
+
     private void showInactive(
             String message) {
 
@@ -811,7 +1049,13 @@ public final class SiwaMiniRvDebugView
                             pcValue.setText(
                                     "0x00000000");
 
-                            instructionValue.setText(
+                            currentInstructionValue.setText(
+                                    "-");
+
+                            sourceContextValue.setText(
+                                    "-");
+
+                            lastInstructionValue.setText(
                                     "0x00000000");
 
                             retiredValue.setText(
@@ -826,6 +1070,9 @@ public final class SiwaMiniRvDebugView
                             trapValue.setText(
                                     "false");
 
+                            disassemblyText.setText(
+                                    "Sin contexto de desensamblado.");
+
                             registersText.setText(
                                     "Sin datos de registros.");
 
@@ -839,6 +1086,12 @@ public final class SiwaMiniRvDebugView
                                     false);
                         });
     }
+
+    /*
+     * =========================================================
+     * ERROR UI
+     * =========================================================
+     */
 
     private void showError(
             String message) {
@@ -890,6 +1143,12 @@ public final class SiwaMiniRvDebugView
                         });
     }
 
+    /*
+     * =========================================================
+     * BUTTON STATE
+     * =========================================================
+     */
+
     private void updateButtons(
             SiwaExecutionState executionState,
             boolean active) {
@@ -928,6 +1187,12 @@ public final class SiwaMiniRvDebugView
                 active);
     }
 
+    /*
+     * =========================================================
+     * UI HELPERS
+     * =========================================================
+     */
+
     private static Label addRow(
             Composite parent,
             String name) {
@@ -943,14 +1208,20 @@ public final class SiwaMiniRvDebugView
         Label valueLabel =
                 new Label(
                         parent,
-                        SWT.NONE);
+                        SWT.WRAP);
 
-        valueLabel.setLayoutData(
+        GridData data =
                 new GridData(
                         SWT.FILL,
                         SWT.CENTER,
                         true,
-                        false));
+                        false);
+
+        data.widthHint =
+                500;
+
+        valueLabel.setLayoutData(
+                data);
 
         return valueLabel;
     }
@@ -1031,6 +1302,12 @@ public final class SiwaMiniRvDebugView
         return builder.toString();
     }
 
+    /*
+     * =========================================================
+     * ARTIFACTS
+     * =========================================================
+     */
+
     private static SiwaExecutableArtifacts resolveArtifacts(
             IProject project)
             throws SiwaExecutionException {
@@ -1071,6 +1348,12 @@ public final class SiwaMiniRvDebugView
                 .build();
     }
 
+    /*
+     * =========================================================
+     * SESSION CLOSE
+     * =========================================================
+     */
+
     private void closeCurrentSessionQuietly() {
 
         SiwaMiniRvSession current =
@@ -1078,6 +1361,10 @@ public final class SiwaMiniRvDebugView
 
         session =
                 null;
+
+        disassemblyIndex =
+                SiwaDisassemblyIndex.empty(
+                        "Sin sesión activa.");
 
         if (current == null) {
 
@@ -1099,6 +1386,12 @@ public final class SiwaMiniRvDebugView
         }
     }
 
+    /*
+     * =========================================================
+     * VIEW LIFECYCLE
+     * =========================================================
+     */
+
     @Override
     public void dispose() {
 
@@ -1110,12 +1403,26 @@ public final class SiwaMiniRvDebugView
     @Override
     public void setFocus() {
 
+        if (disassemblyText != null
+                && !disassemblyText.isDisposed()) {
+
+            disassemblyText.setFocus();
+
+            return;
+        }
+
         if (registersText != null
                 && !registersText.isDisposed()) {
 
             registersText.setFocus();
         }
     }
+
+    /*
+     * =========================================================
+     * SESSION OPERATION
+     * =========================================================
+     */
 
     @FunctionalInterface
     private interface SessionOperation {
