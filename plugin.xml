@@ -148,6 +148,16 @@
       </command>
 
 
+      <!-- =================================================== -->
+      <!-- STAGE 20.15-G - SIWA MINIRV EXECUTION              -->
+      <!-- =================================================== -->
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.runMiniRv"
+            name="Ejecutar con SIWA MiniRV">
+      </command>
+
+
       <command
             id="cr.ac.tec.siwa.eclipse.command.addAssembly"
             name="Add SIWA Assembly Code">
@@ -221,6 +231,16 @@
       <handler
             class="cr.ac.tec.siwa.eclipse.ui.BuildSiwaElfHandler"
             commandId="cr.ac.tec.siwa.eclipse.command.buildElf">
+      </handler>
+
+
+      <!-- =================================================== -->
+      <!-- STAGE 20.15-G - SIWA MINIRV HANDLER                -->
+      <!-- =================================================== -->
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.RunSiwaMiniRvHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.runMiniRv">
       </handler>
 
 
@@ -489,6 +509,38 @@
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.buildElf"
                   label="Build SIWA ELF"
+                  style="push">
+
+               <visibleWhen>
+
+                  <with
+                        variable="selection">
+
+                     <iterate
+                           ifEmpty="false"
+                           operator="and">
+
+                        <test
+                              property="org.eclipse.core.resources.projectNature"
+                              value="cr.ac.tec.siwa.eclipse.siwaNature">
+                        </test>
+
+                     </iterate>
+
+                  </with>
+
+               </visibleWhen>
+
+            </command>
+
+
+            <!-- ================================================= -->
+            <!-- STAGE 20.15-G - LOCAL MINIRV EXECUTION           -->
+            <!-- ================================================= -->
+
+            <command
+                  commandId="cr.ac.tec.siwa.eclipse.command.runMiniRv"
+                  label="Ejecutar con SIWA MiniRV"
                   style="push">
 
                <visibleWhen>
