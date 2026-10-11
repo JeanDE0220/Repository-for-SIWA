@@ -159,7 +159,7 @@
 
 
       <!-- =================================================== -->
-      <!--  SIWA MINIRV DEBUG CONTROL          -->
+      <!-- SIWA MINIRV DEBUG CONTROL                           -->
       <!-- =================================================== -->
 
       <command
@@ -168,10 +168,34 @@
       </command>
 
 
+      <!-- =================================================== -->
+      <!-- VCS MANUAL EXPORT / IMPORT                          -->
+      <!-- =================================================== -->
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.exportVcsPackage"
+            name="Exportar paquete para VCS">
+      </command>
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.importVcsResult"
+            name="Importar resultado VCS">
+      </command>
+
+
+      <!-- =================================================== -->
+      <!-- ASSEMBLY                                            -->
+      <!-- =================================================== -->
+
       <command
             id="cr.ac.tec.siwa.eclipse.command.addAssembly"
             name="Add SIWA Assembly Code">
       </command>
+
+
+      <!-- =================================================== -->
+      <!-- SIWA TOOLS                                          -->
+      <!-- =================================================== -->
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.openUnsupportedElements"
@@ -255,7 +279,7 @@
 
 
       <!-- =================================================== -->
-      <!-- SIWA MINIRV DEBUG HANDLER          -->
+      <!-- SIWA MINIRV DEBUG HANDLER                           -->
       <!-- =================================================== -->
 
       <handler
@@ -264,10 +288,34 @@
       </handler>
 
 
+      <!-- =================================================== -->
+      <!-- VCS EXPORT / IMPORT HANDLERS                        -->
+      <!-- =================================================== -->
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.ExportSiwaVcsPackageHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.exportVcsPackage">
+      </handler>
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.ImportSiwaVcsResultHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.importVcsResult">
+      </handler>
+
+
+      <!-- =================================================== -->
+      <!-- ASSEMBLY HANDLER                                    -->
+      <!-- =================================================== -->
+
       <handler
             class="cr.ac.tec.siwa.eclipse.ui.AddSiwaAssemblyHandler"
             commandId="cr.ac.tec.siwa.eclipse.command.addAssembly">
       </handler>
+
+
+      <!-- =================================================== -->
+      <!-- SIWA TOOL HANDLERS                                  -->
+      <!-- =================================================== -->
 
       <handler
             class="cr.ac.tec.siwa.eclipse.ui.OpenSiwaUnsupportedElementsHandler"
@@ -582,12 +630,78 @@
 
 
             <!-- ================================================= -->
-            <!--INTERACTIVE MINIRV DEBUG        -->
+            <!-- SIWA MINIRV INTERACTIVE DEBUG                    -->
             <!-- ================================================= -->
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.startMiniRvDebug"
                   label="Iniciar depuración con SIWA MiniRV"
+                  style="push">
+
+               <visibleWhen>
+
+                  <with
+                        variable="selection">
+
+                     <iterate
+                           ifEmpty="false"
+                           operator="and">
+
+                        <test
+                              property="org.eclipse.core.resources.projectNature"
+                              value="cr.ac.tec.siwa.eclipse.siwaNature">
+                        </test>
+
+                     </iterate>
+
+                  </with>
+
+               </visibleWhen>
+
+            </command>
+
+
+            <separator
+                  name="cr.ac.tec.siwa.eclipse.menu.separator.vcs"
+                  visible="true">
+            </separator>
+
+
+            <!-- ================================================= -->
+            <!-- VCS MANUAL EXPORT / IMPORT                        -->
+            <!-- ================================================= -->
+
+            <command
+                  commandId="cr.ac.tec.siwa.eclipse.command.exportVcsPackage"
+                  label="Exportar paquete para VCS"
+                  style="push">
+
+               <visibleWhen>
+
+                  <with
+                        variable="selection">
+
+                     <iterate
+                           ifEmpty="false"
+                           operator="and">
+
+                        <test
+                              property="org.eclipse.core.resources.projectNature"
+                              value="cr.ac.tec.siwa.eclipse.siwaNature">
+                        </test>
+
+                     </iterate>
+
+                  </with>
+
+               </visibleWhen>
+
+            </command>
+
+
+            <command
+                  commandId="cr.ac.tec.siwa.eclipse.command.importVcsResult"
+                  label="Importar resultado VCS"
                   style="push">
 
                <visibleWhen>
@@ -831,7 +945,7 @@
 
 
       <!-- =================================================== -->
-      <!-- SIWA MINIRV DEBUG VIEW             -->
+      <!-- SIWA MINIRV DEBUG VIEW                              -->
       <!-- =================================================== -->
 
       <view
