@@ -115,7 +115,10 @@ public final class SiwaDifferentialReportWriter {
                         .overallStatus()
                         .name());
 
-        Map<String, Integer> summary =
+        /*
+         * DifferentialReport uses long counters.
+         */
+        Map<String, Long> summary =
                 new LinkedHashMap<>();
 
         summary.put(

@@ -3,14 +3,19 @@
 package cr.ac.tec.siwa.eclipse.execution.differential;
 
 import java.io.IOException;
+import java.io.InputStream;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+
 import java.time.OffsetDateTime;
 
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -27,9 +32,6 @@ import cr.ac.tec.siwa.eclipse.execution.minirv.SiwaMiniRvSession.NativeState;
 /**
  * Persists the architectural state produced by a
  * real SIWA MiniRV execution.
- *
- * The generated snapshot is consumed by the
- * differential-comparison subsystem.
  */
 public final class SiwaMiniRvSnapshotWriter {
 
@@ -75,14 +77,6 @@ public final class SiwaMiniRvSnapshotWriter {
     private SiwaMiniRvSnapshotWriter() {
     }
 
-    /**
-     * Writes one historical snapshot and updates the
-     * stable "latest" copy.
-     *
-     * This method must be called while the MiniRV
-     * execution session is still open because CSR
-     * values are queried through the native protocol.
-     */
     public static SnapshotPaths write(
             IProject project,
             SiwaMiniRvSession session,
@@ -144,6 +138,7 @@ public final class SiwaMiniRvSnapshotWriter {
         Map<String, Object> json =
                 buildSnapshot(
                         project,
+                        projectDirectory,
                         session,
                         state,
                         registers);
@@ -182,6 +177,7 @@ public final class SiwaMiniRvSnapshotWriter {
 
     private static Map<String, Object> buildSnapshot(
             IProject project,
+            Path projectDirectory,
             SiwaMiniRvSession session,
             NativeState state,
             Map<Integer, Long> registers)
@@ -227,6 +223,11 @@ public final class SiwaMiniRvSnapshotWriter {
                 state.reason());
 
         root.put(
+                "artifactIdentity",
+                captureArtifactIdentity(
+                        projectDirectory));
+
+        root.put(
                 "pc",
                 formatUnsigned32(
                         state.pc()));
@@ -240,11 +241,6 @@ public final class SiwaMiniRvSnapshotWriter {
                 "retiredInstructions",
                 state.retiredInstructions());
 
-        /*
-         * This value is intentionally preserved as
-         * backend-functional time. The differential
-         * comparator does not treat it as RTL cycles.
-         */
         root.put(
                 "mtime",
                 state.mtime());
@@ -264,6 +260,61 @@ public final class SiwaMiniRvSnapshotWriter {
                         registers));
 
         return root;
+    }
+
+    private static Map<String, String> captureArtifactIdentity(
+            Path projectDirectory)
+            throws SiwaExecutionException {
+
+        Path buildDirectory =
+                projectDirectory
+                        .resolve(".siwa")
+                        .resolve("build");
+
+        Path elf =
+                buildDirectory.resolve(
+                        "program.elf");
+
+        Path binary =
+                buildDirectory.resolve(
+                        "program.bin");
+
+        requireArtifact(
+                elf,
+                "program.elf");
+
+        requireArtifact(
+                binary,
+                "program.bin");
+
+        Map<String, String> identity =
+                new LinkedHashMap<>();
+
+        identity.put(
+                "authoritativeArtifact",
+                "program.elf");
+
+        try {
+
+            identity.put(
+                    "elfSha256",
+                    sha256(
+                            elf));
+
+            identity.put(
+                    "binarySha256",
+                    sha256(
+                            binary));
+
+        } catch (IOException exception) {
+
+            throw new SiwaExecutionException(
+                    "No fue posible calcular la identidad "
+                            + "de los artefactos MiniRV.",
+                    exception);
+        }
+
+        return identity;
     }
 
     private static Map<String, String> captureCsrs(
@@ -365,6 +416,71 @@ public final class SiwaMiniRvSnapshotWriter {
                 name,
                 formatUnsigned32(
                         value));
+    }
+
+    private static void requireArtifact(
+            Path path,
+            String name)
+            throws SiwaExecutionException {
+
+        if (!Files.isRegularFile(
+                path)) {
+
+            throw new SiwaExecutionException(
+                    "No existe "
+                            + name
+                            + " para calcular la identidad "
+                            + "de la ejecución. Ruta esperada: "
+                            + path);
+        }
+    }
+
+    private static String sha256(
+            Path file)
+            throws IOException {
+
+        MessageDigest digest;
+
+        try {
+
+            digest =
+                    MessageDigest.getInstance(
+                            "SHA-256");
+
+        } catch (NoSuchAlgorithmException exception) {
+
+            throw new IOException(
+                    "SHA-256 no está disponible.",
+                    exception);
+        }
+
+        try (InputStream input =
+                Files.newInputStream(
+                        file)) {
+
+            byte[] buffer =
+                    new byte[8192];
+
+            int read;
+
+            while ((read =
+                    input.read(
+                            buffer)) >= 0) {
+
+                if (read > 0) {
+
+                    digest.update(
+                            buffer,
+                            0,
+                            read);
+                }
+            }
+        }
+
+        return HexFormat
+                .of()
+                .formatHex(
+                        digest.digest());
     }
 
     private static String formatUnsigned32(

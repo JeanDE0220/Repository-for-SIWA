@@ -3,6 +3,7 @@
 package cr.ac.tec.siwa.eclipse.execution.differential;
 
 import java.io.IOException;
+import java.io.Reader;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,12 +14,10 @@ import java.util.Map;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 
 /**
- * Reads normalized architectural snapshots from
- * supported SIWA execution-result schemas.
+ * Reads and normalizes architectural-result JSON files
+ * produced by SIWA MiniRV or VCS.
  */
 public final class SiwaArchitecturalSnapshotReader {
 
@@ -41,48 +40,116 @@ public final class SiwaArchitecturalSnapshotReader {
             Path file)
             throws IOException {
 
-        if (file == null
-                || !Files.isRegularFile(
-                        file)) {
+        if (file == null) {
+
+            throw new IOException(
+                    "No se indicó un archivo de resultado.");
+        }
+
+        if (!Files.isRegularFile(
+                file)) {
 
             throw new IOException(
                     "No existe el archivo de resultado: "
                             + file);
         }
 
-        String content =
-                Files.readString(
+        SnapshotJson json;
+
+        try (Reader reader =
+                Files.newBufferedReader(
                         file,
-                        StandardCharsets.UTF_8);
+                        StandardCharsets.UTF_8)) {
 
-        JsonObject root;
-
-        try {
-
-            root =
-                    GSON
-                            .fromJson(
-                                    content,
-                                    JsonObject.class);
-
-        } catch (JsonParseException exception) {
-
-            throw new IOException(
-                    "El archivo no contiene JSON válido: "
-                            + file,
-                    exception);
+            json =
+                    GSON.fromJson(
+                            reader,
+                            SnapshotJson.class);
         }
 
-        if (root == null) {
+        if (json == null) {
 
             throw new IOException(
-                    "El resultado JSON está vacío.");
+                    "El archivo JSON está vacío: "
+                            + file);
         }
 
-        String schema =
-                getRequiredString(
-                        root,
-                        "schema");
+        validateSchema(
+                json.schema);
+
+        validateVersion(
+                json.version);
+
+        if (json.project == null
+                || json.project.isBlank()) {
+
+            throw new IOException(
+                    "El resultado no define el proyecto.");
+        }
+
+        String authoritativeArtifact =
+                null;
+
+        String elfSha256 =
+                null;
+
+        String binarySha256 =
+                null;
+
+        if (json.artifactIdentity != null) {
+
+            authoritativeArtifact =
+                    normalizeText(
+                            json
+                                    .artifactIdentity
+                                    .authoritativeArtifact);
+
+            elfSha256 =
+                    normalizeText(
+                            json
+                                    .artifactIdentity
+                                    .elfSha256);
+
+            binarySha256 =
+                    normalizeText(
+                            json
+                                    .artifactIdentity
+                                    .binarySha256);
+        }
+
+        return new SiwaArchitecturalSnapshot(
+                json.schema,
+                json.version,
+                normalizeText(
+                        json.backend),
+                json.project,
+                normalizeText(
+                        json.executionId),
+                normalizeText(
+                        json.status),
+                normalizeText(
+                        json.stopReason),
+                authoritativeArtifact,
+                elfSha256,
+                binarySha256,
+                parseOptionalLong(
+                        json.pc),
+                parseOptionalLong(
+                        json.lastInstruction),
+                parseOptionalLong(
+                        json.retiredInstructions),
+                parseOptionalLong(
+                        json.mtime),
+                json.trapPending,
+                parseLongMap(
+                        json.csrs),
+                parseLongMap(
+                        json.registers));
+    }
+
+    private static void validateSchema(
+            String schema)
+            throws IOException {
 
         if (!MINIRV_SCHEMA.equals(
                 schema)
@@ -93,395 +160,177 @@ public final class SiwaArchitecturalSnapshotReader {
                     "Schema de resultado no soportado: "
                             + schema);
         }
+    }
 
-        int version =
-                getRequiredInt(
-                        root,
-                        "version");
+    private static void validateVersion(
+            Integer version)
+            throws IOException {
 
-        if (version != SUPPORTED_VERSION) {
+        if (version == null) {
+
+            throw new IOException(
+                    "El resultado no define version.");
+        }
+
+        if (version
+                != SUPPORTED_VERSION) {
 
             throw new IOException(
                     "Versión de resultado no soportada: "
                             + version);
         }
-
-        String backend =
-                getOptionalString(
-                        root,
-                        "backend");
-
-        String project =
-                getRequiredString(
-                        root,
-                        "project");
-
-        String executionId =
-                getOptionalString(
-                        root,
-                        "executionId");
-
-        String status =
-                getOptionalString(
-                        root,
-                        "status");
-
-        String stopReason =
-                getOptionalString(
-                        root,
-                        "stopReason");
-
-        Long pc =
-                getOptionalUnsigned32(
-                        root,
-                        "pc");
-
-        Long lastInstruction =
-                getOptionalUnsigned32(
-                        root,
-                        "lastInstruction");
-
-        Long retiredInstructions =
-                getOptionalLong(
-                        root,
-                        "retiredInstructions");
-
-        Long mtime =
-                getOptionalLong(
-                        root,
-                        "mtime");
-
-        Boolean trapPending =
-                getOptionalBoolean(
-                        root,
-                        "trapPending");
-
-        Map<String, Long> csrs =
-                readUnsigned32Map(
-                        root,
-                        "csrs");
-
-        Map<String, Long> registers =
-                readUnsigned32Map(
-                        root,
-                        "registers");
-
-        return new SiwaArchitecturalSnapshot(
-                schema,
-                version,
-                backend,
-                project,
-                executionId,
-                status,
-                stopReason,
-                pc,
-                lastInstruction,
-                retiredInstructions,
-                mtime,
-                trapPending,
-                csrs,
-                registers);
     }
 
-    private static String getRequiredString(
-            JsonObject object,
-            String name)
+    private static Map<String, Long> parseLongMap(
+            Map<String, JsonElement> source)
             throws IOException {
 
-        String value =
-                getOptionalString(
-                        object,
-                        name);
-
-        if (value == null
-                || value.isBlank()) {
-
-            throw new IOException(
-                    "Campo requerido ausente: "
-                            + name);
-        }
-
-        return value;
-    }
-
-    private static String getOptionalString(
-            JsonObject object,
-            String name) {
-
-        if (!object.has(
-                name)
-                || object.get(
-                        name).isJsonNull()) {
-
-            return null;
-        }
-
-        return object
-                .get(
-                        name)
-                .getAsString();
-    }
-
-    private static int getRequiredInt(
-            JsonObject object,
-            String name)
-            throws IOException {
-
-        if (!object.has(
-                name)
-                || object.get(
-                        name).isJsonNull()) {
-
-            throw new IOException(
-                    "Campo requerido ausente: "
-                            + name);
-        }
-
-        try {
-
-            return object
-                    .get(
-                            name)
-                    .getAsInt();
-
-        } catch (RuntimeException exception) {
-
-            throw new IOException(
-                    "Campo entero inválido: "
-                            + name,
-                    exception);
-        }
-    }
-
-    private static Long getOptionalLong(
-            JsonObject object,
-            String name)
-            throws IOException {
-
-        if (!object.has(
-                name)
-                || object.get(
-                        name).isJsonNull()) {
-
-            return null;
-        }
-
-        JsonElement element =
-                object.get(
-                        name);
-
-        try {
-
-            if (element.isJsonPrimitive()
-                    && element
-                            .getAsJsonPrimitive()
-                            .isNumber()) {
-
-                return element.getAsLong();
-            }
-
-            String text =
-                    element
-                            .getAsString()
-                            .trim();
-
-            if (text.isEmpty()
-                    || "UNKNOWN".equalsIgnoreCase(
-                            text)
-                    || "N/A".equalsIgnoreCase(
-                            text)) {
-
-                return null;
-            }
-
-            return Long.parseLong(
-                    text);
-
-        } catch (RuntimeException exception) {
-
-            throw new IOException(
-                    "Valor entero inválido para "
-                            + name
-                            + ".",
-                    exception);
-        }
-    }
-
-    private static Long getOptionalUnsigned32(
-            JsonObject object,
-            String name)
-            throws IOException {
-
-        if (!object.has(
-                name)
-                || object.get(
-                        name).isJsonNull()) {
-
-            return null;
-        }
-
-        return parseUnsigned32(
-                object
-                        .get(
-                                name)
-                        .getAsString(),
-                name);
-    }
-
-    private static Boolean getOptionalBoolean(
-            JsonObject object,
-            String name)
-            throws IOException {
-
-        if (!object.has(
-                name)
-                || object.get(
-                        name).isJsonNull()) {
-
-            return null;
-        }
-
-        try {
-
-            return object
-                    .get(
-                            name)
-                    .getAsBoolean();
-
-        } catch (RuntimeException exception) {
-
-            throw new IOException(
-                    "Valor booleano inválido para "
-                            + name
-                            + ".",
-                    exception);
-        }
-    }
-
-    private static Map<String, Long> readUnsigned32Map(
-            JsonObject root,
-            String name)
-            throws IOException {
-
-        Map<String, Long> result =
+        Map<String, Long> values =
                 new LinkedHashMap<>();
 
-        if (!root.has(
-                name)
-                || root.get(
-                        name).isJsonNull()) {
+        if (source == null) {
 
-            return result;
-        }
-
-        JsonObject object;
-
-        try {
-
-            object =
-                    root
-                            .getAsJsonObject(
-                                    name);
-
-        } catch (RuntimeException exception) {
-
-            throw new IOException(
-                    "El campo "
-                            + name
-                            + " debe ser un objeto JSON.",
-                    exception);
+            return values;
         }
 
         for (Map.Entry<String, JsonElement> entry
-                : object.entrySet()) {
-
-            if (entry
-                    .getValue()
-                    .isJsonNull()) {
-
-                continue;
-            }
+                : source.entrySet()) {
 
             Long value =
-                    parseUnsigned32(
-                            entry
-                                    .getValue()
-                                    .getAsString(),
-                            name
-                                    + "."
-                                    + entry.getKey());
+                    parseOptionalLong(
+                            entry.getValue());
 
             if (value != null) {
 
-                result.put(
+                values.put(
                         entry.getKey(),
                         value);
             }
         }
 
-        return result;
+        return values;
     }
 
-    private static Long parseUnsigned32(
-            String text,
-            String field)
+    private static Long parseOptionalLong(
+            JsonElement element)
             throws IOException {
+
+        if (element == null
+                || element.isJsonNull()) {
+
+            return null;
+        }
+
+        if (element.isJsonPrimitive()
+                && element
+                        .getAsJsonPrimitive()
+                        .isNumber()) {
+
+            return element.getAsLong();
+        }
+
+        String text =
+                element.getAsString();
 
         if (text == null) {
 
             return null;
         }
 
-        String normalized =
+        text =
                 text.trim();
 
-        if (normalized.isEmpty()
+        if (text.isEmpty()
                 || "UNKNOWN".equalsIgnoreCase(
-                        normalized)
+                        text)
                 || "N/A".equalsIgnoreCase(
-                        normalized)) {
+                        text)
+                || "NULL".equalsIgnoreCase(
+                        text)) {
 
             return null;
         }
 
-        if (normalized.startsWith(
-                "0x")
-                || normalized.startsWith(
-                        "0X")) {
-
-            normalized =
-                    normalized.substring(
-                            2);
-        }
-
         try {
 
-            long value =
-                    Long.parseUnsignedLong(
-                            normalized,
-                            16);
+            if (text.startsWith(
+                    "0x")
+                    || text.startsWith(
+                            "0X")) {
 
-            if (Long.compareUnsigned(
-                    value,
-                    0xFFFFFFFFL) > 0) {
-
-                throw new IOException(
-                        "Valor fuera del rango RV32 para "
-                                + field
-                                + ": "
-                                + text);
+                return Long.parseUnsignedLong(
+                        text.substring(
+                                2),
+                        16);
             }
 
-            return value;
+            return Long.parseLong(
+                    text);
 
         } catch (NumberFormatException exception) {
 
             throw new IOException(
-                    "Valor hexadecimal inválido para "
-                            + field
-                            + ": "
+                    "Valor numérico inválido en resultado: "
                             + text,
                     exception);
         }
+    }
+
+    private static String normalizeText(
+            String value) {
+
+        if (value == null) {
+
+            return null;
+        }
+
+        String normalized =
+                value.trim();
+
+        return normalized.isEmpty()
+                ? null
+                : normalized;
+    }
+
+    private static final class SnapshotJson {
+
+        String schema;
+
+        Integer version;
+
+        String backend;
+
+        String project;
+
+        String executionId;
+
+        String status;
+
+        String stopReason;
+
+        ArtifactIdentityJson artifactIdentity;
+
+        JsonElement pc;
+
+        JsonElement lastInstruction;
+
+        JsonElement retiredInstructions;
+
+        JsonElement mtime;
+
+        Boolean trapPending;
+
+        Map<String, JsonElement> csrs;
+
+        Map<String, JsonElement> registers;
+    }
+
+    private static final class ArtifactIdentityJson {
+
+        String authoritativeArtifact;
+
+        String elfSha256;
+
+        String binarySha256;
     }
 }

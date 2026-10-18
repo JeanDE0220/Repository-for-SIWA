@@ -3,24 +3,21 @@
 package cr.ac.tec.siwa.eclipse.execution.differential;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Performs architectural comparison between a
- * SIWA MiniRV snapshot and a VCS/RTL result.
+ * Performs architectural comparison between
+ * SIWA MiniRV and VCS normalized snapshots.
  */
 public final class SiwaDifferentialComparator {
 
     public enum ComparisonStatus {
 
         MATCH,
-
         MISMATCH,
-
         NOT_COMPARABLE
     }
 
@@ -37,17 +34,10 @@ public final class SiwaDifferentialComparator {
             String miniRvExecutionId,
             String vcsExecutionId,
             ComparisonStatus overallStatus,
-            int matchCount,
-            int mismatchCount,
-            int notComparableCount,
+            long matchCount,
+            long mismatchCount,
+            long notComparableCount,
             List<ComparisonEntry> entries) {
-
-        public DifferentialReport {
-
-            entries =
-                    List.copyOf(
-                            entries);
-        }
     }
 
     private SiwaDifferentialComparator() {
@@ -65,51 +55,67 @@ public final class SiwaDifferentialComparator {
                 vcs,
                 "vcs");
 
-        validateProjects(
+        validateProject(
                 miniRv,
                 vcs);
 
         List<ComparisonEntry> entries =
                 new ArrayList<>();
 
+        compareText(
+                entries,
+                "artifact.authoritativeArtifact",
+                miniRv.authoritativeArtifact(),
+                vcs.authoritativeArtifact(),
+                false,
+                "Artifact identity is unavailable in at least one backend.");
+
+        compareText(
+                entries,
+                "artifact.elfSha256",
+                miniRv.elfSha256(),
+                vcs.elfSha256(),
+                true,
+                "ELF identity is unavailable in at least one backend.");
+
+        compareText(
+                entries,
+                "artifact.binarySha256",
+                miniRv.binarySha256(),
+                vcs.binarySha256(),
+                true,
+                "Binary identity is unavailable in at least one backend.");
+
         compareUnsigned32(
                 entries,
                 "pc",
                 miniRv.pc(),
-                vcs.pc(),
-                null);
+                vcs.pc());
 
         compareUnsigned32(
                 entries,
                 "lastInstruction",
                 miniRv.lastInstruction(),
-                vcs.lastInstruction(),
-                null);
+                vcs.lastInstruction());
 
         compareBoolean(
                 entries,
                 "trapPending",
                 miniRv.trapPending(),
-                vcs.trapPending(),
-                null);
+                vcs.trapPending());
 
         compareRetiredInstructions(
                 entries,
                 miniRv,
                 vcs);
 
-        /*
-         * MiniRV increments mtime according to functional backend
-         * execution events. VCS/RTL timing must not be assumed to
-         * have equivalent semantics.
-         */
         entries.add(
                 new ComparisonEntry(
                         "mtime",
                         ComparisonStatus.NOT_COMPARABLE,
-                        formatLong(
+                        formatDecimal(
                                 miniRv.mtime()),
-                        formatLong(
+                        formatDecimal(
                                 vcs.mtime()),
                         "Functional MiniRV timing is not assumed "
                                 + "to be equivalent to RTL timing."));
@@ -124,36 +130,48 @@ public final class SiwaDifferentialComparator {
                 miniRv,
                 vcs);
 
-        int matches =
-                count(
-                        entries,
-                        ComparisonStatus.MATCH);
+        long matchCount =
+                entries
+                        .stream()
+                        .filter(
+                                entry ->
+                                        entry.status()
+                                                == ComparisonStatus.MATCH)
+                        .count();
 
-        int mismatches =
-                count(
-                        entries,
-                        ComparisonStatus.MISMATCH);
+        long mismatchCount =
+                entries
+                        .stream()
+                        .filter(
+                                entry ->
+                                        entry.status()
+                                                == ComparisonStatus.MISMATCH)
+                        .count();
 
-        int notComparable =
-                count(
-                        entries,
-                        ComparisonStatus.NOT_COMPARABLE);
+        long notComparableCount =
+                entries
+                        .stream()
+                        .filter(
+                                entry ->
+                                        entry.status()
+                                                == ComparisonStatus.NOT_COMPARABLE)
+                        .count();
 
-        ComparisonStatus overall;
+        ComparisonStatus overallStatus;
 
-        if (mismatches > 0) {
+        if (mismatchCount > 0) {
 
-            overall =
+            overallStatus =
                     ComparisonStatus.MISMATCH;
 
-        } else if (matches > 0) {
+        } else if (matchCount > 0) {
 
-            overall =
+            overallStatus =
                     ComparisonStatus.MATCH;
 
         } else {
 
-            overall =
+            overallStatus =
                     ComparisonStatus.NOT_COMPARABLE;
         }
 
@@ -161,14 +179,15 @@ public final class SiwaDifferentialComparator {
                 miniRv.project(),
                 miniRv.executionId(),
                 vcs.executionId(),
-                overall,
-                matches,
-                mismatches,
-                notComparable,
-                entries);
+                overallStatus,
+                matchCount,
+                mismatchCount,
+                notComparableCount,
+                List.copyOf(
+                        entries));
     }
 
-    private static void validateProjects(
+    private static void validateProject(
             SiwaArchitecturalSnapshot miniRv,
             SiwaArchitecturalSnapshot vcs) {
 
@@ -177,13 +196,134 @@ public final class SiwaDifferentialComparator {
                 vcs.project())) {
 
             throw new IllegalArgumentException(
-                    "Los resultados pertenecen a proyectos "
-                            + "diferentes. MiniRV=`"
+                    "Los resultados pertenecen a proyectos diferentes. "
+                            + "MiniRV=`"
                             + miniRv.project()
                             + "`, VCS=`"
                             + vcs.project()
                             + "`.");
         }
+    }
+
+    private static void compareText(
+            List<ComparisonEntry> entries,
+            String field,
+            String miniRvValue,
+            String vcsValue,
+            boolean ignoreCase,
+            String unavailableNote) {
+
+        if (miniRvValue == null
+                || vcsValue == null) {
+
+            entries.add(
+                    new ComparisonEntry(
+                            field,
+                            ComparisonStatus.NOT_COMPARABLE,
+                            text(
+                                    miniRvValue),
+                            text(
+                                    vcsValue),
+                            unavailableNote));
+
+            return;
+        }
+
+        boolean equal =
+                ignoreCase
+                        ? miniRvValue.equalsIgnoreCase(
+                                vcsValue)
+                        : miniRvValue.equals(
+                                vcsValue);
+
+        entries.add(
+                new ComparisonEntry(
+                        field,
+                        equal
+                                ? ComparisonStatus.MATCH
+                                : ComparisonStatus.MISMATCH,
+                        miniRvValue,
+                        vcsValue,
+                        equal
+                                ? null
+                                : "The backends reference different artifacts."));
+    }
+
+    private static void compareUnsigned32(
+            List<ComparisonEntry> entries,
+            String field,
+            Long miniRvValue,
+            Long vcsValue) {
+
+        if (miniRvValue == null
+                || vcsValue == null) {
+
+            entries.add(
+                    new ComparisonEntry(
+                            field,
+                            ComparisonStatus.NOT_COMPARABLE,
+                            formatUnsigned32(
+                                    miniRvValue),
+                            formatUnsigned32(
+                                    vcsValue),
+                            "Value unavailable in at least one backend."));
+
+            return;
+        }
+
+        long left =
+                miniRvValue
+                        & 0xFFFFFFFFL;
+
+        long right =
+                vcsValue
+                        & 0xFFFFFFFFL;
+
+        entries.add(
+                new ComparisonEntry(
+                        field,
+                        left == right
+                                ? ComparisonStatus.MATCH
+                                : ComparisonStatus.MISMATCH,
+                        formatUnsigned32(
+                                left),
+                        formatUnsigned32(
+                                right),
+                        null));
+    }
+
+    private static void compareBoolean(
+            List<ComparisonEntry> entries,
+            String field,
+            Boolean miniRvValue,
+            Boolean vcsValue) {
+
+        if (miniRvValue == null
+                || vcsValue == null) {
+
+            entries.add(
+                    new ComparisonEntry(
+                            field,
+                            ComparisonStatus.NOT_COMPARABLE,
+                            formatBoolean(
+                                    miniRvValue),
+                            formatBoolean(
+                                    vcsValue),
+                            "Value unavailable in at least one backend."));
+
+            return;
+        }
+
+        entries.add(
+                new ComparisonEntry(
+                        field,
+                        miniRvValue.equals(
+                                vcsValue)
+                                        ? ComparisonStatus.MATCH
+                                        : ComparisonStatus.MISMATCH,
+                        miniRvValue.toString(),
+                        vcsValue.toString(),
+                        null));
     }
 
     private static void compareRetiredInstructions(
@@ -198,12 +338,11 @@ public final class SiwaDifferentialComparator {
                     new ComparisonEntry(
                             "retiredInstructions",
                             ComparisonStatus.NOT_COMPARABLE,
-                            formatLong(
+                            formatDecimal(
                                     miniRv.retiredInstructions()),
-                            formatLong(
+                            formatDecimal(
                                     vcs.retiredInstructions()),
-                            "At least one backend did not provide "
-                                    + "a retired-instruction count."));
+                            "Value unavailable in at least one backend."));
 
             return;
         }
@@ -219,23 +358,33 @@ public final class SiwaDifferentialComparator {
                     new ComparisonEntry(
                             "retiredInstructions",
                             ComparisonStatus.NOT_COMPARABLE,
-                            formatLong(
+                            formatDecimal(
                                     miniRv.retiredInstructions()),
-                            formatLong(
+                            formatDecimal(
                                     vcs.retiredInstructions()),
                             "Retired instructions are compared only "
-                                    + "when both backends report the same "
-                                    + "stop reason."));
+                                    + "when both backends report the same stop reason."));
 
             return;
         }
 
-        compareLong(
-                entries,
-                "retiredInstructions",
-                miniRv.retiredInstructions(),
-                vcs.retiredInstructions(),
-                null);
+        long left =
+                miniRv.retiredInstructions();
+
+        long right =
+                vcs.retiredInstructions();
+
+        entries.add(
+                new ComparisonEntry(
+                        "retiredInstructions",
+                        left == right
+                                ? ComparisonStatus.MATCH
+                                : ComparisonStatus.MISMATCH,
+                        Long.toString(
+                                left),
+                        Long.toString(
+                                right),
+                        null));
     }
 
     private static void compareRegisters(
@@ -262,8 +411,7 @@ public final class SiwaDifferentialComparator {
                     vcs
                             .registers()
                             .get(
-                                    name),
-                    null);
+                                    name));
         }
     }
 
@@ -273,8 +421,7 @@ public final class SiwaDifferentialComparator {
             SiwaArchitecturalSnapshot vcs) {
 
         Set<String> names =
-                new TreeSet<>(
-                        Comparator.naturalOrder());
+                new TreeSet<>();
 
         names.addAll(
                 miniRv
@@ -300,147 +447,11 @@ public final class SiwaDifferentialComparator {
                     vcs
                             .csrs()
                             .get(
-                                    name),
-                    null);
+                                    name));
         }
     }
 
-    private static void compareUnsigned32(
-            List<ComparisonEntry> entries,
-            String field,
-            Long miniRv,
-            Long vcs,
-            String note) {
-
-        if (miniRv == null
-                || vcs == null) {
-
-            entries.add(
-                    new ComparisonEntry(
-                            field,
-                            ComparisonStatus.NOT_COMPARABLE,
-                            formatUnsigned32(
-                                    miniRv),
-                            formatUnsigned32(
-                                    vcs),
-                            note == null
-                                    ? "Value unavailable in at least one backend."
-                                    : note));
-
-            return;
-        }
-
-        ComparisonStatus status =
-                Long.compareUnsigned(
-                        miniRv,
-                        vcs) == 0
-                                ? ComparisonStatus.MATCH
-                                : ComparisonStatus.MISMATCH;
-
-        entries.add(
-                new ComparisonEntry(
-                        field,
-                        status,
-                        formatUnsigned32(
-                                miniRv),
-                        formatUnsigned32(
-                                vcs),
-                        note));
-    }
-
-    private static void compareLong(
-            List<ComparisonEntry> entries,
-            String field,
-            Long miniRv,
-            Long vcs,
-            String note) {
-
-        if (miniRv == null
-                || vcs == null) {
-
-            entries.add(
-                    new ComparisonEntry(
-                            field,
-                            ComparisonStatus.NOT_COMPARABLE,
-                            formatLong(
-                                    miniRv),
-                            formatLong(
-                                    vcs),
-                            note));
-
-            return;
-        }
-
-        entries.add(
-                new ComparisonEntry(
-                        field,
-                        miniRv.equals(
-                                vcs)
-                                        ? ComparisonStatus.MATCH
-                                        : ComparisonStatus.MISMATCH,
-                        miniRv.toString(),
-                        vcs.toString(),
-                        note));
-    }
-
-    private static void compareBoolean(
-            List<ComparisonEntry> entries,
-            String field,
-            Boolean miniRv,
-            Boolean vcs,
-            String note) {
-
-        if (miniRv == null
-                || vcs == null) {
-
-            entries.add(
-                    new ComparisonEntry(
-                            field,
-                            ComparisonStatus.NOT_COMPARABLE,
-                            formatBoolean(
-                                    miniRv),
-                            formatBoolean(
-                                    vcs),
-                            note == null
-                                    ? "Value unavailable in at least one backend."
-                                    : note));
-
-            return;
-        }
-
-        entries.add(
-                new ComparisonEntry(
-                        field,
-                        miniRv.equals(
-                                vcs)
-                                        ? ComparisonStatus.MATCH
-                                        : ComparisonStatus.MISMATCH,
-                        miniRv.toString(),
-                        vcs.toString(),
-                        note));
-    }
-
-    private static int count(
-            List<ComparisonEntry> entries,
-            ComparisonStatus status) {
-
-        int count =
-                0;
-
-        for (ComparisonEntry entry
-                : entries) {
-
-            if (entry.status()
-                    == status) {
-
-                count++;
-            }
-        }
-
-        return count;
-    }
-
-    public static String formatUnsigned32(
+    private static String formatUnsigned32(
             Long value) {
 
         if (value == null) {
@@ -454,12 +465,13 @@ public final class SiwaDifferentialComparator {
                         & 0xFFFFFFFFL);
     }
 
-    private static String formatLong(
+    private static String formatDecimal(
             Long value) {
 
         return value == null
                 ? "UNKNOWN"
-                : value.toString();
+                : Long.toString(
+                        value);
     }
 
     private static String formatBoolean(
@@ -468,5 +480,14 @@ public final class SiwaDifferentialComparator {
         return value == null
                 ? "UNKNOWN"
                 : value.toString();
+    }
+
+    private static String text(
+            String value) {
+
+        return value == null
+                || value.isBlank()
+                        ? "UNKNOWN"
+                        : value;
     }
 }

@@ -32,12 +32,8 @@ import com.google.gson.GsonBuilder;
  * Creates a manually transferable package for the
  * SIWA VCS/RTL reference environment.
  *
- * IMPORTANT:
- *
- * - This class does NOT launch VCS.
- * - This class does NOT use SSH.
- * - This class does NOT export RTL or Verification sources.
- * - program.elf remains the authoritative executable.
+ * This class does not launch VCS, use SSH or export
+ * private RTL/Verification sources.
  */
 public final class SiwaVcsPackageExporter {
 
@@ -194,6 +190,7 @@ public final class SiwaVcsPackageExporter {
                 packageDirectory
                         .getFileName()
                         .toString(),
+                artifacts,
                 resultTemplateFile);
 
         return new ExportResult(
@@ -327,10 +324,6 @@ public final class SiwaVcsPackageExporter {
                 "executionId",
                 executionId);
 
-        /*
-         * Include the local UTC offset so that the
-         * exported request has an unambiguous timestamp.
-         */
         root.put(
                 "generatedAt",
                 OffsetDateTime
@@ -340,6 +333,11 @@ public final class SiwaVcsPackageExporter {
         root.put(
                 "authoritativeArtifact",
                 "program.elf");
+
+        root.put(
+                "artifactIdentity",
+                createArtifactIdentity(
+                        artifacts));
 
         Map<String, Object> architecture =
                 new LinkedHashMap<>();
@@ -412,6 +410,9 @@ public final class SiwaVcsPackageExporter {
         notes.add(
                 "Transfer to the VCS environment is manual.");
 
+        notes.add(
+                "artifactIdentity must be preserved in the returned VCS result.");
+
         root.put(
                 "notes",
                 notes);
@@ -426,6 +427,7 @@ public final class SiwaVcsPackageExporter {
     private static void writeResultTemplate(
             IProject project,
             String executionId,
+            List<ArtifactInfo> artifacts,
             Path destination)
             throws IOException {
 
@@ -451,6 +453,15 @@ public final class SiwaVcsPackageExporter {
         root.put(
                 "executionId",
                 executionId);
+
+        /*
+         * This block must remain unchanged when the
+         * VCS environment fills the architectural result.
+         */
+        root.put(
+                "artifactIdentity",
+                createArtifactIdentity(
+                        artifacts));
 
         root.put(
                 "status",
@@ -531,7 +542,8 @@ public final class SiwaVcsPackageExporter {
              index++) {
 
             registers.put(
-                    "x" + index,
+                    "x"
+                            + index,
                     null);
         }
 
@@ -546,17 +558,63 @@ public final class SiwaVcsPackageExporter {
                 StandardCharsets.UTF_8);
     }
 
-    /**
-     * Generates a compact local identifier used only
-     * for naming the export directory.
-     *
-     * Example:
-     *
-     * 20261011-103500
-     *
-     * The timezone-aware timestamp is stored separately
-     * in generatedAt inside siwa-vcs-request.json.
-     */
+    private static Map<String, String> createArtifactIdentity(
+            List<ArtifactInfo> artifacts)
+            throws IOException {
+
+        ArtifactInfo elf =
+                findArtifact(
+                        artifacts,
+                        "elf");
+
+        ArtifactInfo binary =
+                findArtifact(
+                        artifacts,
+                        "binary");
+
+        if (elf == null
+                || binary == null) {
+
+            throw new IOException(
+                    "No fue posible construir la identidad "
+                            + "de los artefactos VCS.");
+        }
+
+        Map<String, String> identity =
+                new LinkedHashMap<>();
+
+        identity.put(
+                "authoritativeArtifact",
+                "program.elf");
+
+        identity.put(
+                "elfSha256",
+                elf.sha256());
+
+        identity.put(
+                "binarySha256",
+                binary.sha256());
+
+        return identity;
+    }
+
+    private static ArtifactInfo findArtifact(
+            List<ArtifactInfo> artifacts,
+            String logicalName) {
+
+        for (ArtifactInfo artifact
+                : artifacts) {
+
+            if (logicalName.equals(
+                    artifact.logicalName())) {
+
+                return artifact;
+            }
+        }
+
+        return null;
+    }
+
     private static String createExecutionId() {
 
         return LocalDateTime
