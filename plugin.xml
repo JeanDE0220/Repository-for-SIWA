@@ -184,6 +184,16 @@
 
 
       <!-- =================================================== -->
+      <!-- BACKEND DIFFERENTIAL COMPARISON                     -->
+      <!-- =================================================== -->
+
+      <command
+            id="cr.ac.tec.siwa.eclipse.command.compareBackends"
+            name="Comparar SIWA MiniRV con VCS">
+      </command>
+
+
+      <!-- =================================================== -->
       <!-- ASSEMBLY                                            -->
       <!-- =================================================== -->
 
@@ -300,6 +310,16 @@
       <handler
             class="cr.ac.tec.siwa.eclipse.ui.ImportSiwaVcsResultHandler"
             commandId="cr.ac.tec.siwa.eclipse.command.importVcsResult">
+      </handler>
+
+
+      <!-- =================================================== -->
+      <!-- BACKEND DIFFERENTIAL COMPARISON HANDLER             -->
+      <!-- =================================================== -->
+
+      <handler
+            class="cr.ac.tec.siwa.eclipse.ui.CompareSiwaBackendsHandler"
+            commandId="cr.ac.tec.siwa.eclipse.command.compareBackends">
       </handler>
 
 
@@ -702,6 +722,44 @@
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.importVcsResult"
                   label="Importar resultado VCS"
+                  style="push">
+
+               <visibleWhen>
+
+                  <with
+                        variable="selection">
+
+                     <iterate
+                           ifEmpty="false"
+                           operator="and">
+
+                        <test
+                              property="org.eclipse.core.resources.projectNature"
+                              value="cr.ac.tec.siwa.eclipse.siwaNature">
+                        </test>
+
+                     </iterate>
+
+                  </with>
+
+               </visibleWhen>
+
+            </command>
+
+
+            <separator
+                  name="cr.ac.tec.siwa.eclipse.menu.separator.differential"
+                  visible="true">
+            </separator>
+
+
+            <!-- ================================================= -->
+            <!-- BACKEND DIFFERENTIAL COMPARISON                   -->
+            <!-- ================================================= -->
+
+            <command
+                  commandId="cr.ac.tec.siwa.eclipse.command.compareBackends"
+                  label="Comparar SIWA MiniRV con VCS"
                   style="push">
 
                <visibleWhen>
