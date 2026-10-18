@@ -2,8 +2,6 @@
 
 package cr.ac.tec.siwa.eclipse.ui;
 
-import java.io.IOException;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -27,22 +25,23 @@ import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.swt.widgets.FileDialog;
 import org.eclipse.swt.widgets.Shell;
 
-import org.eclipse.ui.handlers.HandlerUtil;
-
 import org.eclipse.ui.console.MessageConsole;
 import org.eclipse.ui.console.MessageConsoleStream;
+
+import org.eclipse.ui.handlers.HandlerUtil;
 
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaArchitecturalSnapshot;
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaArchitecturalSnapshotReader;
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialComparator;
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialComparator.ComparisonEntry;
+import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialComparator.ComparisonStatus;
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialComparator.DifferentialReport;
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialConsole;
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialReportWriter;
 
 /**
- * Compares the latest real SIWA MiniRV architectural
- * snapshot with a VCS/RTL result.
+ * Compares the latest SIWA MiniRV architectural snapshot
+ * with a manually selected VCS/RTL result.
  */
 public final class CompareSiwaBackendsHandler
         extends AbstractHandler {
@@ -56,20 +55,19 @@ public final class CompareSiwaBackendsHandler
                 resolveProject(
                         event);
 
+        Shell shell =
+                HandlerUtil.getActiveShell(
+                        event);
+
         if (project == null) {
 
             MessageDialog.openError(
-                    HandlerUtil.getActiveShell(
-                            event),
+                    shell,
                     "SIWA Differential",
                     "Seleccione un proyecto SIWA.");
 
             return null;
         }
-
-        Shell shell =
-                HandlerUtil.getActiveShell(
-                        event);
 
         Path miniRvFile =
                 resolveLatestMiniRvSnapshot(
@@ -83,9 +81,9 @@ public final class CompareSiwaBackendsHandler
                     shell,
                     "SIWA Differential",
                     "No existe un snapshot arquitectónico "
-                            + "de SIWA MiniRV.\n\n"
-                            + "Ejecute primero el proyecto con "
-                            + "`Ejecutar con SIWA MiniRV`.");
+                            + "de SIWA MiniRV para el proyecto.\n\n"
+                            + "Ejecute primero:\n"
+                            + "SIWA -> Ejecutar con SIWA MiniRV");
 
             return null;
         }
@@ -164,10 +162,15 @@ public final class CompareSiwaBackendsHandler
                                     miniRv,
                                     vcs);
 
-                            validateSelectedProject(
+                            validateProject(
                                     project,
                                     miniRv,
-                                    vcs);
+                                    "MiniRV");
+
+                            validateProject(
+                                    project,
+                                    vcs,
+                                    "VCS");
 
                             DifferentialReport report =
                                     SiwaDifferentialComparator
@@ -189,23 +192,16 @@ public final class CompareSiwaBackendsHandler
                             for (ComparisonEntry entry
                                     : report.entries()) {
 
-                                String comparisonLine =
+                                stream.println(
                                         String.format(
-                                                "%-28s %-16s MiniRV=%-12s VCS=%s",
+                                                "%-30s %-16s MiniRV=%-12s VCS=%s",
                                                 entry.field(),
                                                 entry.status(),
                                                 entry.miniRvValue(),
-                                                entry.vcsValue());
-
-                                stream.println(
-                                        comparisonLine);
+                                                entry.vcsValue()));
 
                                 if (entry.note() != null
-                                        && !entry.note().isBlank()
-                                        && entry.status()
-                                                == SiwaDifferentialComparator
-                                                        .ComparisonStatus
-                                                        .NOT_COMPARABLE) {
+                                        && !entry.note().isBlank()) {
 
                                     stream.println(
                                             "  Nota: "
@@ -252,23 +248,9 @@ public final class CompareSiwaBackendsHandler
                                     "  "
                                             + reportFile);
 
-                            if (report.mismatchCount()
-                                    == 0) {
-
-                                stream.println();
-
-                                stream.println(
-                                        "[OK] No se detectaron diferencias "
-                                                + "arquitectónicas comparables.");
-
-                            } else {
-
-                                stream.println();
-
-                                stream.println(
-                                        "[MISMATCH] Se detectaron diferencias "
-                                                + "arquitectónicas.");
-                            }
+                            printOverallResult(
+                                    stream,
+                                    report.overallStatus());
 
                             stream.println(
                                     "============================================================");
@@ -298,11 +280,12 @@ public final class CompareSiwaBackendsHandler
 
                                 stream.close();
 
-                            } catch (IOException exception) {
+                            } catch (java.io.IOException exception) {
 
                                 /*
-                                 * Console shutdown must not replace
-                                 * the differential-comparison result.
+                                 * The comparison is already finished.
+                                 * A failure while closing the Eclipse console
+                                 * must not change the comparison result.
                                  */
                             }
                         }
@@ -317,88 +300,82 @@ public final class CompareSiwaBackendsHandler
         return null;
     }
 
-    /**
-     * Resolves the stable latest MiniRV snapshot generated
-     * by a real backend execution.
-     */
-    private static Path resolveLatestMiniRvSnapshot(
-            IProject project) {
+    private static void printOverallResult(
+            MessageConsoleStream stream,
+            ComparisonStatus status) {
 
-        if (project == null
-                || project.getLocation() == null) {
+        stream.println();
 
-            return null;
+        if (status
+                == ComparisonStatus.MATCH) {
+
+            stream.println(
+                    "[OK] No se detectaron diferencias "
+                            + "arquitectónicas comparables.");
+
+            return;
         }
 
-        return project
-                .getLocation()
-                .toFile()
-                .toPath()
-                .resolve(".siwa")
-                .resolve("minirv")
-                .resolve("latest")
-                .resolve("siwa-minirv-result.json")
-                .toAbsolutePath()
-                .normalize();
+        if (status
+                == ComparisonStatus.MISMATCH) {
+
+            stream.println(
+                    "[MISMATCH] Se detectaron diferencias "
+                            + "en la correspondencia o en el "
+                            + "estado arquitectónico.");
+
+            return;
+        }
+
+        stream.println(
+                "[NOT_COMPARABLE] No fue posible establecer "
+                        + "correspondencia suficiente para comparar "
+                        + "el estado arquitectónico.");
     }
 
     private static void validateExpectedSchemas(
             SiwaArchitecturalSnapshot miniRv,
             SiwaArchitecturalSnapshot vcs) {
 
-        if (!SiwaArchitecturalSnapshotReader
-                .MINIRV_SCHEMA
+        if (!SiwaArchitecturalSnapshotReader.MINIRV_SCHEMA
                 .equals(
                         miniRv.schema())) {
 
             throw new IllegalArgumentException(
-                    "El snapshot MiniRV automático debe usar schema "
+                    "El snapshot automático debe usar schema "
                             + "`siwa-minirv-result`.");
         }
 
-        if (!SiwaArchitecturalSnapshotReader
-                .VCS_SCHEMA
+        if (!SiwaArchitecturalSnapshotReader.VCS_SCHEMA
                 .equals(
                         vcs.schema())) {
 
             throw new IllegalArgumentException(
-                    "El resultado VCS debe usar schema "
+                    "El resultado seleccionado debe usar schema "
                             + "`siwa-vcs-result`.");
         }
     }
 
-    /**
-     * Ensures that both results belong to the project
-     * from which the command was invoked.
-     */
-    private static void validateSelectedProject(
+    private static void validateProject(
             IProject project,
-            SiwaArchitecturalSnapshot miniRv,
-            SiwaArchitecturalSnapshot vcs) {
+            SiwaArchitecturalSnapshot snapshot,
+            String backendName) {
 
-        if (!project
-                .getName()
-                .equals(
-                        miniRv.project())) {
-
-            throw new IllegalArgumentException(
-                    "El snapshot MiniRV pertenece al proyecto `"
-                            + miniRv.project()
-                            + "` y no al proyecto seleccionado `"
-                            + project.getName()
-                            + "`.");
-        }
-
-        if (!project
-                .getName()
-                .equals(
-                        vcs.project())) {
+        if (snapshot.project() == null
+                || !project
+                        .getName()
+                        .equals(
+                                snapshot.project())) {
 
             throw new IllegalArgumentException(
-                    "El resultado VCS pertenece al proyecto `"
-                            + vcs.project()
-                            + "` y no al proyecto seleccionado `"
+                    "El resultado "
+                            + backendName
+                            + " no pertenece al proyecto seleccionado. "
+                            + "Proyecto Eclipse=`"
                             + project.getName()
+                            + "`, resultado=`"
+                            + text(
+                                    snapshot.project())
                             + "`.");
         }
     }
@@ -439,6 +416,27 @@ public final class CompareSiwaBackendsHandler
         stream.println();
     }
 
+    private static Path resolveLatestMiniRvSnapshot(
+            IProject project) {
+
+        if (project == null
+                || project.getLocation() == null) {
+
+            return null;
+        }
+
+        return project
+                .getLocation()
+                .toFile()
+                .toPath()
+                .resolve(".siwa")
+                .resolve("minirv")
+                .resolve("latest")
+                .resolve("siwa-minirv-result.json")
+                .toAbsolutePath()
+                .normalize();
+    }
+
     private static String text(
             String value) {
 
@@ -448,10 +446,6 @@ public final class CompareSiwaBackendsHandler
                         : value;
     }
 
-    /**
-     * Only the VCS result is selected manually.
-     * MiniRV is resolved automatically.
-     */
     private static Path selectJson(
             Shell shell,
             String title) {
