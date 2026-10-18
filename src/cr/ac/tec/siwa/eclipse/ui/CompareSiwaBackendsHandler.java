@@ -3,6 +3,8 @@
 package cr.ac.tec.siwa.eclipse.ui;
 
 import java.io.IOException;
+
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import org.eclipse.core.commands.AbstractHandler;
@@ -39,8 +41,8 @@ import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialConsole;
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialReportWriter;
 
 /**
- * Compares a SIWA MiniRV architectural snapshot
- * with a VCS/RTL result.
+ * Compares the latest real SIWA MiniRV architectural
+ * snapshot with a VCS/RTL result.
  */
 public final class CompareSiwaBackendsHandler
         extends AbstractHandler {
@@ -70,11 +72,20 @@ public final class CompareSiwaBackendsHandler
                         event);
 
         Path miniRvFile =
-                selectJson(
-                        shell,
-                        "Seleccione resultado SIWA MiniRV");
+                resolveLatestMiniRvSnapshot(
+                        project);
 
-        if (miniRvFile == null) {
+        if (miniRvFile == null
+                || !Files.isRegularFile(
+                        miniRvFile)) {
+
+            MessageDialog.openWarning(
+                    shell,
+                    "SIWA Differential",
+                    "No existe un snapshot arquitectónico "
+                            + "de SIWA MiniRV.\n\n"
+                            + "Ejecute primero el proyecto con "
+                            + "`Ejecutar con SIWA MiniRV`.");
 
             return null;
         }
@@ -121,44 +132,49 @@ public final class CompareSiwaBackendsHandler
 
                             stream.println();
 
-                            /*
-                             * Read the normalized MiniRV snapshot.
-                             */
+                            stream.println(
+                                    "Snapshot MiniRV automático:");
+
+                            stream.println(
+                                    "  "
+                                            + miniRvFile);
+
+                            stream.println();
+
+                            stream.println(
+                                    "Resultado VCS:");
+
+                            stream.println(
+                                    "  "
+                                            + vcsFile);
+
+                            stream.println();
+
                             SiwaArchitecturalSnapshot miniRv =
                                     SiwaArchitecturalSnapshotReader
                                             .read(
                                                     miniRvFile);
 
-                            /*
-                             * Read the normalized VCS result.
-                             */
                             SiwaArchitecturalSnapshot vcs =
                                     SiwaArchitecturalSnapshotReader
                                             .read(
                                                     vcsFile);
 
-                            /*
-                             * Ensure that the first file is really
-                             * a MiniRV result and the second one is
-                             * a VCS result.
-                             */
                             validateExpectedSchemas(
                                     miniRv,
                                     vcs);
 
-                            /*
-                             * Compare both architectural states.
-                             */
+                            validateSelectedProject(
+                                    project,
+                                    miniRv,
+                                    vcs);
+
                             DifferentialReport report =
                                     SiwaDifferentialComparator
                                             .compare(
                                                     miniRv,
                                                     vcs);
 
-                            /*
-                             * Print identification information for
-                             * both snapshots.
-                             */
                             printSnapshotInfo(
                                     stream,
                                     miniRv,
@@ -170,11 +186,6 @@ public final class CompareSiwaBackendsHandler
                             stream.println(
                                     "----------");
 
-                            /*
-                             * MessageConsoleStream does not provide
-                             * printf(), so each line is formatted
-                             * first and then printed with println().
-                             */
                             for (ComparisonEntry entry
                                     : report.entries()) {
 
@@ -202,9 +213,6 @@ public final class CompareSiwaBackendsHandler
                                 }
                             }
 
-                            /*
-                             * Persist a structured JSON report.
-                             */
                             Path reportFile =
                                     SiwaDifferentialReportWriter
                                             .write(
@@ -244,11 +252,6 @@ public final class CompareSiwaBackendsHandler
                                     "  "
                                             + reportFile);
 
-                            /*
-                             * A report may contain NOT_COMPARABLE
-                             * fields without being considered a
-                             * differential failure.
-                             */
                             if (report.mismatchCount()
                                     == 0) {
 
@@ -270,10 +273,6 @@ public final class CompareSiwaBackendsHandler
                             stream.println(
                                     "============================================================");
 
-                            /*
-                             * Refresh the Eclipse workspace so the
-                             * generated report becomes visible.
-                             */
                             project.refreshLocal(
                                     IResource.DEPTH_INFINITE,
                                     monitor);
@@ -295,11 +294,6 @@ public final class CompareSiwaBackendsHandler
 
                         } finally {
 
-                            /*
-                             * MessageConsoleStream.close() may throw
-                             * IOException, so the close operation must
-                             * be handled explicitly.
-                             */
                             try {
 
                                 stream.close();
@@ -307,11 +301,8 @@ public final class CompareSiwaBackendsHandler
                             } catch (IOException exception) {
 
                                 /*
-                                 * A console-close failure must not
-                                 * replace the actual comparison result.
-                                 *
-                                 * The comparison job has already
-                                 * completed its main work at this point.
+                                 * Console shutdown must not replace
+                                 * the differential-comparison result.
                                  */
                             }
                         }
@@ -327,9 +318,30 @@ public final class CompareSiwaBackendsHandler
     }
 
     /**
-     * Ensures that the two selected files have the
-     * expected backend-specific schemas.
+     * Resolves the stable latest MiniRV snapshot generated
+     * by a real backend execution.
      */
+    private static Path resolveLatestMiniRvSnapshot(
+            IProject project) {
+
+        if (project == null
+                || project.getLocation() == null) {
+
+            return null;
+        }
+
+        return project
+                .getLocation()
+                .toFile()
+                .toPath()
+                .resolve(".siwa")
+                .resolve("minirv")
+                .resolve("latest")
+                .resolve("siwa-minirv-result.json")
+                .toAbsolutePath()
+                .normalize();
+    }
+
     private static void validateExpectedSchemas(
             SiwaArchitecturalSnapshot miniRv,
             SiwaArchitecturalSnapshot vcs) {
@@ -340,7 +352,7 @@ public final class CompareSiwaBackendsHandler
                         miniRv.schema())) {
 
             throw new IllegalArgumentException(
-                    "El primer archivo debe usar schema "
+                    "El snapshot MiniRV automático debe usar schema "
                             + "`siwa-minirv-result`.");
         }
 
@@ -350,15 +362,47 @@ public final class CompareSiwaBackendsHandler
                         vcs.schema())) {
 
             throw new IllegalArgumentException(
-                    "El segundo archivo debe usar schema "
+                    "El resultado VCS debe usar schema "
                             + "`siwa-vcs-result`.");
         }
     }
 
     /**
-     * Prints identification information for the
-     * two backend results being compared.
+     * Ensures that both results belong to the project
+     * from which the command was invoked.
      */
+    private static void validateSelectedProject(
+            IProject project,
+            SiwaArchitecturalSnapshot miniRv,
+            SiwaArchitecturalSnapshot vcs) {
+
+        if (!project
+                .getName()
+                .equals(
+                        miniRv.project())) {
+
+            throw new IllegalArgumentException(
+                    "El snapshot MiniRV pertenece al proyecto `"
+                            + miniRv.project()
+                            + "` y no al proyecto seleccionado `"
+                            + project.getName()
+                            + "`.");
+        }
+
+        if (!project
+                .getName()
+                .equals(
+                        vcs.project())) {
+
+            throw new IllegalArgumentException(
+                    "El resultado VCS pertenece al proyecto `"
+                            + vcs.project()
+                            + "` y no al proyecto seleccionado `"
+                            + project.getName()
+                            + "`.");
+        }
+    }
+
     private static void printSnapshotInfo(
             MessageConsoleStream stream,
             SiwaArchitecturalSnapshot miniRv,
@@ -395,10 +439,6 @@ public final class CompareSiwaBackendsHandler
         stream.println();
     }
 
-    /**
-     * Returns a user-visible value while preserving
-     * unknown backend information explicitly.
-     */
     private static String text(
             String value) {
 
@@ -409,7 +449,8 @@ public final class CompareSiwaBackendsHandler
     }
 
     /**
-     * Opens a JSON file-selection dialog.
+     * Only the VCS result is selected manually.
+     * MiniRV is resolved automatically.
      */
     private static Path selectJson(
             Shell shell,
@@ -450,10 +491,6 @@ public final class CompareSiwaBackendsHandler
                 .normalize();
     }
 
-    /**
-     * Resolves the currently selected Eclipse resource
-     * to its containing project.
-     */
     private static IProject resolveProject(
             ExecutionEvent event) {
 

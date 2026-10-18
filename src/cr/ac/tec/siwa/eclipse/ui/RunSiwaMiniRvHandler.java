@@ -47,6 +47,9 @@ import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionException;
 import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionResult;
 import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionSession;
 
+import cr.ac.tec.siwa.eclipse.execution.differential.SiwaMiniRvSnapshotWriter;
+import cr.ac.tec.siwa.eclipse.execution.differential.SiwaMiniRvSnapshotWriter.SnapshotPaths;
+
 import cr.ac.tec.siwa.eclipse.execution.minirv.SiwaMiniRvBackend;
 import cr.ac.tec.siwa.eclipse.execution.minirv.SiwaMiniRvSession;
 import cr.ac.tec.siwa.eclipse.execution.minirv.SiwaMiniRvSession.NativeState;
@@ -55,10 +58,9 @@ import cr.ac.tec.siwa.eclipse.execution.minirv.SiwaMiniRvSession.NativeState;
  * Executes the selected SIWA project using
  * the native SIWA MiniRV backend.
  *
- * Stage 20.15-G implements bounded execution.
- *
- * Interactive pause, continue and breakpoints
- * belong to Stage 20.15-H.
+ * After execution, the architectural state is
+ * persisted so it can be used by the differential
+ * comparison subsystem.
  */
 public final class RunSiwaMiniRvHandler
         extends AbstractHandler {
@@ -226,6 +228,7 @@ public final class RunSiwaMiniRvHandler
                                         stream,
                                         "");
                             }
+
                             try (SiwaExecutionSession session =
                                     backend.prepare(
                                             preparation.request())) {
@@ -242,6 +245,10 @@ public final class RunSiwaMiniRvHandler
                                         stream,
                                         "Ejecutando segmento acotado...");
 
+                                /*
+                                 * Execute the program through the
+                                 * common SIWA execution abstraction.
+                                 */
                                 SiwaExecutionResult result =
                                         session.run();
 
@@ -250,12 +257,60 @@ public final class RunSiwaMiniRvHandler
                                         result,
                                         session);
 
+                                /*
+                                 * Read the complete architectural
+                                 * register state while the session
+                                 * remains active.
+                                 */
                                 Map<Integer, Long> registers =
                                         session.readRegisters();
 
                                 writeRegisters(
                                         stream,
                                         registers);
+
+                                /*
+                                 * Persist the real MiniRV state.
+                                 *
+                                 * The snapshot must be created before
+                                 * leaving this try-with-resources block
+                                 * because CSR values are queried through
+                                 * the still-active native session.
+                                 */
+                                if (session
+                                        instanceof SiwaMiniRvSession miniRvSession) {
+
+                                    SnapshotPaths snapshot =
+                                            SiwaMiniRvSnapshotWriter
+                                                    .write(
+                                                            project,
+                                                            miniRvSession,
+                                                            registers);
+
+                                    writeLine(
+                                            stream,
+                                            "");
+
+                                    writeLine(
+                                            stream,
+                                            "Snapshot arquitectónico MiniRV:");
+
+                                    writeLine(
+                                            stream,
+                                            "  "
+                                                    + snapshot
+                                                            .snapshotFile());
+
+                                    writeLine(
+                                            stream,
+                                            "Último snapshot:");
+
+                                    writeLine(
+                                            stream,
+                                            "  "
+                                                    + snapshot
+                                                            .latestFile());
+                                }
 
                                 writeLine(
                                         stream,
@@ -323,6 +378,10 @@ public final class RunSiwaMiniRvHandler
         return null;
     }
 
+    /**
+     * Resolves the executable artifacts generated
+     * for the selected SIWA project.
+     */
     private static SiwaExecutableArtifacts
             resolveArtifacts(
                     IProject project)
@@ -366,6 +425,10 @@ public final class RunSiwaMiniRvHandler
                 .build();
     }
 
+    /**
+     * Prints information about the prepared execution
+     * session and the native MiniRV backend.
+     */
     private static void writeSession(
             MessageConsoleStream stream,
             SiwaExecutionSession session) {
@@ -408,6 +471,10 @@ public final class RunSiwaMiniRvHandler
         }
     }
 
+    /**
+     * Prints the execution result and the native
+     * architectural state returned by MiniRV.
+     */
     private static void writeResult(
             MessageConsoleStream stream,
             SiwaExecutionResult result,
@@ -485,6 +552,9 @@ public final class RunSiwaMiniRvHandler
         }
     }
 
+    /**
+     * Prints all architectural integer registers.
+     */
     private static void writeRegisters(
             MessageConsoleStream stream,
             Map<Integer, Long> registers) {
@@ -539,6 +609,10 @@ public final class RunSiwaMiniRvHandler
         }
     }
 
+    /**
+     * Resolves the project selected in the Eclipse
+     * Project Explorer.
+     */
     private static IProject
             resolveSelectedProject(
                     ExecutionEvent event) {
@@ -569,6 +643,10 @@ public final class RunSiwaMiniRvHandler
         return null;
     }
 
+    /**
+     * Displays an execution error asynchronously
+     * from the Eclipse job thread.
+     */
     private static void showErrorAsync(
             String message) {
 
@@ -585,6 +663,9 @@ public final class RunSiwaMiniRvHandler
                                                 : message));
     }
 
+    /**
+     * Writes one line to the SIWA execution console.
+     */
     private static void writeLine(
             MessageConsoleStream stream,
             String text) {
@@ -595,6 +676,10 @@ public final class RunSiwaMiniRvHandler
                         : text);
     }
 
+    /**
+     * Closes the Eclipse console stream without
+     * altering the execution result if close fails.
+     */
     private static void closeStream(
             MessageConsoleStream stream) {
 
