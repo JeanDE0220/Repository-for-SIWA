@@ -1656,7 +1656,7 @@ siwa_minirv_core_step(
     }
 
     /*
-     * Stage 20.15-E intercepts SIWA bus/peripheral LOAD/STORE operations
+     * Current implementation intercepts SIWA bus/peripheral LOAD/STORE operations
      * before mini-rv32ima sees them. Local DATA accesses continue through
      * the explicit Stage 20.15-C validation and then execute upstream.
      */
@@ -3169,7 +3169,7 @@ siwa_minirv_core_self_test(
     }
 
     /*
-     * Stage 20.15-E endpoint decoding.
+     * SIWA endpoint decoding.
      */
 
     if (siwa_minirv_peripherals_decode(
@@ -3572,8 +3572,8 @@ siwa_minirv_core_self_test(
 
     fprintf(
         output,
-        "NOTE: stage 20.15-E adds functional SPI, UART transport and "
-        "Self-FETCH endpoint behavior while preserving the validated "
+        "NOTE: Functional SPI, UART transport and Self-FETCH endpoint behavior "
+        "while preserving the validated "
         "CSR/timer model. Peripheral timing is not RTL cycle accurate.\n");
 
     siwa_minirv_core_destroy(

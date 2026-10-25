@@ -7,7 +7,7 @@
 #include "siwa_minirv_memory.h"
 
 /*
- * Stage 20.15-E: current single-core SIWA bus/endpoints.
+ * Current single-core SIWA bus/endpoints implementation.
  *
  * The current RTL uses address bits [25:23] as the bus destination
  * selector. For CORE_NUMBER=0:

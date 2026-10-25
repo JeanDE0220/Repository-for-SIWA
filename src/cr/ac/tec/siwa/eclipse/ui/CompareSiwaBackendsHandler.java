@@ -32,16 +32,25 @@ import org.eclipse.ui.handlers.HandlerUtil;
 
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaArchitecturalSnapshot;
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaArchitecturalSnapshotReader;
+
+import cr.ac.tec.siwa.eclipse.execution.differential.SiwaComparisonContractValidator;
+import cr.ac.tec.siwa.eclipse.execution.differential.SiwaComparisonContractValidator.ValidationEntry;
+import cr.ac.tec.siwa.eclipse.execution.differential.SiwaComparisonContractValidator.ValidationResult;
+
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialComparator;
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialComparator.ComparisonEntry;
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialComparator.ComparisonStatus;
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialComparator.DifferentialReport;
+
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialConsole;
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialReportWriter;
 
 /**
  * Compares the latest SIWA MiniRV architectural snapshot
  * with a manually selected VCS/RTL result.
+ *
+ * Modern VCS results are validated against the MiniRV
+ * comparison contract before architectural state is compared.
  */
 public final class CompareSiwaBackendsHandler
         extends AbstractHandler {
@@ -172,6 +181,25 @@ public final class CompareSiwaBackendsHandler
                                     vcs,
                                     "VCS");
 
+                            ValidationResult contract =
+                                    SiwaComparisonContractValidator
+                                            .validate(
+                                                    miniRvFile,
+                                                    vcsFile);
+
+                            printContractValidation(
+                                    stream,
+                                    contract);
+
+                            if (!contract.safeToProceed()) {
+
+                                throw new IllegalArgumentException(
+                                        "El resultado VCS no cumple "
+                                                + "el contrato de comparación. "
+                                                + "La comparación arquitectónica "
+                                                + "fue bloqueada.");
+                            }
+
                             DifferentialReport report =
                                     SiwaDifferentialComparator
                                             .compare(
@@ -269,6 +297,9 @@ public final class CompareSiwaBackendsHandler
                                     "[ERROR] "
                                             + exception.getMessage());
 
+                            stream.println(
+                                    "============================================================");
+
                             return Status.error(
                                     "No fue posible realizar "
                                             + "la comparación diferencial.",
@@ -283,9 +314,8 @@ public final class CompareSiwaBackendsHandler
                             } catch (java.io.IOException exception) {
 
                                 /*
-                                 * The comparison is already finished.
-                                 * A failure while closing the Eclipse console
-                                 * must not change the comparison result.
+                                 * Closing the Eclipse console must not
+                                 * change the comparison result.
                                  */
                             }
                         }
@@ -298,6 +328,67 @@ public final class CompareSiwaBackendsHandler
         job.schedule();
 
         return null;
+    }
+
+    private static void printContractValidation(
+            MessageConsoleStream stream,
+            ValidationResult result) {
+
+        stream.println(
+                "VALIDACIÓN DEL CONTRATO");
+
+        stream.println(
+                "-----------------------");
+
+        for (ValidationEntry entry
+                : result.entries()) {
+
+            stream.println(
+                    String.format(
+                            "%-42s %-16s Esperado=%-18s Actual=%s",
+                            entry.field(),
+                            entry.status(),
+                            entry.expectedValue(),
+                            entry.actualValue()));
+
+            if (entry.note() != null
+                    && !entry.note().isBlank()) {
+
+                stream.println(
+                        "  Nota: "
+                                + entry.note());
+            }
+        }
+
+        stream.println();
+
+        stream.println(
+                "Contrato: "
+                        + result.status());
+
+        if (result.legacyMode()) {
+
+            stream.println(
+                    "[LEGACY] El resultado no contiene "
+                            + "comparisonTarget.");
+
+            stream.println(
+                    "[LEGACY] Se continuará utilizando las "
+                            + "protecciones diferenciales disponibles "
+                            + "en el formato anterior.");
+        } else if (result.safeToProceed()) {
+
+            stream.println(
+                    "[OK] Artefactos y punto de ejecución "
+                            + "corresponden al snapshot MiniRV.");
+        } else {
+
+            stream.println(
+                    "[BLOCKED] El estado arquitectónico "
+                            + "no será comparado.");
+        }
+
+        stream.println();
     }
 
     private static void printOverallResult(
