@@ -1,4 +1,21 @@
 /* Created by: Jean Paul Dobrosky Espinoza */
+
+/*
+ * Proyecto: SIWA - complemento Eclipse.
+ *
+ * Correcciones OE1-H01 y OE1-H02.
+ *
+ * Responsabilidad:
+ * Crear y eliminar exclusivamente los marcadores
+ * de problemas generados por el plugin SIWA.
+ *
+ * Los marcadores de CDT y de otros componentes
+ * de Eclipse no deben modificarse.
+ *
+ * La propiedad SOURCE_ID permite identificar
+ * explícitamente los diagnósticos propios.
+ */
+
 package cr.ac.tec.siwa.eclipse.markers;
 
 import org.eclipse.core.resources.IFile;
@@ -10,28 +27,49 @@ import cr.ac.tec.siwa.eclipse.validation.SiwaDiagnostic;
 import cr.ac.tec.siwa.eclipse.validation.SiwaDiagnosticType;
 
 /**
- * Manages SIWA problem markers in Eclipse resources.
+ * Administra los marcadores de diagnóstico
+ * generados por el validador SIWA.
+ *
+ * No administra marcadores producidos
+ * por el indexador CDT ni por GCC.
  */
 public final class SiwaMarkerManager {
 
     /**
-     * Identifier of the SIWA problem marker declared
-     * in plugin.xml.
+     * Identificador del tipo de marcador SIWA
+     * declarado en plugin.xml.
      */
     public static final String MARKER_ID =
             "cr.ac.tec.siwa.eclipse.problem";
 
+    /**
+     * Identificador del origen de los marcadores.
+     *
+     * Permite distinguir los diagnósticos SIWA
+     * de otros problemas mostrados en Eclipse.
+     */
+    public static final String SOURCE_ID =
+            "cr.ac.tec.siwa.eclipse";
+
+    /**
+     * Constructor privado de la clase utilitaria.
+     */
     private SiwaMarkerManager() {
-        // Utility class. No instances are required.
+        // No se crean instancias.
     }
 
     /**
-     * Removes all SIWA markers associated with a file.
+     * Elimina los marcadores SIWA asociados
+     * a un archivo.
      *
-     * @param file file whose SIWA markers will be removed
-     * @throws CoreException if Eclipse cannot modify the resource
+     * No elimina los problemas del indexador CDT.
+     *
+     * @param file archivo Eclipse
+     * @throws CoreException si Eclipse no puede
+     *         modificar los marcadores
      */
-    public static void clearMarkers(IFile file)
+    public static void clearMarkers(
+            IFile file)
             throws CoreException {
 
         file.deleteMarkers(
@@ -41,29 +79,60 @@ public final class SiwaMarkerManager {
     }
 
     /**
-     * Creates an Eclipse marker from a SIWA diagnostic.
+     * Crea un marcador Eclipse a partir
+     * de un diagnóstico del validador SIWA.
      *
-     * @param file file where the problem was detected
-     * @param diagnostic SIWA diagnostic to display
-     * @throws CoreException if Eclipse cannot create the marker
+     * @param file archivo asociado al problema
+     * @param diagnostic diagnóstico SIWA
+     * @throws CoreException si no puede crearse
+     *         el marcador
      */
     public static void createMarker(
             IFile file,
             SiwaDiagnostic diagnostic)
             throws CoreException {
 
+        /*
+         * Crear exclusivamente un marcador
+         * del tipo propio de SIWA.
+         */
         IMarker marker =
-                file.createMarker(MARKER_ID);
+                file.createMarker(
+                        MARKER_ID);
 
+        /*
+         * Corrección H01/H02.
+         *
+         * Identificar explícitamente el productor
+         * sin modificar el diagnóstico original.
+         */
+        marker.setAttribute(
+                IMarker.SOURCE_ID,
+                SOURCE_ID);
+
+        /*
+         * Conservar el mensaje del validador.
+         */
         marker.setAttribute(
                 IMarker.MESSAGE,
                 diagnostic.getMessage());
 
+        /*
+         * Mantener la severidad real.
+         *
+         * ERROR continúa siendo ERROR.
+         * WARNING continúa siendo WARNING.
+         * INFO continúa siendo INFO.
+         */
         marker.setAttribute(
                 IMarker.SEVERITY,
                 toMarkerSeverity(
                         diagnostic.getType()));
 
+        /*
+         * Asociar el diagnóstico con su línea,
+         * cuando esta información está disponible.
+         */
         if (diagnostic.getLine() > 0) {
 
             marker.setAttribute(
@@ -73,8 +142,11 @@ public final class SiwaMarkerManager {
     }
 
     /**
-     * Converts a SIWA diagnostic severity into an
-     * Eclipse marker severity.
+     * Convierte la severidad interna SIWA
+     * en una severidad reconocida por Eclipse.
+     *
+     * @param type tipo de diagnóstico SIWA
+     * @return severidad IMarker equivalente
      */
     private static int toMarkerSeverity(
             SiwaDiagnosticType type) {

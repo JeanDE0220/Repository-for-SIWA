@@ -6,12 +6,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import cr.ac.tec.siwa.eclipse.core.SiwaArchitecture;
-
 import cr.ac.tec.siwa.eclipse.model.SiwaMemoryRegion;
 import cr.ac.tec.siwa.eclipse.model.SiwaMemoryRegion.AccessRisk;
 import cr.ac.tec.siwa.eclipse.model.SiwaMemoryRegion.AccessWidth;
@@ -20,54 +18,124 @@ import cr.ac.tec.siwa.eclipse.model.SiwaMemoryRegion.Operation;
 import cr.ac.tec.siwa.eclipse.model.SiwaMemoryRegion.SpecialAccessSemantic;
 
 /**
- * Validates explicit SIWA memory accesses according
- * to the architecture metadata loaded from memory.json.
+ * =============================================================
+ * VALIDADOR DE MEMORIA SIWA
+ * =============================================================
  *
- * Stage 19.5-C:
+ * DESCRIPCIÓN:
  *
- * The validator no longer contains SIWA address ranges.
+ * Analiza accesos explícitos al mapa de memoria de SIWA
+ * presentes en programas escritos en lenguaje C.
  *
- * All architectural information comes from:
+ * RESPONSABILIDADES:
+ *
+ * 1. Identificar punteros asociados con direcciones literales.
+ * 2. Distinguir declaraciones de punteros de accesos reales.
+ * 3. Validar la región arquitectónica correspondiente.
+ * 4. Comprobar el ancho de acceso.
+ * 5. Verificar el alineamiento natural.
+ * 6. Comprobar los permisos de lectura y escritura.
+ * 7. Conservar advertencias de operaciones SPI destructivas.
+ * 8. Detectar la particularidad del límite DATA en el RTL.
+ *
+ * ORIGEN DE LA INFORMACIÓN ARQUITECTÓNICA:
  *
  * memory.json
- *     ->
+ *      |
+ *      v
  * SiwaArchitecture
- *     ->
+ *      |
+ *      v
  * SiwaMemoryRegion
  *
- * The validator checks:
+ * IMPORTANTE:
  *
- * - mapped / unmapped addresses
- * - valid / invalid regions
- * - access width
- * - natural alignment
- * - read/write permissions
- * - DATA upper-limit RTL peculiarity
- * - SPI special access semantics
- * - single-core invalid address space
+ * Esta clase no define directamente los límites de memoria.
+ *
+ * Dichos límites se obtienen del perfil arquitectónico SIWA.
+ *
+ * =============================================================
+ * VARIABLES Y CAMPOS PRINCIPALES
+ * =============================================================
+ *
+ * C_TYPE_PATTERN:
+ *     Expresión que identifica los tipos escalares C
+ *     reconocidos por el validador.
+ *
+ * MEMORY_ACCESS_PATTERN:
+ *     Identifica conversiones explícitas de direcciones
+ *     hexadecimales a punteros.
+ *
+ * POINTER_DECLARATION_PATTERN:
+ *     Identifica declaraciones de punteros inicializados
+ *     mediante una dirección literal.
+ *
+ * diagnostics:
+ *     Lista de errores, advertencias y mensajes informativos
+ *     que posteriormente se muestran en Eclipse.
+ *
+ * bindings:
+ *     Relaciona el nombre de un puntero con su tipo,
+ *     dirección, ancho de acceso y posición de declaración.
+ *
+ * code:
+ *     Representación del código C con comentarios y
+ *     literales ocultos para evitar coincidencias falsas.
+ *
+ * accessesOnly:
+ *     Representación del código donde las declaraciones
+ *     de punteros ya fueron ocultadas.
+ *
+ * PointerBinding:
+ *     Estructura interna que conserva la información
+ *     necesaria para validar una desreferenciación.
+ *
+ * =============================================================
+ * ALCANCE Y LIMITACIONES
+ * =============================================================
+ *
+ * Se utiliza un análisis léxico limitado.
+ *
+ * No sustituye el analizador sintáctico de CDT.
+ *
+ * No implementa:
+ *
+ * - Seguimiento general de alias.
+ * - Análisis completo de flujo de datos.
+ * - Resolución de todas las expresiones de punteros C.
+ * - Interpretación completa de macros del preprocesador.
+ *
+ * La validación definitiva de las instrucciones ejecutables
+ * continúa realizándose sobre el ELF generado.
+ *
+ * CORRECCIÓN:
+ *
+ * C1 — Auditoría 20.20 — OE5/OE7.
+ *
+ * Se corrigen los falsos diagnósticos de escritura,
+ * las advertencias SPI originadas por declaraciones
+ * y el diagnóstico prematuro del límite DATA.
+ *
+ * =============================================================
  */
 public final class MemoryValidator {
 
-    // =========================================================
-    // C TYPE REGEX
-    // =========================================================
+    // =============================================================
+    // 1. TIPOS C Y EXPRESIONES DE RECONOCIMIENTO
+    // =============================================================
 
     /**
-     * Scalar C types currently understood by the
-     * memory validator.
+     * Tipos enteros reconocidos por el analizador.
+     *
+     * El ancho de acceso se interpreta según el perfil
+     * RV32/ILP32 utilizado actualmente por SIWA.
      */
-    private static final String C_TYPE_PATTERN =
-
-            "(?:"
-
-            // 8-bit
+    private static final String C_TYPE_PATTERN = "(?:"
             + "unsigned\\s+char|"
             + "signed\\s+char|"
             + "uint8_t|"
             + "int8_t|"
             + "char|"
-
-            // 16-bit
             + "unsigned\\s+short\\s+int|"
             + "signed\\s+short\\s+int|"
             + "unsigned\\s+short|"
@@ -76,8 +144,6 @@ public final class MemoryValidator {
             + "uint16_t|"
             + "int16_t|"
             + "short|"
-
-            // 32-bit
             + "unsigned\\s+long\\s+int|"
             + "signed\\s+long\\s+int|"
             + "unsigned\\s+long|"
@@ -91,130 +157,107 @@ public final class MemoryValidator {
             + "signed|"
             + "long|"
             + "int"
-
             + ")";
 
-    // =========================================================
-    // EXPLICIT POINTER CAST
-    // =========================================================
+    /**
+     * Calificadores que pueden aparecer antes del tipo C.
+     */
+    private static final String QUALIFIERS =
+            "(?:(?:volatile|const|restrict)\\s+)*";
 
     /**
-     * Detects hexadecimal addresses used in explicit
-     * pointer casts.
-     *
-     * Examples:
+     * Calificadores que pueden aparecer después del tipo.
+     */
+    private static final String TRAILING_QUALIFIERS =
+            "(?:\\s+(?:volatile|const|restrict))*";
+
+    // =============================================================
+    // 1.1. CONVERSIONES EXPLÍCITAS A PUNTERO
+    // =============================================================
+
+    /**
+     * Identifica expresiones como:
      *
      * (volatile uint32_t *)0x00000800
      *
-     * (uint16_t *)0x00001FFE
+     * (unsigned char *)0x00800000
      *
-     * (volatile uint8_t *)0x00800000
+     * IMPORTANTE:
+     *
+     * La conversión de una dirección a puntero no
+     * representa por sí misma una lectura o escritura.
      */
     private static final Pattern MEMORY_ACCESS_PATTERN =
             Pattern.compile(
-
                     "\\(\\s*"
-
-                    /*
-                     * Qualifiers before the type.
-                     */
-                    + "(?:(?:volatile|const|restrict)\\s+)*"
-
+                    + QUALIFIERS
                     + "(?<type>"
                     + C_TYPE_PATTERN
                     + ")"
-
-                    /*
-                     * Qualifiers may also appear
-                     * after the base type.
-                     */
-                    + "(?:\\s+(?:volatile|const|restrict))*"
-
-                    /*
-                     * Pointer and end of cast.
-                     */
+                    + TRAILING_QUALIFIERS
                     + "\\s*\\*\\s*\\)"
-
-                    /*
-                     * Address.
-                     */
                     + "\\s*"
+                    + "(?<address>0[xX][0-9a-fA-F]+)"
+            );
 
-                    + "(?<address>"
-                    + "0[xX][0-9a-fA-F]+"
-                    + ")");
-
-    // =========================================================
-    // POINTER DECLARATION
-    // =========================================================
+    // =============================================================
+    // 1.2. DECLARACIONES DE PUNTEROS
+    // =============================================================
 
     /**
-     * Detects a named pointer initialized from an
-     * explicit SIWA address.
+     * Identifica declaraciones como:
      *
-     * Example:
+     * volatile unsigned int *p =
+     *     (volatile unsigned int *)0x00000800;
      *
-     * volatile uint8_t *spi =
-     *     (volatile uint8_t *)0x00800000;
+     * También permite declaraciones distribuidas
+     * en varias líneas.
      *
-     * The declaration is used so later expressions such
-     * as:
-     *
-     * *spi = 1;
-     *
-     * can be associated with the original address,
-     * access width and memory region.
+     * Una declaración no debe interpretarse como WRITE.
      */
     private static final Pattern POINTER_DECLARATION_PATTERN =
             Pattern.compile(
-
                     "(?:(?:volatile|const|restrict|static)\\s+)*"
-
                     + "(?<declType>"
                     + C_TYPE_PATTERN
                     + ")"
-
-                    + "(?:\\s+(?:volatile|const|restrict))*"
-
+                    + TRAILING_QUALIFIERS
                     + "\\s*\\*\\s*"
-
                     + "(?<variable>"
                     + "[A-Za-z_][A-Za-z0-9_]*"
                     + ")"
-
                     + "\\s*=\\s*"
-
                     + "\\(\\s*"
-
-                    + "(?:(?:volatile|const|restrict)\\s+)*"
-
+                    + QUALIFIERS
                     + "(?<castType>"
                     + C_TYPE_PATTERN
                     + ")"
-
-                    + "(?:\\s+(?:volatile|const|restrict))*"
-
+                    + TRAILING_QUALIFIERS
                     + "\\s*\\*\\s*\\)"
-
                     + "\\s*"
-
-                    + "(?<address>"
-                    + "0[xX][0-9a-fA-F]+"
-                    + ")"
-
-                    + "\\s*;?");
-
-    private MemoryValidator() {
-        // Utility class.
-    }
-
-    // =========================================================
-    // VALIDATION ENTRY POINT
-    // =========================================================
+                    + "(?<address>0[xX][0-9a-fA-F]+)"
+                    + "\\s*;?"
+            );
 
     /**
-     * Validates all explicit SIWA memory mappings and
-     * known pointer dereferences contained in the source.
+     * Constructor privado.
+     *
+     * MemoryValidator es una clase utilitaria.
+     */
+    private MemoryValidator() {
+    }
+
+    // =============================================================
+    // 2. PUNTO DE ENTRADA DE LA VALIDACIÓN
+    // =============================================================
+
+    /**
+     * Analiza el código C proporcionado y devuelve
+     * los diagnósticos encontrados.
+     *
+     * @param sourceCode Código fuente C completo.
+     *
+     * @return Lista de diagnósticos SIWA.
      */
     public static List<SiwaDiagnostic> validate(
             String sourceCode) {
@@ -222,82 +265,258 @@ public final class MemoryValidator {
         List<SiwaDiagnostic> diagnostics =
                 new ArrayList<>();
 
-        if (sourceCode == null
-                || sourceCode.isBlank()) {
-
+        if (sourceCode == null || sourceCode.isBlank()) {
             return diagnostics;
         }
 
         /*
-         * Map pointer variables to the architectural
-         * address they reference.
+         * Ocultar comentarios y literales.
          *
-         * Example:
-         *
-         * spi -> 0x00800000 / BYTE
+         * Esto evita reconocer como accesos reales
+         * las expresiones incluidas en comentarios.
          */
-        Map<String, PointerBinding> pointerBindings =
-                collectPointerBindings(
-                        sourceCode);
+        String code =
+                maskNonCode(sourceCode);
 
-        String[] lines =
-                sourceCode.split(
-                        "\\R",
-                        -1);
+        /*
+         * Relacionar las variables puntero con
+         * sus direcciones arquitectónicas.
+         */
+        Map<String, PointerBinding> bindings =
+                collectPointerBindings(code);
 
-        for (int index = 0;
-                index < lines.length;
-                index++) {
+        /*
+         * Comprobar direcciones explícitas.
+         *
+         * Aquí se validan las propiedades del mapeo,
+         * pero no se genera una operación READ/WRITE.
+         */
+        validateExplicitMappings(
+                code,
+                diagnostics);
 
-            String line =
-                    lines[index];
+        /*
+         * Eliminar las declaraciones de punteros
+         * del texto utilizado para buscar accesos.
+         *
+         * Esto evita interpretar:
+         *
+         * int *p = ...
+         *
+         * como una operación de escritura.
+         */
+        String accessesOnly =
+                maskPointerDeclarations(code);
 
-            /*
-             * First validate every explicit hexadecimal
-             * pointer cast.
-             */
-            validateExplicitMappings(
-                    line,
-                    index + 1,
-                    diagnostics);
+        /*
+         * Analizar lecturas y escrituras reales
+         * realizadas mediante punteros conocidos.
+         */
+        validatePointerOperations(
+                accessesOnly,
+                bindings,
+                diagnostics);
 
-            /*
-             * Then validate actual reads/writes made
-             * through known pointers.
-             */
-            validatePointerOperations(
-                    line,
-                    index + 1,
-                    pointerBindings,
-                    diagnostics);
-        }
+        /*
+         * Analizar accesos directos sin variable
+         * puntero intermedia.
+         */
+        validateDirectCastOperations(
+                accessesOnly,
+                diagnostics);
 
         return diagnostics;
     }
 
-    // =========================================================
-    // EXPLICIT ADDRESS VALIDATION
-    // =========================================================
+    // =============================================================
+    // 3. PREPROCESAMIENTO DEL CÓDIGO FUENTE
+    // =============================================================
 
-    private static void validateExplicitMappings(
-            String sourceLine,
-            int line,
-            List<SiwaDiagnostic> diagnostics) {
+    /**
+     * Oculta comentarios, cadenas y caracteres.
+     *
+     * Conserva los saltos de línea y las posiciones
+     * para que Eclipse pueda mostrar la ubicación
+     * correcta de cada diagnóstico.
+     */
+    private static String maskNonCode(
+            String source) {
+
+        StringBuilder result =
+                new StringBuilder(source);
+
+        /*
+         * Estados del analizador:
+         *
+         * 0 = código normal.
+         * 1 = comentario de línea.
+         * 2 = comentario de bloque.
+         * 3 = cadena de caracteres.
+         * 4 = literal de carácter.
+         */
+        int state = 0;
+
+        for (int i = 0; i < source.length(); i++) {
+
+            char c = source.charAt(i);
+
+            char next =
+                    i + 1 < source.length()
+                            ? source.charAt(i + 1)
+                            : 0;
+
+            if (state == 0) {
+
+                if (c == '/' && (next == '/' || next == '*')) {
+
+                    state = next == '/' ? 1 : 2;
+
+                    result.setCharAt(i, ' ');
+                    result.setCharAt(++i, ' ');
+
+                } else if (c == '"' || c == '\'') {
+
+                    state = c == '"' ? 3 : 4;
+
+                    result.setCharAt(i, ' ');
+                }
+
+            } else if (state == 1) {
+
+                if (c == '\n') {
+                    state = 0;
+                } else {
+                    result.setCharAt(i, ' ');
+                }
+
+            } else if (state == 2) {
+
+                if (c == '*' && next == '/') {
+
+                    result.setCharAt(i, ' ');
+                    result.setCharAt(++i, ' ');
+
+                    state = 0;
+
+                } else if (c != '\n' && c != '\r') {
+
+                    result.setCharAt(i, ' ');
+                }
+
+            } else if (c == '\\' && i + 1 < source.length()) {
+
+                result.setCharAt(i, ' ');
+
+                char escaped = source.charAt(++i);
+
+                if (escaped != '\n' && escaped != '\r') {
+                    result.setCharAt(i, ' ');
+                }
+
+            } else if ((state == 3 && c == '"')
+                    || (state == 4 && c == '\'')) {
+
+                result.setCharAt(i, ' ');
+
+                state = 0;
+
+            } else if (c != '\n' && c != '\r') {
+
+                result.setCharAt(i, ' ');
+            }
+        }
+
+        return result.toString();
+    }
+
+    // =============================================================
+    // 3.1. CÁLCULO DE LA LÍNEA DEL DIAGNÓSTICO
+    // =============================================================
+
+    /**
+     * Calcula el número de línea correspondiente
+     * a una posición dentro del código fuente.
+     */
+    private static int lineAt(
+            String source,
+            int offset) {
+
+        int line = 1;
+
+        for (int i = 0;
+                i < offset && i < source.length();
+                i++) {
+
+            if (source.charAt(i) == '\n') {
+                line++;
+            }
+        }
+
+        return line;
+    }
+
+    // =============================================================
+    // 3.2. OCULTAMIENTO DE DECLARACIONES
+    // =============================================================
+
+    /**
+     * Sustituye por espacios las declaraciones
+     * de punteros reconocidas.
+     *
+     * Mantiene los saltos de línea.
+     *
+     * Evita falsos diagnósticos WRITE.
+     */
+    private static String maskPointerDeclarations(
+            String source) {
+
+        StringBuilder masked =
+                new StringBuilder(source);
 
         Matcher matcher =
-                MEMORY_ACCESS_PATTERN.matcher(
-                        sourceLine);
+                POINTER_DECLARATION_PATTERN.matcher(source);
 
         while (matcher.find()) {
 
-            String type =
-                    normalizeType(
-                            matcher.group(
-                                    "type"));
+            for (int i = matcher.start();
+                    i < matcher.end();
+                    i++) {
+
+                if (masked.charAt(i) != '\n'
+                        && masked.charAt(i) != '\r') {
+
+                    masked.setCharAt(i, ' ');
+                }
+            }
+        }
+
+        return masked.toString();
+    }
+
+    // =============================================================
+    // 4. VALIDACIÓN DE DIRECCIONES EXPLÍCITAS
+    // =============================================================
+
+    /**
+     * Busca conversiones explícitas a punteros
+     * y valida las propiedades del mapeo.
+     */
+    private static void validateExplicitMappings(
+            String source,
+            List<SiwaDiagnostic> diagnostics) {
+
+        Matcher matcher =
+                MEMORY_ACCESS_PATTERN.matcher(source);
+
+        while (matcher.find()) {
 
             String addressText =
-                    matcher.group(
-                            "address");
+                    matcher.group("address");
+
+            int line =
+                    lineAt(
+                            source,
+                            matcher.start("address"));
 
             Long address =
                     parseAddress(
@@ -305,26 +524,30 @@ public final class MemoryValidator {
                             line,
                             diagnostics);
 
-            if (address == null) {
+            if (address != null) {
 
-                continue;
+                validateAddressMapping(
+                        address,
+                        addressText,
+                        normalizeType(matcher.group("type")),
+                        line,
+                        diagnostics);
             }
-
-            validateAddressMapping(
-                    address,
-                    addressText,
-                    type,
-                    line,
-                    diagnostics);
         }
     }
 
+    // =============================================================
+    // 4.1. CLASIFICACIÓN ARQUITECTÓNICA
+    // =============================================================
+
     /**
-     * Validates an explicit pointer mapping.
+     * Comprueba las propiedades arquitectónicas
+     * de una dirección literal.
      *
-     * At this point a cast does not necessarily imply
-     * a READ or WRITE, so permissions are checked later
-     * when an actual dereference is detected.
+     * No genera operaciones READ/WRITE.
+     *
+     * El límite especial DATA del RTL se comprueba
+     * posteriormente, cuando exista un acceso real.
      */
     private static void validateAddressMapping(
             long address,
@@ -336,39 +559,30 @@ public final class MemoryValidator {
         SiwaMemoryRegion region =
                 SiwaArchitecture
                         .getInstance()
-                        .getMemoryRegion(
-                                address);
+                        .getMemoryRegion(address);
 
-        /*
-         * The architecture model should normally cover
-         * the complete 32-bit range.
-         */
         if (region == null) {
 
             diagnostics.add(
                     new SiwaDiagnostic(
                             SiwaDiagnosticType.ERROR,
-                            "SIWA: Address "
+                            "SIWA: La dirección "
                                     + addressText
-                                    + " is not represented "
-                                    + "by the current SIWA "
-                                    + "memory architecture.",
+                                    + " no está representada "
+                                    + "en el mapa de memoria configurado.",
                             line));
 
             return;
         }
 
-        /*
-         * Explicitly invalid architecture regions.
-         */
         if (!region.isValid()) {
 
             diagnostics.add(
                     new SiwaDiagnostic(
                             SiwaDiagnosticType.ERROR,
-                            "SIWA: Address "
+                            "SIWA: La dirección "
                                     + addressText
-                                    + " belongs to invalid region '"
+                                    + " pertenece a la región inválida '"
                                     + region.getName()
                                     + "'.",
                             line));
@@ -376,210 +590,483 @@ public final class MemoryValidator {
             return;
         }
 
-        AccessWidth accessWidth =
-                accessWidthForType(
-                        type);
+        AccessWidth width =
+                accessWidthForType(type);
 
-        /*
-         * Check whether the region supports the
-         * requested access width.
-         */
         validateSupportedWidth(
                 region,
-                accessWidth,
+                width,
                 addressText,
                 type,
                 line,
                 diagnostics);
 
-        /*
-         * Natural alignment applies only when defined
-         * by the architecture metadata.
-         */
         validateAlignment(
                 region,
                 address,
                 addressText,
                 type,
-                accessWidth,
-                line,
-                diagnostics);
-
-        /*
-         * Preserve the architectural DATA end at
-         * 0x1FFF while documenting the behavior of
-         * the current RTL.
-         */
-        validateKnownAddressIssues(
-                region,
-                address,
-                addressText,
-                accessWidth,
+                width,
                 line,
                 diagnostics);
     }
 
-    // =========================================================
-    // POINTER BINDINGS
-    // =========================================================
+    // =============================================================
+    // 5. VINCULACIÓN DE PUNTEROS
+    // =============================================================
 
     /**
-     * Collects pointer declarations that can later be
-     * associated with READ/WRITE operations.
+     * Registra punteros con direcciones literales.
+     *
+     * La estructura PointerBinding conserva:
+     *
+     * - Nombre de la variable.
+     * - Tipo C.
+     * - Ancho de acceso.
+     * - Dirección numérica.
+     * - Dirección original en texto.
+     * - Posición final de la declaración.
+     *
+     * Esta última posición permite distinguir
+     * la declaración de los accesos posteriores.
      */
     private static Map<String, PointerBinding>
-            collectPointerBindings(
-                    String sourceCode) {
+            collectPointerBindings(String code) {
 
         Map<String, PointerBinding> bindings =
                 new HashMap<>();
 
-        String[] lines =
-                sourceCode.split(
-                        "\\R",
-                        -1);
+        Matcher matcher =
+                POINTER_DECLARATION_PATTERN.matcher(code);
 
-        for (int index = 0;
-                index < lines.length;
-                index++) {
+        while (matcher.find()) {
 
-            Matcher matcher =
-                    POINTER_DECLARATION_PATTERN.matcher(
-                            lines[index]);
+            String variable =
+                    matcher.group("variable");
 
-            while (matcher.find()) {
+            String type =
+                    normalizeType(matcher.group("declType"));
 
-                String variable =
-                        matcher.group(
-                                "variable");
+            String addressText =
+                    matcher.group("address");
 
-                String type =
-                        normalizeType(
-                                matcher.group(
-                                        "castType"));
+            try {
 
-                String addressText =
-                        matcher.group(
-                                "address");
+                long address =
+                        Long.parseUnsignedLong(
+                                addressText.substring(2),
+                                16);
 
-                try {
+                bindings.put(
+                        variable,
+                        new PointerBinding(
+                                variable,
+                                type,
+                                accessWidthForType(type),
+                                address,
+                                addressText,
+                                matcher.end()));
 
-                    long address =
-                            Long.parseUnsignedLong(
-                                    addressText.substring(2),
-                                    16);
+            } catch (NumberFormatException ignored) {
 
-                    bindings.put(
-                            variable,
-                            new PointerBinding(
-                                    variable,
-                                    type,
-                                    accessWidthForType(
-                                            type),
-                                    address,
-                                    addressText));
-
-                } catch (NumberFormatException exception) {
-
-                    /*
-                     * Invalid addresses are already
-                     * reported by explicit mapping
-                     * validation.
-                     */
-                }
+                /*
+                 * Las direcciones inválidas se notifican
+                 * durante la validación de mapeos.
+                 */
             }
         }
 
         return bindings;
     }
 
-    // =========================================================
-    // POINTER READ / WRITE
-    // =========================================================
+    // =============================================================
+    // 6. DETECCIÓN DE LECTURAS Y ESCRITURAS
+    // =============================================================
 
     /**
-     * Looks for actual dereferences of known explicit
-     * SIWA pointers.
+     * Busca desreferenciaciones de punteros conocidos.
+     *
+     * Reconoce expresiones como:
+     *
+     * *p = 1;
+     * return *p;
+     * p[0] = 2;
+     *
+     * No considera la declaración como un acceso.
      */
     private static void validatePointerOperations(
-            String sourceLine,
-            int line,
+            String code,
             Map<String, PointerBinding> bindings,
             List<SiwaDiagnostic> diagnostics) {
 
-        for (PointerBinding binding
-                : bindings.values()) {
+        for (PointerBinding binding : bindings.values()) {
 
-            String variable =
-                    Pattern.quote(
-                            binding.variable());
-
-            /*
-             * WRITE:
-             *
-             * *spi = value;
-             */
-            Pattern writePattern =
+            Pattern access =
                     Pattern.compile(
                             "\\*\\s*"
-                                    + variable
-                                    + "\\s*=");
+                                    + Pattern.quote(binding.variable())
+                                    + "\\b"
+                                    + "|\\b"
+                                    + Pattern.quote(binding.variable())
+                                    + "\\s*\\[[^\\]]+\\]");
 
-            if (writePattern
-                    .matcher(sourceLine)
-                    .find()) {
+            Matcher matcher =
+                    access.matcher(code);
+
+            while (matcher.find()) {
+
+                if (matcher.start() < binding.declarationEnd()) {
+                    continue;
+                }
+
+                boolean star =
+                        code.charAt(matcher.start()) == '*';
+
+                if (star && !isUnaryStar(code, matcher.start())) {
+                    continue;
+                }
+
+                if (!star && isAddressOf(code, matcher.start())) {
+                    continue;
+                }
+
+                Operation operation =
+                        isWriteContext(
+                                code,
+                                matcher.end(),
+                                matcher.start())
+                                ? Operation.WRITE
+                                : Operation.READ;
 
                 validateOperation(
                         binding,
-                        Operation.WRITE,
-                        line,
+                        operation,
+                        lineAt(code, matcher.start()),
                         diagnostics);
-            }
-
-            /*
-             * READ:
-             *
-             * value = *spi;
-             * return *spi;
-             *
-             * This is intentionally conservative.
-             * More advanced C parsing belongs to a
-             * later AST-based enhancement.
-             */
-            Pattern readPattern =
-                    Pattern.compile(
-                            "(?:=|return\\s+|\\(|,)\\s*"
-                                    + "\\*\\s*"
-                                    + variable
-                                    + "\\b");
-
-            if (readPattern
-                    .matcher(sourceLine)
-                    .find()) {
-
-                /*
-                 * Avoid treating:
-                 *
-                 * *spi = value
-                 *
-                 * as both a WRITE and a READ.
-                 */
-                if (!writePattern
-                        .matcher(sourceLine)
-                        .find()) {
-
-                    validateOperation(
-                            binding,
-                            Operation.READ,
-                            line,
-                            diagnostics);
-                }
             }
         }
     }
 
+    // =============================================================
+    // 6.1. DIFERENCIACIÓN ENTRE DIRECCIÓN Y ACCESO
+    // =============================================================
+
     /**
-     * Validates an actual READ or WRITE operation.
+     * Comprueba si el símbolo detectado está precedido
+     * por el operador de obtención de dirección (&).
+     */
+    private static boolean isAddressOf(
+            String code,
+            int start) {
+
+        int i = start - 1;
+
+        while (i >= 0
+                && Character.isWhitespace(code.charAt(i))) {
+
+            i--;
+        }
+
+        return i >= 0 && code.charAt(i) == '&';
+    }
+
+    // =============================================================
+    // 6.2. DIFERENCIACIÓN ENTRE * Y MULTIPLICACIÓN
+    // =============================================================
+
+    /**
+     * Determina si '*' puede representar
+     * una desreferenciación de puntero.
+     *
+     * Evita interpretar una multiplicación
+     * como un acceso de memoria.
+     */
+    private static boolean isUnaryStar(
+            String code,
+            int start) {
+
+        int i = start - 1;
+
+        while (i >= 0
+                && Character.isWhitespace(code.charAt(i))) {
+
+            i--;
+        }
+
+        if (i < 0) {
+            return true;
+        }
+
+        char c = code.charAt(i);
+
+        if (Character.isJavaIdentifierPart(c)) {
+
+            int last = i;
+
+            while (i >= 0
+                    && Character.isJavaIdentifierPart(code.charAt(i))) {
+
+                i--;
+            }
+
+            return code
+                    .substring(i + 1, last + 1)
+                    .equals("return");
+        }
+
+        if (c == ')') {
+            return followsControlCondition(code, i);
+        }
+
+        if (c == ']' || Character.isDigit(c)) {
+            return false;
+        }
+
+        return "=({[,:;!?~&|^<>+-*/%"
+                .indexOf(c) >= 0;
+    }
+
+    // =============================================================
+    // 6.3. CONDICIONES DE CONTROL
+    // =============================================================
+
+    /**
+     * Reconoce desreferenciaciones posteriores a
+     * condiciones de control como:
+     *
+     * if (condicion) *p = 1;
+     */
+    private static boolean followsControlCondition(
+            String code,
+            int closingParenthesis) {
+
+        int depth = 1;
+
+        int i = closingParenthesis - 1;
+
+        for (; i >= 0; i--) {
+
+            if (code.charAt(i) == ')') {
+
+                depth++;
+
+            } else if (code.charAt(i) == '(' && --depth == 0) {
+
+                break;
+            }
+        }
+
+        if (i < 0) {
+            return false;
+        }
+
+        i--;
+
+        while (i >= 0
+                && Character.isWhitespace(code.charAt(i))) {
+
+            i--;
+        }
+
+        int end = i + 1;
+
+        while (i >= 0
+                && Character.isJavaIdentifierPart(code.charAt(i))) {
+
+            i--;
+        }
+
+        String keyword =
+                code.substring(i + 1, end);
+
+        return keyword.equals("if")
+                || keyword.equals("while")
+                || keyword.equals("for");
+    }
+
+    // =============================================================
+    // 6.4. IDENTIFICACIÓN DE ESCRITURAS
+    // =============================================================
+
+    /**
+     * Determina si una desreferenciación
+     * corresponde a una escritura.
+     *
+     * Reconoce:
+     *
+     * *p = valor;
+     * *p += valor;
+     * (*p)++;
+     *
+     * IMPORTANTE:
+     *
+     * *p++ modifica el puntero y lee su contenido.
+     *
+     * (*p)++ modifica el valor almacenado en memoria.
+     */
+    private static boolean isWriteContext(
+            String code,
+            int end,
+            int start) {
+
+        int i = end;
+
+        while (i < code.length()
+                && Character.isWhitespace(code.charAt(i))) {
+
+            i++;
+        }
+
+        boolean parenthesized = false;
+
+        if (i < code.length() && code.charAt(i) == ')') {
+
+            parenthesized = true;
+
+            i++;
+
+            while (i < code.length()
+                    && Character.isWhitespace(code.charAt(i))) {
+
+                i++;
+            }
+        }
+
+        if (i < code.length() && code.charAt(i) == '=') {
+
+            return i + 1 >= code.length()
+                    || code.charAt(i + 1) != '=';
+        }
+
+        if (i + 1 < code.length()) {
+
+            String pair =
+                    code.substring(i, i + 2);
+
+            if (pair.equals("++") || pair.equals("--")) {
+
+                return parenthesized
+                        || code.charAt(start) != '*';
+            }
+
+            if ("+= -= *= /= %= &= |= ^=".contains(pair)
+                    && pair.charAt(1) == '=') {
+
+                return true;
+            }
+        }
+
+        int j = start - 1;
+
+        while (j >= 0
+                && Character.isWhitespace(code.charAt(j))) {
+
+            j--;
+        }
+
+        return j > 0
+                && ((code.charAt(j - 1) == '+'
+                        && code.charAt(j) == '+')
+                        || (code.charAt(j - 1) == '-'
+                        && code.charAt(j) == '-'));
+    }
+
+    // =============================================================
+    // 6.5. ACCESOS DIRECTOS A DIRECCIONES
+    // =============================================================
+
+    /**
+     * Reconoce accesos sin declarar un puntero.
+     *
+     * Ejemplo:
+     *
+     * *(volatile uint32_t *)0x00000800 = 1;
+     *
+     * Estos accesos también deben pasar
+     * por la validación arquitectónica.
+     */
+    private static void validateDirectCastOperations(
+            String code,
+            List<SiwaDiagnostic> diagnostics) {
+
+        Matcher matcher =
+                MEMORY_ACCESS_PATTERN.matcher(code);
+
+        while (matcher.find()) {
+
+            int preceding =
+                    matcher.start() - 1;
+
+            while (preceding >= 0
+                    && Character.isWhitespace(
+                            code.charAt(preceding))) {
+
+                preceding--;
+            }
+
+            if (preceding < 0
+                    || code.charAt(preceding) != '*'
+                    || !isUnaryStar(code, preceding)) {
+
+                continue;
+            }
+
+            String addressText =
+                    matcher.group("address");
+
+            int line =
+                    lineAt(code, preceding);
+
+            Long address =
+                    parseAddress(
+                            addressText,
+                            line,
+                            diagnostics);
+
+            if (address == null) {
+                continue;
+            }
+
+            String type =
+                    normalizeType(matcher.group("type"));
+
+            PointerBinding binding =
+                    new PointerBinding(
+                            "",
+                            type,
+                            accessWidthForType(type),
+                            address,
+                            addressText,
+                            matcher.end());
+
+            Operation operation =
+                    isWriteContext(
+                            code,
+                            matcher.end(),
+                            preceding)
+                            ? Operation.WRITE
+                            : Operation.READ;
+
+            validateOperation(
+                    binding,
+                    operation,
+                    line,
+                    diagnostics);
+        }
+    }
+
+    // =============================================================
+    // 7. VALIDACIÓN DE OPERACIONES REALES
+    // =============================================================
+
+    /**
+     * Comprueba las operaciones READ y WRITE.
+     *
+     * Aquí se aplican:
+     *
+     * - Restricciones de permisos.
+     * - Particularidades conocidas del RTL.
+     * - Semántica de operaciones especiales.
      */
     private static void validateOperation(
             PointerBinding binding,
@@ -590,51 +1077,39 @@ public final class MemoryValidator {
         SiwaMemoryRegion region =
                 SiwaArchitecture
                         .getInstance()
-                        .getMemoryRegion(
-                                binding.address());
+                        .getMemoryRegion(binding.address());
 
-        if (region == null) {
-
-            return;
-        }
-
-        if (!region.isValid()) {
+        if (region == null || !region.isValid()) {
 
             /*
-             * The explicit mapping already reports the
-             * invalid region.
+             * La región inválida ya fue identificada
+             * durante la validación del mapeo.
              */
             return;
         }
 
         /*
-         * Permission check.
+         * Comprobar particularidades conocidas del RTL
+         * únicamente cuando exista un acceso real.
          */
-        if (operation == Operation.READ
-                && !region.isReadable()) {
+        validateKnownAddressIssues(
+                region,
+                binding.address(),
+                binding.addressText(),
+                line,
+                diagnostics);
+
+        /*
+         * Verificar permisos de lectura.
+         */
+        if (operation == Operation.READ && !region.isReadable()) {
 
             diagnostics.add(
                     new SiwaDiagnostic(
                             SiwaDiagnosticType.ERROR,
-                            "SIWA: READ access to "
+                            "SIWA: La operación READ (lectura) en "
                                     + binding.addressText()
-                                    + " is not permitted in region '"
-                                    + region.getName()
-                                    + "'.",
-                            line));
-
-            return;
-        }
-
-        if (operation == Operation.WRITE
-                && !region.isWritable()) {
-
-            diagnostics.add(
-                    new SiwaDiagnostic(
-                            SiwaDiagnosticType.ERROR,
-                            "SIWA: WRITE access to "
-                                    + binding.addressText()
-                                    + " is not permitted in region '"
+                                    + " no está permitida en la región '"
                                     + region.getName()
                                     + "'.",
                             line));
@@ -643,11 +1118,26 @@ public final class MemoryValidator {
         }
 
         /*
-         * Endpoint-specific behavior.
-         *
-         * The most important current example is SPI,
-         * where access width selects the device-side
-         * command.
+         * Verificar permisos de escritura.
+         */
+        if (operation == Operation.WRITE && !region.isWritable()) {
+
+            diagnostics.add(
+                    new SiwaDiagnostic(
+                            SiwaDiagnosticType.ERROR,
+                            "SIWA: La operación WRITE (escritura) en "
+                                    + binding.addressText()
+                                    + " no está permitida en la región '"
+                                    + region.getName()
+                                    + "'.",
+                            line));
+
+            return;
+        }
+
+        /*
+         * Analizar operaciones especiales asociadas
+         * con el dispositivo de destino.
          */
         validateSpecialAccessSemantic(
                 region,
@@ -658,54 +1148,58 @@ public final class MemoryValidator {
                 diagnostics);
     }
 
-    // =========================================================
-    // ACCESS WIDTH
-    // =========================================================
+    // =============================================================
+    // 7.1. VALIDACIÓN DEL ANCHO DE ACCESO
+    // =============================================================
 
+    /**
+     * Comprueba que el ancho de acceso solicitado
+     * esté permitido dentro de la región.
+     */
     private static void validateSupportedWidth(
             SiwaMemoryRegion region,
-            AccessWidth accessWidth,
+            AccessWidth width,
             String addressText,
             String type,
             int line,
             List<SiwaDiagnostic> diagnostics) {
 
-        if (region.getAccessWidths().isEmpty()) {
-
-            return;
-        }
-
-        if (!region
-                .getAccessWidths()
-                .contains(
-                        accessWidth)) {
+        if (!region.getAccessWidths().isEmpty()
+                && !region.getAccessWidths().contains(width)) {
 
             diagnostics.add(
                     new SiwaDiagnostic(
                             SiwaDiagnosticType.ERROR,
-                            "SIWA: "
-                                    + accessWidth
-                                    + " access through type '"
+                            "SIWA: El acceso de ancho "
+                                    + width
+                                    + " mediante el tipo '"
                                     + type
-                                    + "' is not supported at "
+                                    + "' no está permitido en "
                                     + addressText
-                                    + " in region '"
+                                    + " dentro de la región '"
                                     + region.getName()
                                     + "'.",
                             line));
         }
     }
 
-    // =========================================================
-    // ALIGNMENT
-    // =========================================================
+    // =============================================================
+    // 7.2. VALIDACIÓN DE ALINEAMIENTO
+    // =============================================================
 
+    /**
+     * Comprueba el alineamiento natural.
+     *
+     * BYTE     = 1 byte.
+     * HALFWORD = 2 bytes.
+     * WORD     = 4 bytes.
+     */
     private static void validateAlignment(
             SiwaMemoryRegion region,
             long address,
             String addressText,
             String type,
-            AccessWidth accessWidth,
+            AccessWidth width,
             int line,
             List<SiwaDiagnostic> diagnostics) {
 
@@ -716,16 +1210,13 @@ public final class MemoryValidator {
         }
 
         int alignment =
-                switch (accessWidth) {
+                switch (width) {
 
-                    case BYTE ->
-                        1;
+                    case BYTE -> 1;
 
-                    case HALFWORD ->
-                        2;
+                    case HALFWORD -> 2;
 
-                    case WORD ->
-                        4;
+                    case WORD -> 4;
                 };
 
         if (address % alignment != 0) {
@@ -733,47 +1224,48 @@ public final class MemoryValidator {
             diagnostics.add(
                     new SiwaDiagnostic(
                             SiwaDiagnosticType.ERROR,
-                            "SIWA: Address "
+                            "SIWA: La dirección "
                                     + addressText
-                                    + " is misaligned for "
+                                    + " no cumple el alineamiento requerido "
+                                    + "para el tipo '"
                                     + type
-                                    + " ("
-                                    + accessWidth
-                                    + ") access.",
+                                    + "' ("
+                                    + width
+                                    + ").",
                             line));
         }
     }
 
-    // =========================================================
-    // KNOWN RTL ADDRESS ISSUES
-    // =========================================================
+    // =============================================================
+    // 7.3. PARTICULARIDAD RTL DEL LÍMITE DATA
+    // =============================================================
 
     /**
-     * Applies address-specific architecture metadata
-     * without rewriting the declared memory map.
+     * Comprueba particularidades conocidas del RTL.
+     *
+     * DATA_UPPER_LIMIT_OFF_BY_ONE:
+     *
+     * El mapa arquitectónico incluye 0x00001FFF.
+     *
+     * Sin embargo, la condición RTL revisada puede
+     * rechazar un acceso cuya dirección inicial
+     * sea exactamente 0x00001FFF.
+     *
+     * IMPORTANTE:
+     *
+     * No se modifica el límite arquitectónico.
+     *
+     * No se genera el diagnóstico cuando solamente
+     * se declara un puntero.
      */
     private static void validateKnownAddressIssues(
             SiwaMemoryRegion region,
             long address,
             String addressText,
-            AccessWidth accessWidth,
             int line,
             List<SiwaDiagnostic> diagnostics) {
 
-        /*
-         * DATA_UPPER_LIMIT_OFF_BY_ONE
-         *
-         * The declared architectural DATA region still
-         * ends at 0x1FFF.
-         *
-         * However, the current RTL uses:
-         *
-         * address >= DATA_UPPER_LIMIT
-         *
-         * and therefore rejects an access whose starting
-         * address is exactly 0x1FFF.
-         */
-        boolean hasUpperLimitIssue =
+        boolean upperLimitIssue =
                 region.getKnownIssues()
                         .stream()
                         .anyMatch(issue ->
@@ -781,35 +1273,46 @@ public final class MemoryValidator {
                                         .equalsIgnoreCase(
                                                 issue.getId()));
 
-        if (hasUpperLimitIssue
-                && address
-                        == region.getDeclaredEnd()) {
+        if (upperLimitIssue
+                && address == region.getDeclaredEnd()) {
 
             diagnostics.add(
                     new SiwaDiagnostic(
                             SiwaDiagnosticType.ERROR,
-                            "SIWA: Access starting at "
+                            "SIWA: El acceso que comienza en "
                                     + addressText
-                                    + " reaches the declared DATA "
-                                    + "upper limit, but the current "
-                                    + "RTL rejects an access whose "
-                                    + "starting address is exactly "
+                                    + " alcanza el límite superior "
+                                    + "declarado de DATA. "
+                                    + "El RTL actual rechaza un acceso "
+                                    + "cuya dirección inicial sea "
                                     + formatAddress(
                                             region.getDeclaredEnd())
-                                    + ". The architectural map "
-                                    + "remains unchanged.",
+                                    + ". El mapa arquitectónico "
+                                    + "se conserva sin cambios.",
                             line));
         }
     }
 
-    // =========================================================
-    // SPECIAL ENDPOINT SEMANTICS
-    // =========================================================
+    // =============================================================
+    // 7.4. SEMÁNTICA DE OPERACIONES ESPECIALES
+    // =============================================================
 
+    /**
+     * Evalúa la semántica de accesos a dispositivos.
+     *
+     * En SPI, el ancho y el sentido de la operación
+     * determinan el comando correspondiente.
+     *
+     * Una operación destructiva real debe conservar
+     * su advertencia.
+     *
+     * Dos escrituras reales pueden generar
+     * dos advertencias diferentes.
+     */
     private static void validateSpecialAccessSemantic(
             SiwaMemoryRegion region,
             Operation operation,
-            AccessWidth accessWidth,
+            AccessWidth width,
             String addressText,
             int line,
             List<SiwaDiagnostic> diagnostics) {
@@ -817,62 +1320,52 @@ public final class MemoryValidator {
         for (SpecialAccessSemantic semantic
                 : region.getSpecialAccessSemantics()) {
 
-            if (semantic.getOperation()
-                    != operation) {
+            if (semantic.getOperation() != operation
+                    || semantic.getAccessWidth() != width) {
 
                 continue;
             }
 
-            if (semantic.getAccessWidth()
-                    != accessWidth) {
-
-                continue;
-            }
-
-            /*
-             * NORMAL operations need no warning.
-             */
-            if (semantic.getRisk()
-                    == AccessRisk.NORMAL) {
-
+            if (semantic.getRisk() == AccessRisk.NORMAL) {
                 return;
             }
 
-            SiwaDiagnosticType diagnosticType =
-                    semantic.getRisk()
-                            == AccessRisk.DESTRUCTIVE
-                                    ? SiwaDiagnosticType.WARNING
-                                    : SiwaDiagnosticType.INFO;
+            SiwaDiagnosticType type =
+                    semantic.getRisk() == AccessRisk.DESTRUCTIVE
+                            ? SiwaDiagnosticType.WARNING
+                            : SiwaDiagnosticType.INFO;
 
             diagnostics.add(
                     new SiwaDiagnostic(
-                            diagnosticType,
-                            "SIWA: "
-                                    + region.getName()
-                                    + " "
+                            type,
+                            "SIWA: La operación "
                                     + operation
-                                    + " using "
-                                    + accessWidth
-                                    + " access at "
+                                    + " en la región '"
+                                    + region.getName()
+                                    + "' con ancho "
+                                    + width
+                                    + " en "
                                     + addressText
-                                    + " maps to endpoint operation "
-                                    + "'"
+                                    + " corresponde a la operación "
+                                    + "del dispositivo '"
                                     + semantic.getSemantic()
                                     + "'"
-                                    + (semantic.getRisk()
-                                            == AccessRisk.DESTRUCTIVE
-                                                    ? " and is destructive."
-                                                    : "."),
+                                    + (semantic.getRisk() == AccessRisk.DESTRUCTIVE
+                                            ? " y es destructiva."
+                                            : "."),
                             line));
 
             return;
         }
     }
 
-    // =========================================================
-    // ADDRESS PARSING
-    // =========================================================
+    // =============================================================
+    // 8. FUNCIONES AUXILIARES
+    // =============================================================
 
+    /**
+     * Convierte una dirección hexadecimal en long.
+     */
     private static Long parseAddress(
             String addressText,
             int line,
@@ -889,7 +1382,7 @@ public final class MemoryValidator {
             diagnostics.add(
                     new SiwaDiagnostic(
                             SiwaDiagnosticType.ERROR,
-                            "SIWA: Invalid hexadecimal address "
+                            "SIWA: Dirección hexadecimal inválida: "
                                     + addressText
                                     + ".",
                             line));
@@ -898,20 +1391,20 @@ public final class MemoryValidator {
         }
     }
 
-    // =========================================================
-    // C TYPE -> ACCESS WIDTH
-    // =========================================================
+    // =============================================================
+    // 8.1. DETERMINACIÓN DEL ANCHO DE ACCESO
+    // =============================================================
 
+    /**
+     * Identifica el ancho de acceso correspondiente
+     * al tipo de dato utilizado.
+     */
     private static AccessWidth accessWidthForType(
             String type) {
 
         String normalized =
-                normalizeType(
-                        type);
+                normalizeType(type);
 
-        /*
-         * 8-bit.
-         */
         if (normalized.equals("uint8_t")
                 || normalized.equals("int8_t")
                 || normalized.equals("char")
@@ -921,9 +1414,6 @@ public final class MemoryValidator {
             return AccessWidth.BYTE;
         }
 
-        /*
-         * 16-bit.
-         */
         if (normalized.equals("uint16_t")
                 || normalized.equals("int16_t")
                 || normalized.equals("short")
@@ -937,32 +1427,36 @@ public final class MemoryValidator {
         }
 
         /*
-         * Remaining accepted scalar types are treated
-         * as 32-bit accesses for the current RV32/ILP32
-         * SIWA profile.
+         * Para el perfil RV32/ILP32, los tipos
+         * enteros restantes reconocidos se tratan
+         * como accesos de 32 bits.
          */
         return AccessWidth.WORD;
     }
 
+    // =============================================================
+    // 8.2. NORMALIZACIÓN DE TIPOS
+    // =============================================================
+
+    /**
+     * Elimina espacios adicionales del nombre del tipo.
+     */
     private static String normalizeType(
             String type) {
 
-        if (type == null) {
-
-            return "";
-        }
-
-        return type
-                .trim()
-                .replaceAll(
-                        "\\s+",
-                        " ");
+        return type == null
+                ? ""
+                : type.trim().replaceAll("\\s+", " ");
     }
 
-    // =========================================================
-    // FORMATTING
-    // =========================================================
+    // =============================================================
+    // 8.3. FORMATO DE DIRECCIONES
+    // =============================================================
 
+    /**
+     * Representa una dirección como hexadecimal
+     * de ocho dígitos.
+     */
     private static String formatAddress(
             long address) {
 
@@ -971,19 +1465,38 @@ public final class MemoryValidator {
                 address);
     }
 
-    // =========================================================
-    // POINTER BINDING
-    // =========================================================
+    // =============================================================
+    // 9. ESTRUCTURA INTERNA DE VINCULACIÓN
+    // =============================================================
 
     /**
-     * Internal representation of a C pointer whose
-     * value maps directly to one SIWA address.
+     * Información de un puntero reconocido.
+     *
+     * variable:
+     *     Nombre de la variable puntero.
+     *
+     * type:
+     *     Tipo escalar C.
+     *
+     * accessWidth:
+     *     Ancho de acceso correspondiente.
+     *
+     * address:
+     *     Dirección numérica.
+     *
+     * addressText:
+     *     Literal hexadecimal original.
+     *
+     * declarationEnd:
+     *     Posición final de la declaración
+     *     dentro del código analizado.
      */
     private record PointerBinding(
             String variable,
             String type,
             AccessWidth accessWidth,
             long address,
-            String addressText) {
+            String addressText,
+            int declarationEnd) {
     }
 }

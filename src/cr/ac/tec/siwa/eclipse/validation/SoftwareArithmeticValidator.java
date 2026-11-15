@@ -1,5 +1,23 @@
 /* Created by: Jean Paul Dobrosky Espinoza */
 
+/*
+ * Proyecto: SIWA - complemento Eclipse.
+ *
+ * Corrección OE1-H03.
+ *
+ * Responsabilidad:
+ * Detectar operaciones C de multiplicación,
+ * división y residuo que pueden necesitar
+ * soporte de software por ausencia de RV32M.
+ *
+ * Corrección:
+ * Reconocer FILE como un tipo utilizado
+ * en declaraciones de punteros.
+ *
+ * Se conserva el algoritmo original
+ * de validación y su API pública.
+ */
+
 package cr.ac.tec.siwa.eclipse.validation;
 
 import java.util.ArrayList;
@@ -584,6 +602,10 @@ public final class SoftwareArithmeticValidator {
     /**
      * Common C scalar types and qualifiers used to
      * recognize pointer declarations.
+     *
+     * Corrección OE1-H03:
+     * FILE se reconoce como un tipo habitual
+     * de la biblioteca stdio.
      */
     private static boolean isTypeOrQualifier(
             String word) {
@@ -620,7 +642,15 @@ public final class SoftwareArithmeticValidator {
                     "uint32_t",
                     "int32_t",
                     "uint64_t",
-                    "int64_t"
+                    "int64_t",
+
+                    /*
+                     * OE1-H03:
+                     *
+                     * FILE *archivo es una declaración
+                     * de puntero, no una multiplicación.
+                     */
+                    "FILE"
                     -> true;
 
             default

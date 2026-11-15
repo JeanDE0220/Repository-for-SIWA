@@ -1,17 +1,109 @@
 /* Created by: Jean Paul Dobrosky Espinoza */
 
+/*
+ * Proyecto: SIWA - complemento Eclipse.
+ * Objetivo: OE3 - sistema de compatibilidad multifichero.
+ *
+ * Responsabilidad:
+ * Administrar la vista de compatibilidad de funciones
+ * y bibliotecas SIWA para proyectos Eclipse.
+ *
+ * Funcionalidades conservadas:
+ *
+ * - Identificación de elementos no registrados.
+ * - Register as SIWA Compatible.
+ * - Visualización de elementos registrados.
+ * - Edit.
+ * - Remove.
+ * - Actualización del análisis.
+ * - Asociación con el editor activo.
+ * - Seguimiento de modificaciones del documento.
+ * - Reconstrucción de validaciones del proyecto.
+ *
+ * Mejora OE3:
+ *
+ * Los elementos no reconocidos se agrupan
+ * por identidad: tipo y nombre.
+ *
+ * Cada elemento agrupado conserva una lista
+ * de ocurrencias con archivo y línea.
+ *
+ * El registro de un elemento se realiza una
+ * sola vez, aunque aparezca en varios archivos.
+ *
+ * Importancia de los métodos:
+ *
+ * createPartControl:
+ *   Construye la interfaz.
+ *
+ * attachEditor:
+ *   Asocia el editor C activo.
+ *
+ * refreshAnalysis:
+ *   Analiza los archivos C/H del proyecto
+ *   y agrupa elementos repetidos.
+ *
+ * asyncRefresh:
+ *   Evita reconstrucciones inmediatas
+ *   después de cada carácter introducido.
+ *
+ * registerSelectedElement:
+ *   Registra una identidad como compatible.
+ *
+ * editSelectedElement:
+ *   Modifica un registro existente.
+ *
+ * removeSelectedElement:
+ *   Elimina un registro y permite redetectarlo.
+ *
+ * rebuildProject:
+ *   Solicita al builder la actualización
+ *   de los diagnósticos SIWA.
+ *
+ * Variables importantes:
+ *
+ * trackedEditor:
+ *   Editor asociado con la vista.
+ *
+ * trackedDocument:
+ *   Texto actual del editor, incluso sin guardar.
+ *
+ * unrecognizedElements:
+ *   Identidades no registradas agrupadas.
+ *
+ * registeredElements:
+ *   Elementos registrados en el proyecto.
+ *
+ * refreshRevision:
+ *   Identifica actualizaciones obsoletas del documento.
+ *
+ * partListener:
+ *   Detecta cambios de editores Eclipse.
+ */
+
 package cr.ac.tec.siwa.eclipse.compatibility;
 
+import java.io.IOException;
+import java.io.InputStream;
+
+import java.nio.charset.StandardCharsets;
+
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IncrementalProjectBuilder;
+
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.core.runtime.Status;
 
 import org.eclipse.jface.dialogs.MessageDialog;
+
 import org.eclipse.jface.text.DocumentEvent;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IDocumentListener;
@@ -24,8 +116,10 @@ import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.jface.window.Window;
 
 import org.eclipse.swt.SWT;
+
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Group;
@@ -35,6 +129,7 @@ import org.eclipse.ui.IFileEditorInput;
 import org.eclipse.ui.IPartListener2;
 import org.eclipse.ui.IWorkbenchPart;
 import org.eclipse.ui.IWorkbenchPartReference;
+
 import org.eclipse.ui.part.ViewPart;
 import org.eclipse.ui.texteditor.ITextEditor;
 
@@ -43,64 +138,120 @@ import cr.ac.tec.siwa.eclipse.validation.SiwaUnsupportedElementType;
 import cr.ac.tec.siwa.eclipse.validation.UnsupportedElementAnalyzer;
 
 /**
- * Eclipse View used to manage project-specific
- * SIWA compatibility.
+ * Vista Eclipse para administrar compatibilidad SIWA.
  *
- * The View provides:
+ * Los elementos se reconocen a nivel de proyecto.
+ * Las ocurrencias conservan archivo y línea.
  *
- * - detection of unrecognized functions/libraries;
- * - registration as SIWA-compatible;
- * - visualization of registered project elements;
- * - editing of registrations;
- * - removal of registrations.
+ * Register, Edit y Remove mantienen los servicios
+ * de persistencia existentes.
  */
 public final class SiwaUnsupportedElementsView
         extends ViewPart {
 
+    /**
+     * Identificador de la vista registrado en plugin.xml.
+     */
     public static final String VIEW_ID =
             "cr.ac.tec.siwa.eclipse.views.unsupportedElements";
 
+    /**
+     * Categorías principales de los árboles.
+     */
     private static final String LIBRARIES =
             "Libraries";
 
     private static final String FUNCTIONS =
             "Functions";
 
+    // =========================================================
+    // CABECERA DE LA VISTA
+    // =========================================================
+
+    /**
+     * Identifica el proyecto y el editor asociado.
+     */
     private Label fileLabel;
+
+    /**
+     * Presenta el resumen del análisis.
+     */
     private Label summaryLabel;
 
-    /*
-     * Unrecognized elements.
+    // =========================================================
+    // ELEMENTOS NO REGISTRADOS
+    // =========================================================
+
+    /**
+     * Árbol de elementos pendientes de registro.
      */
     private TreeViewer unrecognizedViewer;
+
+    /**
+     * Botón que permite registrar compatibilidad.
+     */
     private Button registerButton;
 
-    private List<SiwaUnsupportedElement> unrecognizedElements =
+    /**
+     * Identidades no reconocidas del proyecto.
+     *
+     * Cada identidad contiene sus ocurrencias.
+     */
+    private List<UnsupportedGroup> unrecognizedElements =
             new ArrayList<>();
 
-    /*
-     * Project-specific registered elements.
+    // =========================================================
+    // ELEMENTOS REGISTRADOS
+    // =========================================================
+
+    /**
+     * Árbol de registros específicos del proyecto.
      */
     private TreeViewer registeredViewer;
+
     private Button editButton;
     private Button removeButton;
 
+    /**
+     * Registros almacenados en el proyecto.
+     */
     private List<SiwaRegisteredElement> registeredElements =
             new ArrayList<>();
 
-    /*
-     * Active editor.
+    // =========================================================
+    // SEGUIMIENTO DEL EDITOR
+    // =========================================================
+
+    /**
+     * Editor actualmente asociado.
      */
     private ITextEditor trackedEditor;
+
+    /**
+     * Documento actual del editor.
+     */
     private IDocument trackedDocument;
 
     private IDocumentListener documentListener;
     private IPartListener2 partListener;
 
+    /**
+     * Controla las actualizaciones pendientes.
+     *
+     * Evita analizar todo el proyecto después
+     * de cada carácter durante una edición rápida.
+     */
+    private long refreshRevision;
+
     // =========================================================
-    // VIEW CREATION
+    // CREACIÓN DE LA VISTA
     // =========================================================
 
+    /**
+     * Construye los componentes SWT de la vista.
+     *
+     * @param parent componente contenedor
+     */
     @Override
     public void createPartControl(
             Composite parent) {
@@ -110,28 +261,41 @@ public final class SiwaUnsupportedElementsView
                         1,
                         false));
 
-        createHeader(
-                parent);
+        /*
+         * Construir la cabecera de estado.
+         */
+        createHeader(parent);
 
-        createUnrecognizedSection(
-                parent);
+        /*
+         * Construir elementos no registrados.
+         */
+        createUnrecognizedSection(parent);
 
-        createRegisteredSection(
-                parent);
+        /*
+         * Construir elementos registrados.
+         */
+        createRegisteredSection(parent);
 
+        /*
+         * Detectar cambios en los editores.
+         */
         createPartListener();
 
+        /*
+         * Asociar el editor activo si existe.
+         */
         IWorkbenchPart activePart =
                 getSite()
                         .getPage()
                         .getActivePart();
 
-        attachEditor(
-                activePart);
+        attachEditor(activePart);
     }
 
     /**
-     * Creates current-file and status labels.
+     * Construye las etiquetas superiores.
+     *
+     * @param parent contenedor SWT
      */
     private void createHeader(
             Composite parent) {
@@ -149,7 +313,7 @@ public final class SiwaUnsupportedElementsView
                         false));
 
         fileLabel.setText(
-                "Current file: -");
+                "Proyecto: -");
 
         summaryLabel =
                 new Label(
@@ -164,13 +328,19 @@ public final class SiwaUnsupportedElementsView
                         false));
 
         summaryLabel.setText(
-                "Open a C source file to manage compatibility.");
+                "Abre un archivo C para administrar compatibilidad.");
     }
 
     // =========================================================
-    // UNRECOGNIZED SECTION
+    // SECCIÓN DE ELEMENTOS NO RECONOCIDOS
     // =========================================================
 
+    /**
+     * Construye el árbol de elementos no registrados
+     * y su botón de registro.
+     *
+     * @param parent contenedor SWT
+     */
     private void createUnrecognizedSection(
             Composite parent) {
 
@@ -194,6 +364,9 @@ public final class SiwaUnsupportedElementsView
                         1,
                         false));
 
+        /*
+         * Árbol de elementos por tipo e identidad.
+         */
         unrecognizedViewer =
                 new TreeViewer(
                         group,
@@ -208,13 +381,11 @@ public final class SiwaUnsupportedElementsView
                         true,
                         true);
 
-        treeData.heightHint =
-                130;
+        treeData.heightHint = 130;
 
         unrecognizedViewer
                 .getTree()
-                .setLayoutData(
-                        treeData);
+                .setLayoutData(treeData);
 
         unrecognizedViewer.setContentProvider(
                 new UnsupportedContentProvider());
@@ -225,6 +396,9 @@ public final class SiwaUnsupportedElementsView
         unrecognizedViewer.setInput(
                 unrecognizedElements);
 
+        /*
+         * Botón de registro.
+         */
         registerButton =
                 new Button(
                         group,
@@ -240,42 +414,42 @@ public final class SiwaUnsupportedElementsView
                         false,
                         false));
 
-        registerButton.setEnabled(
-                false);
+        registerButton.setEnabled(false);
 
-        unrecognizedViewer
-        .addSelectionChangedListener(
+        /*
+         * Mantener la selección de ambos árboles
+         * independiente.
+         *
+         * No modificar la selección del segundo
+         * árbol desde este listener.
+         */
+        unrecognizedViewer.addSelectionChangedListener(
                 event -> {
 
-                    /*
-                     * Disable actions associated with
-                     * registered elements without changing
-                     * the other viewer selection.
-                     *
-                     * Changing the other viewer selection
-                     * here would trigger its selection
-                     * listener and could create a recursive
-                     * event loop.
-                     */
-                    editButton.setEnabled(
-                            false);
-
-                    removeButton.setEnabled(
-                            false);
+                    editButton.setEnabled(false);
+                    removeButton.setEnabled(false);
 
                     updateRegisterButton();
                 });
 
+        /*
+         * Registrar la identidad seleccionada.
+         */
         registerButton.addListener(
                 SWT.Selection,
-                event ->
-                        registerSelectedElement());
+                event -> registerSelectedElement());
     }
 
     // =========================================================
-    // REGISTERED SECTION
+    // SECCIÓN DE ELEMENTOS REGISTRADOS
     // =========================================================
 
+    /**
+     * Construye el árbol de registros
+     * y los botones Edit y Remove.
+     *
+     * @param parent contenedor SWT
+     */
     private void createRegisteredSection(
             Composite parent) {
 
@@ -313,13 +487,11 @@ public final class SiwaUnsupportedElementsView
                         true,
                         true);
 
-        treeData.heightHint =
-                130;
+        treeData.heightHint = 130;
 
         registeredViewer
                 .getTree()
-                .setLayoutData(
-                        treeData);
+                .setLayoutData(treeData);
 
         registeredViewer.setContentProvider(
                 new RegisteredContentProvider());
@@ -331,7 +503,7 @@ public final class SiwaUnsupportedElementsView
                 registeredElements);
 
         /*
-         * Button row.
+         * Barra de botones.
          */
         Composite buttonBar =
                 new Composite(
@@ -350,58 +522,57 @@ public final class SiwaUnsupportedElementsView
                         2,
                         false));
 
+        /*
+         * Botón Edit.
+         */
         editButton =
                 new Button(
                         buttonBar,
                         SWT.PUSH);
 
-        editButton.setText(
-                "Edit...");
+        editButton.setText("Edit...");
+        editButton.setEnabled(false);
 
-        editButton.setEnabled(
-                false);
-
+        /*
+         * Botón Remove.
+         */
         removeButton =
                 new Button(
                         buttonBar,
                         SWT.PUSH);
 
-        removeButton.setText(
-                "Remove");
+        removeButton.setText("Remove");
+        removeButton.setEnabled(false);
 
-        removeButton.setEnabled(
-                false);
-
-        registeredViewer
-        .addSelectionChangedListener(
+        /*
+         * Actualizar los botones según
+         * el elemento registrado seleccionado.
+         */
+        registeredViewer.addSelectionChangedListener(
                 event -> {
 
-                    /*
-                     * Disable the registration action
-                     * without modifying the selection
-                     * of the other viewer.
-                     */
-                    registerButton.setEnabled(
-                            false);
+                    registerButton.setEnabled(false);
 
                     updateRegisteredButtons();
                 });
 
         editButton.addListener(
                 SWT.Selection,
-                event ->
-                        editSelectedElement());
+                event -> editSelectedElement());
 
         removeButton.addListener(
                 SWT.Selection,
-                event ->
-                        removeSelectedElement());
+                event -> removeSelectedElement());
     }
 
     // =========================================================
-    // ECLIPSE PART TRACKING
+    // SEGUIMIENTO DE COMPONENTES ECLIPSE
     // =========================================================
 
+    /**
+     * Registra los eventos de apertura, activación,
+     * cambio y cierre de los editores Eclipse.
+     */
     private void createPartListener() {
 
         partListener =
@@ -448,39 +619,46 @@ public final class SiwaUnsupportedElementsView
                     @Override
                     public void partBroughtToTop(
                             IWorkbenchPartReference partRef) {
-                        // No action required.
+                        // No requiere acción.
                     }
 
                     @Override
                     public void partDeactivated(
                             IWorkbenchPartReference partRef) {
-                        // No action required.
+                        // No requiere acción.
                     }
 
                     @Override
                     public void partHidden(
                             IWorkbenchPartReference partRef) {
-                        // No action required.
+                        // No requiere acción.
                     }
 
                     @Override
                     public void partVisible(
                             IWorkbenchPartReference partRef) {
-                        // No action required.
+                        // No requiere acción.
                     }
                 };
 
         getSite()
                 .getWorkbenchWindow()
                 .getPartService()
-                .addPartListener(
-                        partListener);
+                .addPartListener(partListener);
     }
 
     // =========================================================
-    // EDITOR TRACKING
+    // ASOCIACIÓN CON EL EDITOR
     // =========================================================
 
+    /**
+     * Asocia un editor C con la vista.
+     *
+     * El documento permite incluir modificaciones
+     * que todavía no están guardadas en disco.
+     *
+     * @param workbenchPart componente Eclipse
+     */
     private void attachEditor(
             IWorkbenchPart workbenchPart) {
 
@@ -491,21 +669,27 @@ public final class SiwaUnsupportedElementsView
         }
 
         IFile file =
-                resolveFile(
-                        textEditor);
+                resolveFile(textEditor);
 
-        if (!isCFile(
-                file)) {
+        if (!isCFile(file)) {
 
             return;
         }
 
+        /*
+         * Si es el mismo editor,
+         * actualizar únicamente el análisis.
+         */
         if (trackedEditor == textEditor) {
 
             refreshAnalysis();
             return;
         }
 
+        /*
+         * Retirar listeners anteriores
+         * antes de asociar el nuevo documento.
+         */
         detachEditor();
 
         trackedEditor =
@@ -515,8 +699,7 @@ public final class SiwaUnsupportedElementsView
                 textEditor
                         .getDocumentProvider()
                         .getDocument(
-                                textEditor
-                                        .getEditorInput());
+                                textEditor.getEditorInput());
 
         if (trackedDocument == null) {
 
@@ -524,13 +707,16 @@ public final class SiwaUnsupportedElementsView
             return;
         }
 
+        /*
+         * Seguir las modificaciones del documento.
+         */
         documentListener =
                 new IDocumentListener() {
 
                     @Override
                     public void documentAboutToBeChanged(
                             DocumentEvent event) {
-                        // No action required.
+                        // No requiere acción.
                     }
 
                     @Override
@@ -547,14 +733,24 @@ public final class SiwaUnsupportedElementsView
         refreshAnalysis();
     }
 
+    /**
+     * Desvincula el editor y sus listeners.
+     *
+     * Evita conservar referencias a documentos
+     * de editores cerrados.
+     */
     private void detachEditor() {
+
+        /*
+         * Invalidar actualizaciones pendientes.
+         */
+        refreshRevision++;
 
         if (trackedDocument != null
                 && documentListener != null) {
 
-            trackedDocument
-                    .removeDocumentListener(
-                            documentListener);
+            trackedDocument.removeDocumentListener(
+                    documentListener);
         }
 
         trackedEditor = null;
@@ -562,28 +758,64 @@ public final class SiwaUnsupportedElementsView
         documentListener = null;
     }
 
+    /**
+     * Programa una actualización del análisis.
+     *
+     * La espera breve evita recorrer todo el proyecto
+     * después de cada tecla durante una edición rápida.
+     */
     private void asyncRefresh() {
 
         if (getSite() == null
                 || getSite().getShell() == null
-                || getSite()
-                        .getShell()
-                        .isDisposed()) {
+                || getSite().getShell().isDisposed()) {
 
             return;
         }
 
+        long revision =
+                ++refreshRevision;
+
         getSite()
                 .getShell()
                 .getDisplay()
-                .asyncExec(
-                        this::refreshAnalysis);
+                .timerExec(
+                        180,
+                        () -> {
+
+                            if (revision != refreshRevision) {
+                                return;
+                            }
+
+                            if (getSite() == null
+                                    || getSite().getShell() == null
+                                    || getSite().getShell().isDisposed()) {
+
+                                return;
+                            }
+
+                            refreshAnalysis();
+                        });
     }
 
     // =========================================================
-    // REFRESH
+    // ANÁLISIS INTEGRAL DEL PROYECTO
     // =========================================================
 
+    /**
+     * Actualiza los elementos de compatibilidad
+     * considerando todos los archivos C/H del proyecto.
+     *
+     * OE3:
+     *
+     * Un mismo nombre se representa una sola vez
+     * dentro de su categoría.
+     *
+     * Las referencias conservan su archivo y línea.
+     *
+     * El texto del editor activo tiene prioridad
+     * sobre el contenido guardado de ese archivo.
+     */
     private void refreshAnalysis() {
 
         if (trackedEditor == null
@@ -598,99 +830,333 @@ public final class SiwaUnsupportedElementsView
             return;
         }
 
-        IFile file =
-                resolveFile(
-                        trackedEditor);
+        IFile activeFile =
+                resolveFile(trackedEditor);
 
-        if (!isCFile(
-                file)) {
+        if (!isCFile(activeFile)) {
 
             showNoFile();
             return;
         }
 
         IProject project =
-                file.getProject();
+                activeFile.getProject();
+
+        String activeSource =
+                trackedDocument.get();
 
         /*
-         * Elements currently not recognized.
+         * Agrupar por tipo y nombre.
+         *
+         * Una función y una biblioteca pueden
+         * compartir texto, pero no identidad.
          */
-        unrecognizedElements =
-                UnsupportedElementAnalyzer
-                        .analyze(
-                                trackedDocument.get(),
-                                project);
+        Map<ElementKey, UnsupportedGroup> grouped =
+                new LinkedHashMap<>();
 
-        /*
-         * Elements explicitly registered
-         * by this project.
-         */
         try {
 
+            /*
+             * Obtener implementaciones externas
+             * de los archivos C del proyecto.
+             */
+            Set<String> projectDefinitions =
+                    UnsupportedElementAnalyzer
+                            .collectProjectFunctionDefinitions(
+                                    project,
+                                    activeFile,
+                                    activeSource);
+
+            /*
+             * Recorrer los archivos C/H.
+             *
+             * Mantener cada ocurrencia asociada
+             * con su recurso de origen.
+             */
+            project.accept(
+                    resource -> {
+
+                        if (!(resource instanceof IFile file)
+                                || !isCFile(file)) {
+
+                            return true;
+                        }
+
+                        /*
+                         * El editor activo puede contener
+                         * cambios todavía sin guardar.
+                         */
+                        String source;
+
+                        if (file.equals(activeFile)) {
+
+                            source =
+                                    activeSource;
+
+                        } else {
+
+                            source =
+                                    readSource(file);
+                        }
+
+                        /*
+                         * Analizar utilizando el mismo
+                         * índice externo del proyecto.
+                         */
+                        List<SiwaUnsupportedElement> detected =
+                                UnsupportedElementAnalyzer
+                                        .analyze(
+                                                source,
+                                                project,
+                                                projectDefinitions);
+
+                        for (SiwaUnsupportedElement element
+                                : detected) {
+
+                            ElementKey key =
+                                    new ElementKey(
+                                            element.type(),
+                                            element.name());
+
+                            /*
+                             * Crear una identidad solamente
+                             * en su primera aparición.
+                             */
+                            UnsupportedGroup group =
+                                    grouped.computeIfAbsent(
+                                            key,
+                                            ignored ->
+                                                    new UnsupportedGroup(
+                                                            element.type(),
+                                                            element.name()));
+
+                            /*
+                             * Conservar la ubicación exacta.
+                             */
+                            group.addOccurrence(
+                                    file.getProjectRelativePath()
+                                            .toString(),
+                                    element.line());
+                        }
+
+                        return true;
+                    });
+
+            /*
+             * Conservar la lectura original de registros.
+             *
+             * No modificar la persistencia JSON.
+             */
             registeredElements =
                     SiwaCompatibilityStore
                             .getRegisteredElements(
                                     project);
 
-        } catch (CoreException exception) {
+            unrecognizedElements =
+                    new ArrayList<>(
+                            grouped.values());
+
+        } catch (CoreException
+                | IllegalStateException exception) {
+
+            /*
+             * No presentar resultados incompletos
+             * como una validación satisfactoria.
+             */
+            unrecognizedElements =
+                    new ArrayList<>();
 
             registeredElements =
                     new ArrayList<>();
 
+            fileLabel.setText(
+                    "Proyecto: "
+                    + project.getName());
+
             summaryLabel.setText(
-                    "Unable to read project SIWA "
-                            + "compatibility configuration.");
+                    "Error al analizar compatibilidad SIWA: "
+                    + exception.getMessage());
 
             refreshViewers();
-
             return;
         }
 
+        /*
+         * Identificar el proyecto y el editor.
+         */
         fileLabel.setText(
-                "Current file: "
-                        + file.getName());
+                "Proyecto: "
+                + project.getName()
+                + " | Editor: "
+                + activeFile.getName());
 
-        int libraryCount = 0;
         int functionCount = 0;
+        int libraryCount = 0;
+        int occurrenceCount = 0;
 
-        for (SiwaUnsupportedElement element
+        /*
+         * Contar identidades y ocurrencias.
+         */
+        for (UnsupportedGroup element
                 : unrecognizedElements) {
 
-            if (element.type()
+            occurrenceCount +=
+                    element.occurrences.size();
+
+            if (element.type
                     == SiwaUnsupportedElementType.LIBRARY) {
 
                 libraryCount++;
 
-            } else if (element.type()
+            } else if (element.type
                     == SiwaUnsupportedElementType.FUNCTION) {
 
                 functionCount++;
             }
         }
 
-        int total =
-                libraryCount
-                + functionCount;
-
-        if (total == 0) {
+        /*
+         * Presentar el resumen de proyecto.
+         */
+        if (unrecognizedElements.isEmpty()) {
 
             summaryLabel.setText(
-                    "No unrecognized SIWA elements detected.");
+                    "Sin elementos de compatibilidad SIWA no registrados.");
 
         } else {
 
             summaryLabel.setText(
-                    total
-                            + " unrecognized element(s): "
-                            + functionCount
-                            + " function(s), "
-                            + libraryCount
-                            + " library/libraries.");
+                    unrecognizedElements.size()
+                    + " elementos únicos: "
+                    + functionCount
+                    + " funciones, "
+                    + libraryCount
+                    + " bibliotecas; "
+                    + occurrenceCount
+                    + " ocurrencias en el proyecto.");
         }
 
         refreshViewers();
     }
 
+    /**
+     * Lee un archivo del workspace utilizando UTF-8.
+     *
+     * @param file archivo Eclipse
+     * @return contenido del archivo
+     * @throws CoreException si falla la lectura
+     */
+    private static String readSource(
+            IFile file)
+            throws CoreException {
+
+        try (InputStream input =
+                file.getContents()) {
+
+            return new String(
+                    input.readAllBytes(),
+                    StandardCharsets.UTF_8);
+
+        } catch (IOException exception) {
+
+            throw new CoreException(
+                    Status.error(
+                            "No se pudo leer "
+                            + file.getFullPath(),
+                            exception));
+        }
+    }
+
+    // =========================================================
+    // MODELOS INTERNOS DE AGRUPACIÓN
+    // =========================================================
+
+    /**
+     * Identifica un elemento mediante tipo y nombre.
+     *
+     * No se modifica SiwaUnsupportedElement,
+     * porque su contrato ya es utilizado por
+     * otros componentes del plugin.
+     */
+    private record ElementKey(
+            SiwaUnsupportedElementType type,
+            String name) {
+    }
+
+    /**
+     * Representa una única identidad no registrada.
+     *
+     * Contiene todas las ubicaciones donde aparece
+     * dentro de los archivos del proyecto.
+     */
+    private static final class UnsupportedGroup {
+
+        /**
+         * Tipo de elemento: función o biblioteca.
+         */
+        private final SiwaUnsupportedElementType type;
+
+        /**
+         * Nombre utilizado para el registro.
+         */
+        private final String name;
+
+        /**
+         * Ubicaciones de todas sus ocurrencias.
+         */
+        private final List<SourceOccurrence> occurrences =
+                new ArrayList<>();
+
+        /**
+         * Construye una identidad de compatibilidad.
+         */
+        private UnsupportedGroup(
+                SiwaUnsupportedElementType type,
+                String name) {
+
+            this.type = type;
+            this.name = name;
+        }
+
+        /**
+         * Agrega una ubicación al elemento.
+         *
+         * @param source ruta relativa al proyecto
+         * @param line línea de la ocurrencia
+         */
+        private void addOccurrence(
+                String source,
+                int line) {
+
+            occurrences.add(
+                    new SourceOccurrence(
+                            this,
+                            source,
+                            line));
+        }
+    }
+
+    /**
+     * Representa una ubicación de un elemento.
+     *
+     * parent permite reconstruir la jerarquía
+     * del árbol Eclipse.
+     */
+    private record SourceOccurrence(
+            UnsupportedGroup parent,
+            String source,
+            int line) {
+    }
+
+    // =========================================================
+    // ACTUALIZACIÓN DE LOS ÁRBOLES
+    // =========================================================
+
+    /**
+     * Actualiza los dos árboles de compatibilidad.
+     *
+     * No modifica el estado persistente del proyecto.
+     */
     private void refreshViewers() {
 
         unrecognizedViewer.setInput(
@@ -705,14 +1171,13 @@ public final class SiwaUnsupportedElementsView
         registeredViewer.refresh();
         registeredViewer.expandAll();
 
-        registerButton.setEnabled(
-                false);
-
-        editButton.setEnabled(
-                false);
-
-        removeButton.setEnabled(
-                false);
+        /*
+         * Desactivar acciones hasta que
+         * exista una selección válida.
+         */
+        registerButton.setEnabled(false);
+        editButton.setEnabled(false);
+        removeButton.setEnabled(false);
 
         parentLayout();
     }
@@ -721,6 +1186,13 @@ public final class SiwaUnsupportedElementsView
     // REGISTER
     // =========================================================
 
+    /**
+     * Habilita Register únicamente cuando
+     * se selecciona una identidad completa.
+     *
+     * Las filas archivo/línea son ocurrencias,
+     * no registros independientes.
+     */
     private void updateRegisterButton() {
 
         IStructuredSelection selection =
@@ -729,14 +1201,22 @@ public final class SiwaUnsupportedElementsView
 
         boolean valid =
                 selection.size() == 1
-                        && selection
-                                .getFirstElement()
-                                instanceof SiwaUnsupportedElement;
+                        && selection.getFirstElement()
+                                instanceof UnsupportedGroup;
 
-        registerButton.setEnabled(
-                valid);
+        registerButton.setEnabled(valid);
     }
 
+    /**
+     * Registra la identidad seleccionada
+     * como compatible con SIWA.
+     *
+     * OE3:
+     * El registro se realiza una sola vez
+     * aunque existan varias ocurrencias.
+     *
+     * Se conserva SiwaCompatibilityStore.
+     */
     private void registerSelectedElement() {
 
         IStructuredSelection selection =
@@ -744,7 +1224,7 @@ public final class SiwaUnsupportedElementsView
                         .getStructuredSelection();
 
         if (!(selection.getFirstElement()
-                instanceof SiwaUnsupportedElement element)) {
+                instanceof UnsupportedGroup element)) {
 
             return;
         }
@@ -753,26 +1233,44 @@ public final class SiwaUnsupportedElementsView
                 getCurrentProject();
 
         if (project == null) {
+
             return;
         }
 
         try {
 
+            /*
+             * Adaptar la identidad agrupada
+             * al contrato original del Store.
+             *
+             * No es necesario modificar
+             * SiwaUnsupportedElement.java.
+             */
             SiwaCompatibilityStore.register(
                     project,
-                    element);
+                    new SiwaUnsupportedElement(
+                            element.type,
+                            element.name,
+                            element.occurrences.get(0).line()));
 
+            /*
+             * Actualizar registros y elementos
+             * pendientes de compatibilidad.
+             */
             refreshAnalysis();
 
-            rebuildProject(
-                    project);
+            /*
+             * Actualizar los marcadores SIWA
+             * del proyecto.
+             */
+            rebuildProject(project);
 
         } catch (CoreException exception) {
 
             showOperationError(
-                    "Unable to register '"
-                            + element.name()
-                            + "'.",
+                    "No fue posible registrar '"
+                    + element.name
+                    + "'.",
                     exception);
         }
     }
@@ -781,6 +1279,10 @@ public final class SiwaUnsupportedElementsView
     // EDIT
     // =========================================================
 
+    /**
+     * Habilita Edit y Remove únicamente
+     * cuando se selecciona un registro.
+     */
     private void updateRegisteredButtons() {
 
         IStructuredSelection selection =
@@ -789,17 +1291,19 @@ public final class SiwaUnsupportedElementsView
 
         boolean valid =
                 selection.size() == 1
-                        && selection
-                                .getFirstElement()
+                        && selection.getFirstElement()
                                 instanceof SiwaRegisteredElement;
 
-        editButton.setEnabled(
-                valid);
-
-        removeButton.setEnabled(
-                valid);
+        editButton.setEnabled(valid);
+        removeButton.setEnabled(valid);
     }
 
+    /**
+     * Edita un registro de compatibilidad.
+     *
+     * Se conserva el diálogo original y
+     * SiwaCompatibilityStore.update.
+     */
     private void editSelectedElement() {
 
         IStructuredSelection selection =
@@ -816,6 +1320,7 @@ public final class SiwaUnsupportedElementsView
                 getCurrentProject();
 
         if (project == null) {
+
             return;
         }
 
@@ -824,31 +1329,37 @@ public final class SiwaUnsupportedElementsView
                         getSite().getShell(),
                         element);
 
-        if (dialog.open()
-                != Window.OK) {
+        if (dialog.open() != Window.OK) {
 
             return;
         }
 
         try {
 
+            /*
+             * Conservar la actualización
+             * de nombre y descripción.
+             */
             SiwaCompatibilityStore.update(
                     project,
                     element,
                     dialog.getResultName(),
                     dialog.getResultDescription());
 
+            /*
+             * Recalcular las identidades
+             * y sus ocurrencias.
+             */
             refreshAnalysis();
 
-            rebuildProject(
-                    project);
+            rebuildProject(project);
 
         } catch (CoreException exception) {
 
             showOperationError(
-                    "Unable to edit '"
-                            + element.name()
-                            + "'.",
+                    "No fue posible editar '"
+                    + element.name()
+                    + "'.",
                     exception);
         }
     }
@@ -857,6 +1368,14 @@ public final class SiwaUnsupportedElementsView
     // REMOVE
     // =========================================================
 
+    /**
+     * Elimina un registro específico del proyecto.
+     *
+     * OE3:
+     * Si el elemento continúa presente en el código
+     * y no pertenece a la configuración base,
+     * debe reaparecer entre los no reconocidos.
+     */
     private void removeSelectedElement() {
 
         IStructuredSelection selection =
@@ -873,62 +1392,95 @@ public final class SiwaUnsupportedElementsView
                 getCurrentProject();
 
         if (project == null) {
+
             return;
         }
 
+        /*
+         * Mantener la confirmación original.
+         */
         boolean confirmed =
                 MessageDialog.openQuestion(
                         getSite().getShell(),
                         "Remove SIWA Compatibility",
                         "Remove '"
-                                + element.name()
-                                + "' from this project's "
-                                + "SIWA compatibility configuration?");
+                        + element.name()
+                        + "' from this project's "
+                        + "SIWA compatibility configuration?");
 
         if (!confirmed) {
+
             return;
         }
 
         try {
 
+            /*
+             * Eliminar exclusivamente
+             * el registro del proyecto.
+             */
             SiwaCompatibilityStore.remove(
                     project,
                     element);
 
+            /*
+             * Volver a analizar los archivos.
+             *
+             * No se elimina la referencia
+             * que todavía existe en el código.
+             */
             refreshAnalysis();
 
-            rebuildProject(
-                    project);
+            /*
+             * Actualizar los marcadores SIWA.
+             */
+            rebuildProject(project);
 
         } catch (CoreException exception) {
 
             showOperationError(
-                    "Unable to remove '"
-                            + element.name()
-                            + "'.",
+                    "No fue posible eliminar '"
+                    + element.name()
+                    + "'.",
                     exception);
         }
     }
 
     // =========================================================
-    // PROJECT UTILITIES
+    // UTILIDADES DEL PROYECTO
     // =========================================================
 
+    /**
+     * Recupera el proyecto del editor asociado.
+     *
+     * @return proyecto actual o null
+     */
     private IProject getCurrentProject() {
 
         if (trackedEditor == null) {
+
             return null;
         }
 
         IFile file =
-                resolveFile(
-                        trackedEditor);
+                resolveFile(trackedEditor);
 
         return file == null
                 ? null
                 : file.getProject();
     }
 
+    /**
+     * Solicita la reconstrucción de validaciones.
+     *
+     * Se conserva la operación original.
+     *
+     * No debe confundirse con ejecutar GCC
+     * ni con construir directamente el ELF.
+     *
+     * @param project proyecto Eclipse
+     * @throws CoreException si falla el builder
+     */
     private static void rebuildProject(
             IProject project)
             throws CoreException {
@@ -938,6 +1490,12 @@ public final class SiwaUnsupportedElementsView
                 new NullProgressMonitor());
     }
 
+    /**
+     * Muestra errores reales de las operaciones
+     * de compatibilidad.
+     *
+     * No silencia fallos de lectura o persistencia.
+     */
     private void showOperationError(
             String message,
             Exception exception) {
@@ -946,16 +1504,20 @@ public final class SiwaUnsupportedElementsView
                 getSite().getShell(),
                 "SIWA Compatibility",
                 message
-                        + "\n\n"
-                        + (exception.getMessage() == null
-                                ? "Unknown error."
-                                : exception.getMessage()));
+                + "\n\n"
+                + (exception.getMessage() == null
+                        ? "Error desconocido."
+                        : exception.getMessage()));
     }
 
     // =========================================================
-    // NEUTRAL STATE
+    // ESTADO SIN ARCHIVO
     // =========================================================
 
+    /**
+     * Restablece visualmente la vista cuando
+     * no existe un editor C asociado.
+     */
     private void showNoFile() {
 
         if (fileLabel == null
@@ -965,10 +1527,10 @@ public final class SiwaUnsupportedElementsView
         }
 
         fileLabel.setText(
-                "Current file: -");
+                "Proyecto: -");
 
         summaryLabel.setText(
-                "Open a C source file to manage compatibility.");
+                "Abre un archivo C para administrar compatibilidad.");
 
         unrecognizedElements =
                 new ArrayList<>();
@@ -976,6 +1538,9 @@ public final class SiwaUnsupportedElementsView
         registeredElements =
                 new ArrayList<>();
 
+        /*
+         * Limpiar árbol de elementos no registrados.
+         */
         if (unrecognizedViewer != null
                 && !unrecognizedViewer
                         .getControl()
@@ -987,6 +1552,9 @@ public final class SiwaUnsupportedElementsView
             unrecognizedViewer.refresh();
         }
 
+        /*
+         * Limpiar árbol de registros.
+         */
         if (registeredViewer != null
                 && !registeredViewer
                         .getControl()
@@ -998,45 +1566,53 @@ public final class SiwaUnsupportedElementsView
             registeredViewer.refresh();
         }
 
+        /*
+         * Desactivar acciones.
+         */
         if (registerButton != null
                 && !registerButton.isDisposed()) {
 
-            registerButton.setEnabled(
-                    false);
+            registerButton.setEnabled(false);
         }
 
         if (editButton != null
                 && !editButton.isDisposed()) {
 
-            editButton.setEnabled(
-                    false);
+            editButton.setEnabled(false);
         }
 
         if (removeButton != null
                 && !removeButton.isDisposed()) {
 
-            removeButton.setEnabled(
-                    false);
+            removeButton.setEnabled(false);
         }
     }
 
+    /**
+     * Solicita recalcular la distribución SWT
+     * después de actualizar las etiquetas.
+     */
     private void parentLayout() {
 
         if (fileLabel != null
                 && !fileLabel.isDisposed()) {
 
-            fileLabel
-                    .getParent()
-                    .layout(
-                            true,
-                            true);
+            fileLabel.getParent().layout(
+                    true,
+                    true);
         }
     }
 
     // =========================================================
-    // FILE UTILITIES
+    // UTILIDADES DE ARCHIVO
     // =========================================================
 
+    /**
+     * Recupera el recurso IFile de un editor.
+     *
+     * @param editor editor Eclipse
+     * @return IFile o null
+     */
     private static IFile resolveFile(
             ITextEditor editor) {
 
@@ -1055,10 +1631,17 @@ public final class SiwaUnsupportedElementsView
         return null;
     }
 
+    /**
+     * Identifica archivos C/H.
+     *
+     * @param file archivo Eclipse
+     * @return true cuando se trata de C o H
+     */
     private static boolean isCFile(
             IFile file) {
 
         if (file == null) {
+
             return false;
         }
 
@@ -1071,12 +1654,24 @@ public final class SiwaUnsupportedElementsView
     }
 
     // =========================================================
-    // UNRECOGNIZED TREE
+    // ÁRBOL DE ELEMENTOS NO REGISTRADOS
     // =========================================================
 
+    /**
+     * Organiza las identidades y sus ocurrencias.
+     *
+     * Jerarquía:
+     *
+     * Libraries / Functions
+     *     Elemento único
+     *         Archivo y línea
+     */
     private final class UnsupportedContentProvider
             implements ITreeContentProvider {
 
+        /**
+         * Devuelve las categorías raíz.
+         */
         @Override
         public Object[] getElements(
                 Object inputElement) {
@@ -1087,41 +1682,55 @@ public final class SiwaUnsupportedElementsView
             };
         }
 
+        /**
+         * Devuelve las identidades de una categoría
+         * o las ocurrencias de una identidad.
+         */
         @Override
         public Object[] getChildren(
                 Object parentElement) {
 
-            if (LIBRARIES.equals(
-                    parentElement)) {
+            if (LIBRARIES.equals(parentElement)) {
 
                 return unrecognizedElements.stream()
                         .filter(element ->
-                                element.type()
+                                element.type
                                         == SiwaUnsupportedElementType.LIBRARY)
                         .toArray();
             }
 
-            if (FUNCTIONS.equals(
-                    parentElement)) {
+            if (FUNCTIONS.equals(parentElement)) {
 
                 return unrecognizedElements.stream()
                         .filter(element ->
-                                element.type()
+                                element.type
                                         == SiwaUnsupportedElementType.FUNCTION)
                         .toArray();
+            }
+
+            if (parentElement instanceof UnsupportedGroup group) {
+
+                return group.occurrences.toArray();
             }
 
             return new Object[0];
         }
 
+        /**
+         * Recupera el padre de un nodo.
+         */
         @Override
         public Object getParent(
                 Object element) {
 
-            if (element
-                    instanceof SiwaUnsupportedElement unsupported) {
+            if (element instanceof SourceOccurrence occurrence) {
 
-                return unsupported.type()
+                return occurrence.parent();
+            }
+
+            if (element instanceof UnsupportedGroup group) {
+
+                return group.type
                         == SiwaUnsupportedElementType.LIBRARY
                                 ? LIBRARIES
                                 : FUNCTIONS;
@@ -1130,25 +1739,31 @@ public final class SiwaUnsupportedElementsView
             return null;
         }
 
+        /**
+         * Determina si un nodo tiene hijos.
+         */
         @Override
         public boolean hasChildren(
                 Object element) {
 
-            if (LIBRARIES.equals(
-                    element)) {
+            if (element instanceof UnsupportedGroup group) {
+
+                return !group.occurrences.isEmpty();
+            }
+
+            if (LIBRARIES.equals(element)) {
 
                 return unrecognizedElements.stream()
                         .anyMatch(item ->
-                                item.type()
+                                item.type
                                         == SiwaUnsupportedElementType.LIBRARY);
             }
 
-            if (FUNCTIONS.equals(
-                    element)) {
+            if (FUNCTIONS.equals(element)) {
 
                 return unrecognizedElements.stream()
                         .anyMatch(item ->
-                                item.type()
+                                item.type
                                         == SiwaUnsupportedElementType.FUNCTION);
             }
 
@@ -1156,6 +1771,10 @@ public final class SiwaUnsupportedElementsView
         }
     }
 
+    /**
+     * Presenta el texto de identidades
+     * y ocurrencias en el árbol.
+     */
     private static final class UnsupportedLabelProvider
             extends LabelProvider {
 
@@ -1163,24 +1782,41 @@ public final class SiwaUnsupportedElementsView
         public String getText(
                 Object element) {
 
-            if (element
-                    instanceof SiwaUnsupportedElement unsupported) {
+            /*
+             * Identidad única y cantidad de ocurrencias.
+             */
+            if (element instanceof UnsupportedGroup group) {
 
-                return unsupported.name()
-                        + "   [line "
-                        + unsupported.line()
+                return group.name
+                        + "  ("
+                        + group.occurrences.size()
+                        + " ocurrencia(s))";
+            }
+
+            /*
+             * Ubicación específica del elemento.
+             */
+            if (element instanceof SourceOccurrence occurrence) {
+
+                return occurrence.source()
+                        + "  [línea "
+                        + occurrence.line()
                         + "]";
             }
 
-            return String.valueOf(
-                    element);
+            return String.valueOf(element);
         }
     }
 
     // =========================================================
-    // REGISTERED TREE
+    // ÁRBOL DE REGISTROS EXISTENTES
     // =========================================================
 
+    /**
+     * Conserva el árbol de compatibilidad registrada.
+     *
+     * No se modifica el modelo de persistencia.
+     */
     private final class RegisteredContentProvider
             implements ITreeContentProvider {
 
@@ -1198,8 +1834,7 @@ public final class SiwaUnsupportedElementsView
         public Object[] getChildren(
                 Object parentElement) {
 
-            if (LIBRARIES.equals(
-                    parentElement)) {
+            if (LIBRARIES.equals(parentElement)) {
 
                 return registeredElements.stream()
                         .filter(element ->
@@ -1208,8 +1843,7 @@ public final class SiwaUnsupportedElementsView
                         .toArray();
             }
 
-            if (FUNCTIONS.equals(
-                    parentElement)) {
+            if (FUNCTIONS.equals(parentElement)) {
 
                 return registeredElements.stream()
                         .filter(element ->
@@ -1225,8 +1859,7 @@ public final class SiwaUnsupportedElementsView
         public Object getParent(
                 Object element) {
 
-            if (element
-                    instanceof SiwaRegisteredElement registered) {
+            if (element instanceof SiwaRegisteredElement registered) {
 
                 return registered.type()
                         == SiwaUnsupportedElementType.LIBRARY
@@ -1241,8 +1874,7 @@ public final class SiwaUnsupportedElementsView
         public boolean hasChildren(
                 Object element) {
 
-            if (LIBRARIES.equals(
-                    element)) {
+            if (LIBRARIES.equals(element)) {
 
                 return registeredElements.stream()
                         .anyMatch(item ->
@@ -1250,8 +1882,7 @@ public final class SiwaUnsupportedElementsView
                                         == SiwaUnsupportedElementType.LIBRARY);
             }
 
-            if (FUNCTIONS.equals(
-                    element)) {
+            if (FUNCTIONS.equals(element)) {
 
                 return registeredElements.stream()
                         .anyMatch(item ->
@@ -1263,6 +1894,10 @@ public final class SiwaUnsupportedElementsView
         }
     }
 
+    /**
+     * Mantiene la presentación de nombres
+     * y descripciones de los registros existentes.
+     */
     private static final class RegisteredLabelProvider
             extends LabelProvider {
 
@@ -1270,14 +1905,12 @@ public final class SiwaUnsupportedElementsView
         public String getText(
                 Object element) {
 
-            if (element
-                    instanceof SiwaRegisteredElement registered) {
+            if (element instanceof SiwaRegisteredElement registered) {
 
                 if (registered.type()
                         == SiwaUnsupportedElementType.FUNCTION
                         && registered.description() != null
-                        && !registered.description()
-                                .isBlank()) {
+                        && !registered.description().isBlank()) {
 
                     return registered.name()
                             + "  -  "
@@ -1287,15 +1920,17 @@ public final class SiwaUnsupportedElementsView
                 return registered.name();
             }
 
-            return String.valueOf(
-                    element);
+            return String.valueOf(element);
         }
     }
 
     // =========================================================
-    // LIFECYCLE
+    // CICLO DE VIDA DE LA VISTA
     // =========================================================
 
+    /**
+     * Establece el foco en el árbol principal.
+     */
     @Override
     public void setFocus() {
 
@@ -1310,6 +1945,12 @@ public final class SiwaUnsupportedElementsView
         }
     }
 
+    /**
+     * Libera los listeners registrados.
+     *
+     * Evita mantener referencias a editores
+     * y componentes que ya no existen.
+     */
     @Override
     public void dispose() {
 

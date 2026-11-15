@@ -1,34 +1,67 @@
 /* Created by: Jean Paul Dobrosky Espinoza */
 
+/*
+ * Proyecto: SIWA - complemento Eclipse.
+ * Objetivo: OE3 - compatibilidad multifichero.
+ *
+ * Responsabilidad:
+ * Coordinar los validadores de código fuente SIWA.
+ *
+ * Validaciones conservadas:
+ * - Mapa de memoria.
+ * - Registros CSR.
+ * - Funciones y bibliotecas compatibles.
+ * - Multiplicación, división y residuo.
+ * - Instrucciones assembly.
+ *
+ * Importancia de los métodos:
+ *
+ * validate(sourceCode, fileExtension):
+ *   Conserva la API para consumidores sin proyecto.
+ *
+ * validate(sourceCode, fileExtension, project):
+ *   Conserva la API de validación por proyecto.
+ *
+ * validate(sourceCode, fileExtension, project, projectDefinitions):
+ *   Comparte las definiciones externas de todos los archivos C,
+ *   sin tener que reconstruir esa información para cada archivo.
+ */
+
 package cr.ac.tec.siwa.eclipse.validation;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.eclipse.core.resources.IProject;
 
 import cr.ac.tec.siwa.eclipse.assembly.SiwaAssemblyValidator;
 
 /**
- * Main validation coordinator for SIWA source code.
+ * Coordinador principal de las validaciones de código fuente SIWA.
+ *
+ * Esta clase no construye objetos ni enlaza archivos ELF.
+ * Su responsabilidad es recopilar diagnósticos del código fuente.
  */
 public final class SiwaValidator {
 
+    /**
+     * Constructor privado.
+     *
+     * No se requieren instancias de esta clase.
+     */
     private SiwaValidator() {
-
-        // Utility class.
+        // Clase utilitaria.
     }
 
     /**
-     * Validates source code when no Eclipse project
-     * context is available.
+     * Valida código fuente sin contexto de proyecto.
      *
-     * This method is kept for compatibility with
-     * existing callers.
+     * Se conserva para mantener los consumidores originales.
      *
-     * @param sourceCode source code
-     * @param fileExtension source file extension
-     * @return generated diagnostics
+     * @param sourceCode código fuente
+     * @param fileExtension extensión del archivo
+     * @return diagnósticos SIWA
      */
     public static List<SiwaDiagnostic> validate(
             String sourceCode,
@@ -37,83 +70,114 @@ public final class SiwaValidator {
         return validate(
                 sourceCode,
                 fileExtension,
+                null,
                 null);
     }
 
     /**
-     * Validates source code according to SIWA rules
-     * for a specific Eclipse project.
+     * Valida código fuente utilizando el proyecto Eclipse.
      *
-     * The project context is required by the
-     * compatibility validation introduced in
-     * Stage 14.
+     * Esta firma se conserva para mantener compatibilidad
+     * con las etapas anteriores del plugin.
      *
-     * @param sourceCode source code
-     * @param fileExtension source file extension
-     * @param project Eclipse project being analyzed
-     * @return generated diagnostics
+     * @param sourceCode código fuente
+     * @param fileExtension extensión del archivo
+     * @param project proyecto Eclipse
+     * @return diagnósticos SIWA
      */
     public static List<SiwaDiagnostic> validate(
             String sourceCode,
             String fileExtension,
             IProject project) {
 
+        return validate(
+                sourceCode,
+                fileExtension,
+                project,
+                null);
+    }
+
+    /**
+     * Valida una unidad fuente utilizando un índice compartido.
+     *
+     * OE3:
+     * Las definiciones externas identificadas en los archivos
+     * .c del proyecto se proporcionan al analizador.
+     *
+     * Esto permite distinguir entre:
+     *
+     * 1. Funciones implementadas en el proyecto.
+     * 2. Funciones con prototipo pero sin implementación.
+     * 3. Funciones no declaradas.
+     * 4. Funciones registradas como compatibles.
+     *
+     * @param sourceCode código fuente
+     * @param fileExtension extensión del archivo
+     * @param project proyecto Eclipse
+     * @param projectDefinitions nombres de funciones externas
+     *        implementadas en archivos C del proyecto;
+     *        null conserva el comportamiento de la API anterior
+     * @return lista completa de diagnósticos SIWA
+     */
+    public static List<SiwaDiagnostic> validate(
+            String sourceCode,
+            String fileExtension,
+            IProject project,
+            Set<String> projectDefinitions) {
+
+        /*
+         * diagnostics:
+         * Acumula todos los diagnósticos correspondientes
+         * al archivo analizado.
+         */
         List<SiwaDiagnostic> diagnostics =
                 new ArrayList<>();
 
         /*
-         * SIWA memory validation.
+         * 1. Validación del mapa de memoria.
+         *
+         * Se conserva la implementación corregida de OE1.
          */
         diagnostics.addAll(
                 MemoryValidator.validate(
                         sourceCode));
 
         /*
-         * SIWA CSR validation.
+         * 2. Validación de registros CSR.
+         *
+         * No se modifican las reglas de la arquitectura.
          */
         diagnostics.addAll(
                 CSRValidator.validate(
                         sourceCode));
 
         /*
-         * SIWA functions and libraries validation.
+         * 3. Validación de compatibilidad.
          *
-         * Stage 14:
-         * The project is passed to the compatibility
-         * validator so project-specific registrations
-         * can be considered.
+         * OE3:
+         * Se incorpora el índice compartido de definiciones.
+         *
+         * El registro de compatibilidad sigue siendo diferente
+         * de la existencia de una implementación enlazable.
          */
         diagnostics.addAll(
                 UnsupportedElementValidator.validate(
                         sourceCode,
                         fileExtension,
-                        project));
+                        project,
+                        projectDefinitions));
 
         /*
-         * Stage 20.10:
+         * 4. Validación de aritmética software.
          *
-         * Detect C arithmetic operations that require
-         * software implementation because the current
-         * SIWA hardware profile does not implement the
-         * RISC-V M extension.
+         * Se mantienen las advertencias informativas para:
          *
-         * Operations detected:
+         * - Multiplicación.
+         * - División.
+         * - Residuo.
          *
-         * - multiplication (*)
-         * - division (/)
-         * - remainder (%)
-         *
-         * These operations are valid C and therefore
-         * generate WARNING diagnostics instead of ERROR.
-         *
-         * GCC may later lower them to software helper
-         * routines such as:
-         *
-         * __mulsi3
-         * __divsi3
-         * __udivsi3
-         * __modsi3
-         * __umodsi3
+         * Estas operaciones son válidas en C, aunque la
+         * arquitectura SIWA no implemente la extensión RV32M.
          */
         diagnostics.addAll(
                 SoftwareArithmeticValidator.validate(
@@ -121,16 +185,10 @@ public final class SiwaValidator {
                         fileExtension));
 
         /*
-         * SIWA assembly validation.
+         * 5. Validación de assembly.
          *
-         * Explicit hardware instructions such as:
-         *
-         * mul
-         * div
-         * rem
-         *
-         * remain unsupported because SIWA does not
-         * implement the RISC-V M extension.
+         * Las instrucciones hardware incompatibles
+         * continúan siendo rechazadas.
          */
         diagnostics.addAll(
                 SiwaAssemblyValidator.validate(
