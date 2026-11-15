@@ -22,8 +22,6 @@ import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionState;
 /**
  * Persistent SIWA MiniRV execution/debug session.
  *
- * Stage 20.15-H.
- *
  * Breakpoints, Pause and Continue are intentionally orchestrated in Java
  * over the already validated protocol-v1 step/state operations.
  *
@@ -34,10 +32,16 @@ public final class SiwaMiniRvSession
         implements SiwaExecutionSession {
 
     public static final long DEFAULT_RUN_INSTRUCTIONS =
-            1000L;
+            10000L;
 
     public static final String OPTION_MAX_INSTRUCTIONS =
             "minirv.maxInstructions";
+
+    private static final long TERMINAL_LOOP_INSTRUCTION =
+            0x0000006FL;
+
+    private static final String TERMINAL_LOOP_REASON =
+            "TERMINAL_LOOP";
 
     private final SiwaMiniRvBackend backend;
 
@@ -250,6 +254,11 @@ public final class SiwaMiniRvSession
             suppressCurrentBreakpoint =
                     false;
 
+            long previousPc =
+                    lastNativeState == null
+                            ? -1L
+                            : lastNativeState.pc();
+
             JsonObject response =
                     client.step();
 
@@ -259,9 +268,15 @@ public final class SiwaMiniRvSession
                             "advanced",
                             false);
 
-            lastNativeState =
+            NativeState parsedState =
                     parseState(
                             response);
+
+            lastNativeState =
+                    normalizeTerminalLoop(
+                            previousPc,
+                            advanced,
+                            parsedState);
 
             if (advanced) {
 
@@ -478,6 +493,11 @@ public final class SiwaMiniRvSession
             suppressCurrentBreakpoint =
                     false;
 
+            long previousPc =
+                    lastNativeState == null
+                            ? -1L
+                            : lastNativeState.pc();
+
             JsonObject response =
                     client.step();
 
@@ -487,9 +507,15 @@ public final class SiwaMiniRvSession
                             "advanced",
                             false);
 
-            lastNativeState =
+            NativeState parsedState =
                     parseState(
                             response);
+
+            lastNativeState =
+                    normalizeTerminalLoop(
+                            previousPc,
+                            advanced,
+                            parsedState);
 
             if (!advanced
                     || !"NONE".equals(
@@ -518,6 +544,11 @@ public final class SiwaMiniRvSession
         lastBreakpointHit =
                 null;
 
+        long previousPc =
+                lastNativeState == null
+                        ? -1L
+                        : lastNativeState.pc();
+
         JsonObject response =
                 client.step();
 
@@ -527,9 +558,15 @@ public final class SiwaMiniRvSession
                         "advanced",
                         false);
 
-        lastNativeState =
+        NativeState parsedState =
                 parseState(
                         response);
+
+        lastNativeState =
+                normalizeTerminalLoop(
+                        previousPc,
+                        advanced,
+                        parsedState);
 
         if (advanced
                 && "NONE".equals(
@@ -818,6 +855,45 @@ public final class SiwaMiniRvSession
                         "mtimecmp"));
     }
 
+    private static NativeState normalizeTerminalLoop(
+            long previousPc,
+            boolean advanced,
+            NativeState currentState) {
+
+        if (!advanced
+                || currentState == null
+                || previousPc < 0L
+                || !"NONE".equals(
+                        currentState.reason())
+                || currentState.trapPending()) {
+
+            return currentState;
+        }
+
+        long normalizedPreviousPc =
+                previousPc
+                        & 0xFFFFFFFFL;
+
+        long normalizedCurrentPc =
+                currentState.pc()
+                        & 0xFFFFFFFFL;
+
+        long normalizedInstruction =
+                currentState.lastInstruction()
+                        & 0xFFFFFFFFL;
+
+        if (normalizedPreviousPc
+                == normalizedCurrentPc
+                && normalizedInstruction
+                        == TERMINAL_LOOP_INSTRUCTION) {
+
+            return currentState.withReason(
+                    TERMINAL_LOOP_REASON);
+        }
+
+        return currentState;
+    }
+
     private static SiwaExecutionState
             stateForStopReason(
                     String reason) {
@@ -830,7 +906,8 @@ public final class SiwaMiniRvSession
         }
 
         if ("NONE".equals(reason)
-                || "STEP_LIMIT".equals(reason)) {
+                || "STEP_LIMIT".equals(reason)
+                || TERMINAL_LOOP_REASON.equals(reason)) {
 
             return SiwaExecutionState.READY;
         }
@@ -848,6 +925,7 @@ public final class SiwaMiniRvSession
 
         return "NONE".equals(reason)
                 || "STEP_LIMIT".equals(reason)
+                || TERMINAL_LOOP_REASON.equals(reason)
                 || "WAITING_IO".equals(reason)
                 || "BREAKPOINT".equals(reason)
                 || "PAUSE".equals(reason)
