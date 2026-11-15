@@ -5,8 +5,6 @@ package cr.ac.tec.siwa.eclipse.ui;
 import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.dialogs.TitleAreaDialog;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.layout.GridData;
@@ -22,74 +20,97 @@ import org.eclipse.swt.widgets.Text;
 import cr.ac.tec.siwa.eclipse.assembly.SiwaAssemblyCodeService;
 
 /**
- * Dialog used to help the user add SIWA assembly code.
+ * Ventana del asistente para agregar Assembly a SIWA.
  *
- * The user can choose between:
+ * <p>Modos disponibles:
+ * <ul>
+ *   <li>Assembly inline dentro de un archivo C.</li>
+ *   <li>Creación de una función Assembly externa.</li>
+ * </ul>
  *
- * - Inline assembly inside a C source file.
- * - A new standalone .S assembly file.
+ * <p>OE6-H02:
+ * Permite configurar el nombre del símbolo exportado
+ * sin modificar el punto de entrada generado por SIWA.
  */
 public final class AddSiwaAssemblyDialog
         extends TitleAreaDialog {
 
+    /** Botón para seleccionar Assembly inline. */
     private Button inlineButton;
+
+    /** Botón para crear un archivo Assembly externo. */
     private Button assemblyFileButton;
 
+    /** Campo para introducir el nombre del archivo .S. */
     private Text fileNameText;
+
+    /** Campo para introducir el nombre de la función. */
+    private Text functionNameText;
+
+    /** Editor del cuerpo Assembly. */
     private Text assemblyCodeText;
+
+    /** Vista previa del código que se generará. */
     private Text previewText;
 
+    /** Indica si se seleccionó el modo Assembly inline. */
     private boolean inlineMode = true;
 
+    /** Nombre del archivo solicitado por el usuario. */
     private String fileName;
+
+    /** Nombre del símbolo Assembly exportado. */
+    private String functionName;
+
+    /** Instrucciones introducidas por el usuario. */
     private String assemblyCode;
 
     /**
-     * Creates the SIWA assembly dialog.
+     * Construye la ventana del asistente Assembly.
      *
-     * @param parentShell parent Eclipse shell
+     * @param parentShell ventana principal de Eclipse
      */
-    public AddSiwaAssemblyDialog(
-            Shell parentShell) {
-
+    public AddSiwaAssemblyDialog(Shell parentShell) {
         super(parentShell);
     }
 
     /**
-     * Configures the dialog window.
+     * Configura el título de la ventana.
+     *
+     * @param newShell ventana que se configurará
      */
     @Override
-    protected void configureShell(
-            Shell newShell) {
+    protected void configureShell(Shell newShell) {
 
         super.configureShell(newShell);
 
-        newShell.setText(
-                "Add SIWA Assembly Code");
+        newShell.setText("Add SIWA Assembly Code");
     }
 
     /**
-     * Creates the graphical contents of the dialog.
+     * Construye los controles gráficos del asistente.
+     *
+     * @param parent contenedor principal
+     * @return área gráfica creada
      */
     @Override
     protected Control createDialogArea(
             Composite parent) {
 
         Composite area =
-                (Composite) super.createDialogArea(
-                        parent);
+                (Composite) super.createDialogArea(parent);
 
-        setTitle(
-                "Add SIWA Assembly Code");
+        setTitle("Add SIWA Assembly Code");
 
         setMessage(
                 "Choose how the Assembly code should "
                         + "be added to the SIWA project.");
 
+        /*
+         * Contenedor principal de las secciones.
+         */
         Composite container =
-                new Composite(
-                        area,
-                        SWT.NONE);
+                new Composite(area, SWT.NONE);
 
         container.setLayoutData(
                 new GridData(
@@ -98,6 +119,9 @@ public final class AddSiwaAssemblyDialog
                         true,
                         true));
 
+        /*
+         * Distribución vertical de los controles.
+         */
         GridLayout layout =
                 new GridLayout(1, false);
 
@@ -109,6 +133,7 @@ public final class AddSiwaAssemblyDialog
 
         createModeSection(container);
         createFileNameSection(container);
+        createFunctionNameSection(container);
         createAssemblySection(container);
         createPreviewSection(container);
 
@@ -119,19 +144,20 @@ public final class AddSiwaAssemblyDialog
     }
 
     /**
-     * Creates the section used to select how
-     * Assembly code will be added.
+     * Crea los controles para seleccionar el modo
+     * de inserción Assembly.
+     *
+     * @param parent contenedor de los controles
      */
-    private void createModeSection(
-            Composite parent) {
+    private void createModeSection(Composite parent) {
 
+        /*
+         * Grupo de selección del modo Assembly.
+         */
         Group modeGroup =
-                new Group(
-                        parent,
-                        SWT.NONE);
+                new Group(parent, SWT.NONE);
 
-        modeGroup.setText(
-                "Assembly mode");
+        modeGroup.setText("Assembly mode");
 
         modeGroup.setLayoutData(
                 new GridData(
@@ -141,14 +167,10 @@ public final class AddSiwaAssemblyDialog
                         false));
 
         modeGroup.setLayout(
-                new GridLayout(
-                        1,
-                        false));
+                new GridLayout(1, false));
 
         inlineButton =
-                new Button(
-                        modeGroup,
-                        SWT.RADIO);
+                new Button(modeGroup, SWT.RADIO);
 
         inlineButton.setText(
                 "Inline Assembly in selected C file");
@@ -156,13 +178,14 @@ public final class AddSiwaAssemblyDialog
         inlineButton.setSelection(true);
 
         assemblyFileButton =
-                new Button(
-                        modeGroup,
-                        SWT.RADIO);
+                new Button(modeGroup, SWT.RADIO);
 
         assemblyFileButton.setText(
                 "Create new Assembly (.S) file");
 
+        /*
+         * Escucha los cambios entre ambos modos.
+         */
         SelectionAdapter modeListener =
                 new SelectionAdapter() {
 
@@ -171,31 +194,42 @@ public final class AddSiwaAssemblyDialog
                             SelectionEvent event) {
 
                         inlineMode =
-                                inlineButton
-                                        .getSelection();
+                                inlineButton.getSelection();
 
                         updateInterface();
+
+                        /*
+                         * Sustituye únicamente el ejemplo
+                         * inicial de Assembly inline.
+                         *
+                         * No modifica código personalizado.
+                         */
+                        if (!inlineMode
+                                && "addi x5, x0, 10".equals(
+                                        assemblyCodeText.getText())) {
+
+                            assemblyCodeText.setText(
+                                    "addi a0, a0, 7\nret");
+                        }
+
                         updatePreview();
                     }
                 };
 
-        inlineButton.addSelectionListener(
-                modeListener);
-
-        assemblyFileButton.addSelectionListener(
-                modeListener);
+        inlineButton.addSelectionListener(modeListener);
+        assemblyFileButton.addSelectionListener(modeListener);
     }
 
     /**
-     * Creates the assembly file name input.
+     * Crea el campo para indicar el nombre del archivo.
+     *
+     * @param parent contenedor de los controles
      */
     private void createFileNameSection(
             Composite parent) {
 
         Composite fileContainer =
-                new Composite(
-                        parent,
-                        SWT.NONE);
+                new Composite(parent, SWT.NONE);
 
         fileContainer.setLayoutData(
                 new GridData(
@@ -205,22 +239,15 @@ public final class AddSiwaAssemblyDialog
                         false));
 
         fileContainer.setLayout(
-                new GridLayout(
-                        2,
-                        false));
+                new GridLayout(2, false));
 
         Label fileLabel =
-                new Label(
-                        fileContainer,
-                        SWT.NONE);
+                new Label(fileContainer, SWT.NONE);
 
-        fileLabel.setText(
-                "Assembly file name:");
+        fileLabel.setText("Assembly file name:");
 
         fileNameText =
-                new Text(
-                        fileContainer,
-                        SWT.BORDER);
+                new Text(fileContainer, SWT.BORDER);
 
         fileNameText.setLayoutData(
                 new GridData(
@@ -229,26 +256,75 @@ public final class AddSiwaAssemblyDialog
                         true,
                         false));
 
-        fileNameText.setText(
-                "siwa_assembly.S");
+        fileNameText.setText("siwa_assembly.S");
 
         fileNameText.addModifyListener(
                 event -> updatePreview());
     }
 
     /**
-     * Creates the Assembly code editor.
+     * Crea el campo que define el símbolo Assembly
+     * que será invocado desde código C.
+     *
+     * <p>El nombre del símbolo no depende del nombre
+     * del archivo.
+     *
+     * @param parent contenedor de los controles
+     */
+    private void createFunctionNameSection(
+            Composite parent) {
+
+        /*
+         * Contenedor del nombre de la función.
+         */
+        Composite symbolContainer =
+                new Composite(parent, SWT.NONE);
+
+        symbolContainer.setLayoutData(
+                new GridData(
+                        SWT.FILL,
+                        SWT.CENTER,
+                        true,
+                        false));
+
+        symbolContainer.setLayout(
+                new GridLayout(2, false));
+
+        Label symbolLabel =
+                new Label(symbolContainer, SWT.NONE);
+
+        symbolLabel.setText(
+                "C-callable function name:");
+
+        functionNameText =
+                new Text(symbolContainer, SWT.BORDER);
+
+        functionNameText.setLayoutData(
+                new GridData(
+                        SWT.FILL,
+                        SWT.CENTER,
+                        true,
+                        false));
+
+        functionNameText.setText("siwa_function");
+
+        functionNameText.addModifyListener(
+                event -> updatePreview());
+    }
+
+    /**
+     * Crea el editor donde se introducen
+     * las instrucciones Assembly.
+     *
+     * @param parent contenedor de los controles
      */
     private void createAssemblySection(
             Composite parent) {
 
         Label assemblyLabel =
-                new Label(
-                        parent,
-                        SWT.NONE);
+                new Label(parent, SWT.NONE);
 
-        assemblyLabel.setText(
-                "SIWA Assembly code:");
+        assemblyLabel.setText("SIWA Assembly code:");
 
         assemblyCodeText =
                 new Text(
@@ -258,6 +334,9 @@ public final class AddSiwaAssemblyDialog
                                 | SWT.V_SCROLL
                                 | SWT.H_SCROLL);
 
+        /*
+         * Dimensiones del editor Assembly.
+         */
         GridData assemblyData =
                 new GridData(
                         SWT.FILL,
@@ -267,38 +346,28 @@ public final class AddSiwaAssemblyDialog
 
         assemblyData.heightHint = 130;
 
-        assemblyCodeText.setLayoutData(
-                assemblyData);
+        assemblyCodeText.setLayoutData(assemblyData);
 
         /*
-         * Initial example shown to the user.
+         * Ejemplo inicial conservado del asistente.
          */
         assemblyCodeText.setText(
                 "addi x5, x0, 10");
 
         assemblyCodeText.addModifyListener(
-                new ModifyListener() {
-
-                    @Override
-                    public void modifyText(
-                            ModifyEvent event) {
-
-                        updatePreview();
-                    }
-                });
+                event -> updatePreview());
     }
 
     /**
-     * Creates a read-only preview showing what
-     * the plugin will generate.
+     * Crea la vista previa de solo lectura.
+     *
+     * @param parent contenedor de los controles
      */
     private void createPreviewSection(
             Composite parent) {
 
         Label previewLabel =
-                new Label(
-                        parent,
-                        SWT.NONE);
+                new Label(parent, SWT.NONE);
 
         previewLabel.setText(
                 "Generated code preview:");
@@ -312,6 +381,9 @@ public final class AddSiwaAssemblyDialog
                                 | SWT.H_SCROLL
                                 | SWT.READ_ONLY);
 
+        /*
+         * Dimensiones del panel de vista previa.
+         */
         GridData previewData =
                 new GridData(
                         SWT.FILL,
@@ -321,32 +393,38 @@ public final class AddSiwaAssemblyDialog
 
         previewData.heightHint = 130;
 
-        previewText.setLayoutData(
-                previewData);
+        previewText.setLayoutData(previewData);
     }
 
     /**
-     * Enables or disables controls according
-     * to the selected Assembly mode.
+     * Habilita los campos correspondientes al modo
+     * seleccionado por el usuario.
      */
     private void updateInterface() {
 
         if (fileNameText == null
                 || fileNameText.isDisposed()) {
-
             return;
         }
 
         /*
-         * File name is only needed when creating
-         * a standalone Assembly file.
+         * Los nombres solo son necesarios cuando
+         * se crea una función externa.
          */
-        fileNameText.setEnabled(
-                !inlineMode);
+        fileNameText.setEnabled(!inlineMode);
+
+        if (functionNameText != null
+                && !functionNameText.isDisposed()) {
+
+            functionNameText.setEnabled(!inlineMode);
+        }
     }
 
     /**
-     * Updates the generated code preview.
+     * Actualiza la vista previa del código generado.
+     *
+     * <p>En modo externo utiliza el nombre de función
+     * introducido por el usuario.
      */
     private void updatePreview() {
 
@@ -354,37 +432,50 @@ public final class AddSiwaAssemblyDialog
                 || previewText.isDisposed()
                 || assemblyCodeText == null
                 || assemblyCodeText.isDisposed()) {
-
             return;
         }
 
-        String code =
-                assemblyCodeText.getText();
+        /*
+         * Instrucciones actuales del editor.
+         */
+        String code = assemblyCodeText.getText();
 
+        /*
+         * Resultado que se mostrará en la vista previa.
+         */
         String preview;
 
         if (inlineMode) {
 
             preview =
                     SiwaAssemblyCodeService
-                            .buildInlineAssemblyBlock(
-                                    code);
+                            .buildInlineAssemblyBlock(code);
 
         } else {
 
-            preview =
-                    SiwaAssemblyCodeService
-                            .buildAssemblyFileContent(
-                                    code);
+            try {
+
+                preview =
+                        SiwaAssemblyCodeService
+                                .buildExternalFunctionContent(
+                                        functionNameText.getText(),
+                                        code);
+
+            } catch (IllegalArgumentException exception) {
+
+                preview =
+                        "Preview unavailable: "
+                                + exception.getMessage();
+            }
         }
 
-        previewText.setText(
-                preview);
+        previewText.setText(preview);
     }
 
     /**
-     * Creates the buttons displayed at the bottom
-     * of the dialog.
+     * Crea los botones de aceptación y cancelación.
+     *
+     * @param parent contenedor de los botones
      */
     @Override
     protected void createButtonsForButtonBar(
@@ -404,26 +495,30 @@ public final class AddSiwaAssemblyDialog
     }
 
     /**
-     * Stores the values entered by the user
-     * before the dialog closes.
+     * Valida los datos y almacena las opciones
+     * seleccionadas antes de cerrar la ventana.
      */
     @Override
     protected void okPressed() {
 
+        /*
+         * Instrucciones que se entregarán al controlador.
+         */
         assemblyCode =
-                assemblyCodeText
-                        .getText()
-                        .trim();
-
-        fileName =
-                fileNameText
-                        .getText()
-                        .trim();
+                assemblyCodeText.getText().trim();
 
         /*
-         * Do not allow completely empty
-         * Assembly code.
+         * Nombre del archivo solicitado.
          */
+        fileName =
+                fileNameText.getText().trim();
+
+        /*
+         * Nombre del símbolo Assembly externo.
+         */
+        functionName =
+                functionNameText.getText().trim();
+
         if (assemblyCode.isBlank()) {
 
             setErrorMessage(
@@ -432,12 +527,7 @@ public final class AddSiwaAssemblyDialog
             return;
         }
 
-        /*
-         * File name is mandatory when the user
-         * wants to create a .S file.
-         */
-        if (!inlineMode
-                && fileName.isBlank()) {
+        if (!inlineMode && fileName.isBlank()) {
 
             setErrorMessage(
                     "Enter a name for the Assembly file.");
@@ -445,33 +535,61 @@ public final class AddSiwaAssemblyDialog
             return;
         }
 
+        /*
+         * Validar la función externa antes de crear
+         * cualquier archivo en el proyecto.
+         */
+        if (!inlineMode) {
+
+            try {
+
+                SiwaAssemblyCodeService
+                        .buildExternalFunctionContent(
+                                functionName,
+                                assemblyCode);
+
+            } catch (IllegalArgumentException exception) {
+
+                setErrorMessage(exception.getMessage());
+
+                return;
+            }
+        }
+
         super.okPressed();
     }
 
     /**
-     * Returns true when the user selected
-     * inline Assembly mode.
+     * Indica si se seleccionó Assembly inline.
      *
-     * @return true for inline Assembly
+     * @return true para Assembly inline
      */
     public boolean isInlineMode() {
         return inlineMode;
     }
 
     /**
-     * Returns the requested Assembly file name.
+     * Obtiene el nombre del archivo Assembly.
      *
-     * @return Assembly file name
+     * @return nombre solicitado
      */
     public String getFileName() {
         return fileName;
     }
 
     /**
-     * Returns the Assembly instructions entered
-     * by the user.
+     * Obtiene el nombre de la función externa.
      *
-     * @return Assembly source code
+     * @return símbolo exportado
+     */
+    public String getFunctionName() {
+        return functionName;
+    }
+
+    /**
+     * Obtiene las instrucciones Assembly.
+     *
+     * @return cuerpo de código introducido
      */
     public String getAssemblyCode() {
         return assemblyCode;

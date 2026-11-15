@@ -454,25 +454,31 @@ public final class SiwaGccExecutor {
                             + "is not available.");
         }
 
-        List<IFile> cFiles =
-                collectCFiles(
+        /*
+         * OE6-H02: both C and external Assembly are build inputs.
+         * GCC Check remains C-only; this method builds object files.
+         * The generated .siwa/build/startup.S is excluded by the
+         * collector and is compiled separately during ELF generation.
+         */
+        List<IFile> sourceFiles =
+                collectObjectSourceFiles(
                         project);
 
-        if (cFiles.isEmpty()) {
+        if (sourceFiles.isEmpty()) {
 
             return new ProjectObjectBuildResult(
                     false,
                     false,
                     compiler,
                     List.of(),
-                    "No C source files were found "
+                    "No C or Assembly source files were found "
                             + "in the project.");
         }
 
         List<ObjectBuildResult> results =
                 new ArrayList<>();
 
-        for (IFile file : cFiles) {
+        for (IFile file : sourceFiles) {
 
             if (Thread.currentThread()
                     .isInterrupted()) {
@@ -519,7 +525,7 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Compiles one C file into one object file.
+     * Compiles one C or Assembly source into one object file.
      *
      * Stage 20.13:
      *
@@ -597,42 +603,52 @@ public final class SiwaGccExecutor {
         String abiFlag =
                 getGccAbiFlag();
 
+        /*
+         * C-specific options must not be passed to assembler sources.
+         * GCC chooses assembler-with-cpp for .S and assembler for .s.
+         * Preserve -g, ISA, ABI, source includes, and output naming.
+         */
         List<String> command =
-                List.of(
-                        compiler.toString(),
+                new ArrayList<>();
 
-                        "-std=gnu11",
+        command.add(
+                compiler.toString());
 
-                        "-ffreestanding",
+        if (isCSourceFile(file)) {
 
-                        /*
-                         * Stage 20.13:
-                         *
-                         * Generate DWARF debugging metadata.
-                         *
-                         * This metadata will later allow:
-                         *
-                         * source file + line
-                         *      ->
-                         * PC address
-                         */
-                        "-g",
+            command.add(
+                    "-std=gnu11");
 
-                        marchFlag,
+            command.add(
+                    "-ffreestanding");
+        }
 
-                        abiFlag,
+        command.add(
+                "-g");
 
-                        "-I",
+        command.add(
+                marchFlag);
 
-                        projectDirectory.toString(),
+        command.add(
+                abiFlag);
 
-                        "-c",
+        command.add(
+                "-I");
 
-                        source.toString(),
+        command.add(
+                projectDirectory.toString());
 
-                        "-o",
+        command.add(
+                "-c");
 
-                        objectFile.toString());
+        command.add(
+                source.toString());
+
+        command.add(
+                "-o");
+
+        command.add(
+                objectFile.toString());
 
         ProcessExecutionResult execution =
                 executeCommand(
@@ -1244,6 +1260,69 @@ public final class SiwaGccExecutor {
                 });
 
         return files;
+    }
+
+    /**
+     * OE6-H02: Collect source inputs for object generation.
+     *
+     * Never build generated artifacts below .siwa: startup.S is
+     * already compiled explicitly by buildElf().
+     *
+     * Keep collectCFiles() unchanged because GCC Check is C-only.
+     */
+    private static List<IFile> collectObjectSourceFiles(
+            IProject project)
+            throws CoreException {
+
+        List<IFile> files =
+                new ArrayList<>();
+
+        project.accept(
+                resource -> {
+
+                    if (resource.isDerived()) {
+
+                        return false;
+                    }
+
+                    if (resource.getProjectRelativePath().segmentCount() > 0
+                            && ".siwa".equals(
+                                    resource.getProjectRelativePath().segment(0))) {
+
+                        return false;
+                    }
+
+                    if (resource instanceof IFile file
+                            && isObjectSourceFile(file)) {
+
+                        files.add(file);
+                    }
+
+                    return true;
+                });
+
+        files.sort(
+                (left, right) -> left.getProjectRelativePath()
+                        .toPortableString()
+                        .compareTo(right.getProjectRelativePath()
+                                .toPortableString()));
+
+        return files;
+    }
+
+    /**
+     * Files built into user objects: .c, .S and .s.
+     * The original file extension is preserved on disk.
+     */
+    private static boolean isObjectSourceFile(
+            IFile file) {
+
+        String extension =
+                file.getFileExtension();
+
+        return extension != null
+                && (extension.equalsIgnoreCase("c")
+                        || extension.equalsIgnoreCase("s"));
     }
 
     /**

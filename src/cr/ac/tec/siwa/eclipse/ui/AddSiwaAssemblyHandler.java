@@ -33,37 +33,47 @@ import cr.ac.tec.siwa.eclipse.assembly.SiwaAssemblyCodeService;
 import cr.ac.tec.siwa.eclipse.core.SiwaProjectService;
 
 /**
- * Opens the graphical assistant used to add
- * SIWA assembly code.
+ * Controlador del asistente para agregar Assembly a SIWA.
  *
- * The user can:
+ * <p>Permite:
+ * <ul>
+ *   <li>Insertar Assembly inline en un archivo C.</li>
+ *   <li>Crear una función Assembly en un archivo .S.</li>
+ * </ul>
  *
- * - Insert inline Assembly into an active C file.
- * - Create a new standalone .S file.
+ * <p>OE6-H02:
+ * El nombre de la función externa se obtiene del
+ * asistente y se transmite al servicio de generación.
  */
 public final class AddSiwaAssemblyHandler
         extends AbstractHandler {
 
+    /**
+     * Ejecuta el comando Add SIWA Assembly Code.
+     *
+     * <p>Comprueba el proyecto, abre el asistente
+     * y ejecuta la operación seleccionada.
+     *
+     * @param event evento del comando Eclipse
+     * @return null después de procesar el comando
+     * @throws ExecutionException si ocurre un error
+     */
     @Override
     public Object execute(
             ExecutionEvent event)
             throws ExecutionException {
 
         /*
-         * Obtain the current Eclipse selection.
+         * Selección actual del entorno Eclipse.
          */
         ISelection selection =
-                HandlerUtil.getCurrentSelection(
-                        event);
+                HandlerUtil.getCurrentSelection(event);
 
         /*
-         * Resolve the project associated with
-         * the current selection.
+         * Proyecto donde se insertará el código.
          */
         IProject project =
-                resolveProject(
-                        selection,
-                        event);
+                resolveProject(selection, event);
 
         if (project == null) {
 
@@ -75,12 +85,12 @@ public final class AddSiwaAssemblyHandler
             return null;
         }
 
+        /*
+         * El asistente solamente está disponible
+         * para proyectos habilitados como SIWA.
+         */
         try {
 
-            /*
-             * Assembly assistance is only available
-             * for SIWA-enabled projects.
-             */
             if (!SiwaProjectService
                     .isSiwaProject(project)) {
 
@@ -103,22 +113,18 @@ public final class AddSiwaAssemblyHandler
         }
 
         /*
-         * Open the graphical Assembly assistant.
+         * Ventana que presenta las opciones Assembly.
          */
         AddSiwaAssemblyDialog dialog =
                 new AddSiwaAssemblyDialog(
                         HandlerUtil.getActiveShell(event));
 
         if (dialog.open() != Window.OK) {
-
-            /*
-             * User pressed Cancel.
-             */
             return null;
         }
 
         /*
-         * Execute the selected operation.
+         * Cada modo conserva su propio procedimiento.
          */
         if (dialog.isInlineMode()) {
 
@@ -133,15 +139,23 @@ public final class AddSiwaAssemblyHandler
                     event,
                     project,
                     dialog.getFileName(),
-                    dialog.getAssemblyCode());
+                    dialog.getAssemblyCode(),
+                    dialog.getFunctionName());
         }
 
         return null;
     }
 
     /**
-     * Inserts generated inline Assembly into
-     * the currently active C editor.
+     * Inserta un bloque Assembly inline en el editor C.
+     *
+     * <p>Conserva la verificación del editor activo,
+     * la pertenencia al proyecto y la indentación.
+     *
+     * @param event evento Eclipse
+     * @param project proyecto SIWA seleccionado
+     * @param assemblyCode instrucciones Assembly
+     * @throws ExecutionException si falla la inserción
      */
     private static void insertInlineAssembly(
             ExecutionEvent event,
@@ -149,13 +163,12 @@ public final class AddSiwaAssemblyHandler
             String assemblyCode)
             throws ExecutionException {
 
-        IEditorPart editor =
-                HandlerUtil.getActiveEditor(
-                        event);
-
         /*
-         * Inline insertion requires a text editor.
+         * Editor actualmente activo.
          */
+        IEditorPart editor =
+                HandlerUtil.getActiveEditor(event);
+
         if (!(editor instanceof ITextEditor textEditor)) {
 
             MessageDialog.openWarning(
@@ -167,6 +180,9 @@ public final class AddSiwaAssemblyHandler
             return;
         }
 
+        /*
+         * Archivo asociado al editor.
+         */
         IFile file =
                 resolveEditorFile(editor);
 
@@ -182,8 +198,7 @@ public final class AddSiwaAssemblyHandler
         }
 
         /*
-         * The active file must belong to the same
-         * SIWA project selected by the user.
+         * Evitar insertar código en otro proyecto.
          */
         if (!file.getProject().equals(project)) {
 
@@ -197,8 +212,8 @@ public final class AddSiwaAssemblyHandler
         }
 
         /*
-         * For this first version of the assistant,
-         * inline Assembly is inserted only in .c files.
+         * El modo inline permanece limitado
+         * a archivos fuente C.
          */
         String extension =
                 file.getFileExtension();
@@ -215,9 +230,11 @@ public final class AddSiwaAssemblyHandler
             return;
         }
 
+        /*
+         * Documento editable proporcionado por Eclipse.
+         */
         IDocument document =
-                textEditor
-                        .getDocumentProvider()
+                textEditor.getDocumentProvider()
                         .getDocument(
                                 textEditor.getEditorInput());
 
@@ -228,12 +245,10 @@ public final class AddSiwaAssemblyHandler
         }
 
         /*
-         * Obtain current cursor position or
-         * selected text.
+         * Posición o selección actual del editor.
          */
         ISelection editorSelection =
-                textEditor
-                        .getSelectionProvider()
+                textEditor.getSelectionProvider()
                         .getSelection();
 
         if (!(editorSelection
@@ -244,14 +259,20 @@ public final class AddSiwaAssemblyHandler
                             + "text selection.");
         }
 
+        /*
+         * Desplazamiento inicial de la selección.
+         */
         int offset =
                 textSelection.getOffset();
 
+        /*
+         * Cantidad de caracteres seleccionados.
+         */
         int length =
                 textSelection.getLength();
 
         /*
-         * Generate the C inline Assembly block.
+         * Bloque C generado por el servicio.
          */
         String generatedCode =
                 SiwaAssemblyCodeService
@@ -261,22 +282,21 @@ public final class AddSiwaAssemblyHandler
         try {
 
             /*
-             * Preserve the indentation of the
-             * current C source line.
+             * Indentación existente antes del cursor.
              */
             String indentation =
-                    detectIndentation(
-                            document,
-                            offset);
+                    detectIndentation(document, offset);
 
+            /*
+             * Código ajustado al formato del editor.
+             */
             String formattedCode =
                     applyIndentation(
                             generatedCode,
                             indentation);
 
             /*
-             * Replace selected text or insert
-             * Assembly at the current cursor position.
+             * Insertar o reemplazar el texto seleccionado.
              */
             document.replace(
                     offset,
@@ -300,23 +320,40 @@ public final class AddSiwaAssemblyHandler
     }
 
     /**
-     * Creates a new standalone SIWA Assembly file.
+     * Crea un archivo Assembly externo mediante
+     * el servicio de generación SIWA.
+     *
+     * <p>OE6-H02:
+     * El servicio recibe el nombre de la función,
+     * por lo que no necesita generar _start.
+     *
+     * @param event evento Eclipse
+     * @param project proyecto de destino
+     * @param fileName nombre del archivo .S
+     * @param assemblyCode cuerpo de la función
+     * @param functionName símbolo exportado
+     * @throws ExecutionException error del comando
      */
     private static void createAssemblyFile(
             ExecutionEvent event,
             IProject project,
             String fileName,
-            String assemblyCode)
+            String assemblyCode,
+            String functionName)
             throws ExecutionException {
 
         try {
 
+            /*
+             * Archivo creado por el servicio SIWA.
+             */
             IFile file =
                     SiwaAssemblyCodeService
                             .createAssemblyFile(
                                     project,
                                     fileName,
-                                    assemblyCode);
+                                    assemblyCode,
+                                    functionName);
 
             MessageDialog.openInformation(
                     HandlerUtil.getActiveShell(event),
@@ -330,14 +367,17 @@ public final class AddSiwaAssemblyHandler
             MessageDialog.openError(
                     HandlerUtil.getActiveShell(event),
                     "SIWA Assembly",
-                    exception.getStatus()
-                            .getMessage());
+                    exception.getStatus().getMessage());
         }
     }
 
     /**
-     * Resolves the Eclipse project associated
-     * with the current selection or active editor.
+     * Identifica el proyecto Eclipse asociado
+     * a la selección o al editor activo.
+     *
+     * @param selection selección del explorador
+     * @param event evento Eclipse
+     * @return proyecto encontrado o null
      */
     private static IProject resolveProject(
             ISelection selection,
@@ -347,46 +387,45 @@ public final class AddSiwaAssemblyHandler
                 instanceof IStructuredSelection
                 structuredSelection) {
 
+            /*
+             * Elemento seleccionado en Eclipse.
+             */
             Object element =
-                    structuredSelection
-                            .getFirstElement();
+                    structuredSelection.getFirstElement();
 
             if (element instanceof IProject project) {
-
                 return project;
             }
 
             if (element instanceof IResource resource) {
-
                 return resource.getProject();
             }
 
             if (element instanceof IAdaptable adaptable) {
 
+                /*
+                 * Recurso obtenido desde un adaptador.
+                 */
                 IResource resource =
-                        adaptable.getAdapter(
-                                IResource.class);
+                        adaptable.getAdapter(IResource.class);
 
                 if (resource != null) {
-
                     return resource.getProject();
                 }
             }
         }
 
         /*
-         * If nothing useful was selected in
-         * Project Explorer, try the active editor.
+         * Utilizar el editor cuando la selección
+         * del explorador no identifica un proyecto.
          */
         IEditorPart editor =
-                HandlerUtil.getActiveEditor(
-                        event);
+                HandlerUtil.getActiveEditor(event);
 
         IFile file =
                 resolveEditorFile(editor);
 
         if (file != null) {
-
             return file.getProject();
         }
 
@@ -394,14 +433,15 @@ public final class AddSiwaAssemblyHandler
     }
 
     /**
-     * Resolves the Eclipse workspace file
-     * associated with an editor.
+     * Obtiene el archivo Eclipse asociado a un editor.
+     *
+     * @param editor editor que se examinará
+     * @return archivo o null
      */
     private static IFile resolveEditorFile(
             IEditorPart editor) {
 
         if (editor == null) {
-
             return null;
         }
 
@@ -415,33 +455,39 @@ public final class AddSiwaAssemblyHandler
     }
 
     /**
-     * Detects indentation before the current
-     * editor cursor.
+     * Obtiene la indentación anterior al cursor.
+     *
+     * @param document documento actual
+     * @param offset posición del cursor
+     * @return indentación encontrada
+     * @throws BadLocationException posición inválida
      */
     private static String detectIndentation(
             IDocument document,
             int offset)
             throws BadLocationException {
 
+        /*
+         * Línea que contiene la posición del cursor.
+         */
         int line =
-                document.getLineOfOffset(
-                        offset);
+                document.getLineOfOffset(offset);
 
+        /*
+         * Posición donde comienza la línea.
+         */
         int lineOffset =
-                document.getLineOffset(
-                        line);
+                document.getLineOffset(line);
 
+        /*
+         * Texto situado antes del cursor.
+         */
         String prefix =
                 document.get(
                         lineOffset,
                         offset - lineOffset);
 
-        /*
-         * If everything before the cursor on the
-         * current line is whitespace, reuse it.
-         */
         if (prefix.isBlank()) {
-
             return prefix;
         }
 
@@ -449,8 +495,11 @@ public final class AddSiwaAssemblyHandler
     }
 
     /**
-     * Applies indentation to every line after
-     * the first generated line.
+     * Aplica la indentación a las líneas generadas.
+     *
+     * @param code bloque de código
+     * @param indentation indentación que se aplicará
+     * @return código formateado
      */
     private static String applyIndentation(
             String code,

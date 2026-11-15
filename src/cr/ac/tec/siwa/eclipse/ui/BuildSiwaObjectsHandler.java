@@ -485,7 +485,7 @@ public final class BuildSiwaObjectsHandler
 
     /**
      * Writes the result corresponding to one
-     * C source file.
+     * C or Assembly source file.
      */
     private void writeFileResult(
             MessageConsoleStream stream,
@@ -604,7 +604,7 @@ public final class BuildSiwaObjectsHandler
 
         writeLine(
                 stream,
-                "C files processed: "
+                "Source files processed: "
                         + result.processedFiles());
 
         writeLine(
