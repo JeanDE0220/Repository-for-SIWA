@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.compatibility;
 
@@ -17,20 +17,38 @@ import org.eclipse.swt.widgets.Text;
 import cr.ac.tec.siwa.eclipse.validation.SiwaUnsupportedElementType;
 
 /**
- * Dialog used to edit a project-specific
- * SIWA compatibility registration.
+ * Diálogo utilizado para editar un registro de compatibilidad SIWA
+ * específico de un proyecto Eclipse.
+ *
+ * <p>Permite modificar el nombre del elemento registrado y, en el caso
+ * de funciones, también su descripción. Los valores editados se exponen
+ * únicamente cuando el usuario confirma la operación mediante
+ * {@link #okPressed()}.
  */
 public final class SiwaCompatibilityEditDialog
         extends TitleAreaDialog {
 
+    /** Elemento de compatibilidad que se está editando. */
     private final SiwaRegisteredElement element;
 
+    /** Campo de texto utilizado para editar el nombre registrado. */
     private Text nameText;
+
+    /** Campo opcional utilizado para editar la descripción de una función. */
     private Text descriptionText;
 
+    /** Nombre resultante después de confirmar el diálogo. */
     private String resultName;
+
+    /** Descripción resultante después de confirmar el diálogo. */
     private String resultDescription;
 
+    /**
+     * Crea el diálogo para editar un elemento registrado.
+     *
+     * @param parentShell ventana padre de Eclipse
+     * @param element elemento de compatibilidad que se desea editar
+     */
     public SiwaCompatibilityEditDialog(
             Shell parentShell,
             SiwaRegisteredElement element) {
@@ -41,6 +59,11 @@ public final class SiwaCompatibilityEditDialog
                 element;
     }
 
+    /**
+     * Configura el título de la ventana del diálogo.
+     *
+     * @param newShell shell creado por Eclipse
+     */
     @Override
     protected void configureShell(
             Shell newShell) {
@@ -52,6 +75,15 @@ public final class SiwaCompatibilityEditDialog
                 "Edit SIWA Compatibility");
     }
 
+    /**
+     * Construye los controles utilizados para editar el registro.
+     *
+     * <p>Las bibliotecas permiten modificar únicamente el nombre.
+     * Las funciones permiten modificar además su descripción.
+     *
+     * @param parent contenedor proporcionado por Eclipse
+     * @return área principal del diálogo
+     */
     @Override
     protected Control createDialogArea(
             Composite parent) {
@@ -88,7 +120,7 @@ public final class SiwaCompatibilityEditDialog
                         false));
 
         /*
-         * Name.
+         * Nombre del elemento registrado.
          */
         Label nameLabel =
                 new Label(
@@ -114,8 +146,8 @@ public final class SiwaCompatibilityEditDialog
                 element.name());
 
         /*
-         * Description is currently part of the
-         * function model only.
+         * La descripción forma parte únicamente
+         * del modelo de funciones.
          */
         if (element.type()
                 == SiwaUnsupportedElementType.FUNCTION) {
@@ -165,6 +197,10 @@ public final class SiwaCompatibilityEditDialog
         return area;
     }
 
+    /**
+     * Valida y almacena los valores introducidos antes de cerrar
+     * el diálogo con resultado satisfactorio.
+     */
     @Override
     protected void okPressed() {
 
@@ -200,16 +236,31 @@ public final class SiwaCompatibilityEditDialog
         super.okPressed();
     }
 
+    /**
+     * Obtiene el nombre confirmado por el usuario.
+     *
+     * @return nombre resultante
+     */
     public String getResultName() {
 
         return resultName;
     }
 
+    /**
+     * Obtiene la descripción confirmada por el usuario.
+     *
+     * @return descripción resultante
+     */
     public String getResultDescription() {
 
         return resultDescription;
     }
 
+    /**
+     * Define el tamaño inicial del diálogo según el tipo de elemento.
+     *
+     * @return dimensiones iniciales de la ventana
+     */
     @Override
     protected Point getInitialSize() {
 

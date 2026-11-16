@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.ui;
 
@@ -55,25 +55,32 @@ import cr.ac.tec.siwa.eclipse.execution.minirv.SiwaMiniRvSession;
 import cr.ac.tec.siwa.eclipse.execution.minirv.SiwaMiniRvSession.NativeState;
 
 /**
- * Executes the selected SIWA project using
- * the native SIWA MiniRV backend.
+ * Ejecuta un proyecto SIWA utilizando el backend nativo MiniRV.
  *
- * After execution, the architectural state is
- * persisted so it can be used by the differential
- * comparison subsystem.
+ * Muestra el estado de ejecución en la consola y persiste un snapshot
+ * arquitectónico para la comparación posterior con VCS/RTL.
  */
 public final class RunSiwaMiniRvHandler
         extends AbstractHandler {
 
+    /**
+     * Valida el proyecto, prepara el backend y programa su ejecución.
+     *
+     * @param event evento emitido por el comando de Eclipse.
+     * @return {@code null} al finalizar la activación del trabajo.
+     * @throws ExecutionException si no puede inspeccionarse el proyecto.
+     */
     @Override
     public Object execute(
             ExecutionEvent event)
             throws ExecutionException {
 
+        // Proyecto SIWA elegido para la ejecución local.
         IProject project =
                 resolveSelectedProject(
                         event);
 
+        // Ventana propietaria de los mensajes de interfaz.
         Shell shell =
                 HandlerUtil.getActiveShell(
                         event);
@@ -111,6 +118,7 @@ public final class RunSiwaMiniRvHandler
                     exception);
         }
 
+        // Backend MiniRV registrado por el complemento SIWA.
         SiwaExecutionBackend backend =
                 SiwaExecutionBackendRegistry
                         .getInstance()
@@ -128,6 +136,7 @@ public final class RunSiwaMiniRvHandler
             return null;
         }
 
+        // Estado de disponibilidad del ejecutable nativo.
         SiwaBackendAvailability availability =
                 backend.probe();
 
@@ -141,10 +150,12 @@ public final class RunSiwaMiniRvHandler
             return null;
         }
 
+        // Consola de ejecución habilitada para mostrar la sesión.
         MessageConsole console =
                 SiwaExecutionConsole
                         .prepareForRun();
 
+        // Flujo donde se registran resultados y diagnósticos.
         MessageConsoleStream stream =
                 console.newMessageStream();
 
@@ -174,6 +185,7 @@ public final class RunSiwaMiniRvHandler
                 stream,
                 "");
 
+        // Trabajo Eclipse que ejecuta el programa en segundo plano.
         Job job =
                 new Job(
                         "Ejecución SIWA MiniRV - "
@@ -193,10 +205,12 @@ public final class RunSiwaMiniRvHandler
 
                         try {
 
+                            // Artefactos compilados necesarios para preparar la ejecución.
                             SiwaExecutableArtifacts artifacts =
                                     resolveArtifacts(
                                             project);
 
+                            // Solicitud preparada con configuración y límites de ejecución.
                             PreparationResult preparation =
                                     SiwaExecutionRequestFactory
                                             .prepare(
@@ -246,9 +260,10 @@ public final class RunSiwaMiniRvHandler
                                         "Ejecutando segmento acotado...");
 
                                 /*
-                                 * Execute the program through the
-                                 * common SIWA execution abstraction.
+                                 * Ejecuta el programa mediante la abstracción
+                                 * común de los backends SIWA.
                                  */
+                                // Estado final obtenido de la sesión de ejecución.
                                 SiwaExecutionResult result =
                                         session.run();
 
@@ -258,10 +273,10 @@ public final class RunSiwaMiniRvHandler
                                         session);
 
                                 /*
-                                 * Read the complete architectural
-                                 * register state while the session
-                                 * remains active.
+                                 * Consulta los registros arquitectónicos
+                                 * mientras la sesión permanece activa.
                                  */
+                                // Valores de los registros enteros de la sesión activa.
                                 Map<Integer, Long> registers =
                                         session.readRegisters();
 
@@ -270,16 +285,14 @@ public final class RunSiwaMiniRvHandler
                                         registers);
 
                                 /*
-                                 * Persist the real MiniRV state.
-                                 *
-                                 * The snapshot must be created before
-                                 * leaving this try-with-resources block
-                                 * because CSR values are queried through
-                                 * the still-active native session.
+                                 * Persiste el estado arquitectónico de MiniRV
+                                 * antes de cerrar la sesión, ya que la lectura
+                                 * de los CSR utiliza la sesión nativa activa.
                                  */
                                 if (session
                                         instanceof SiwaMiniRvSession miniRvSession) {
 
+                                    // Rutas del snapshot persistido para comparación diferencial.
                                     SnapshotPaths snapshot =
                                             SiwaMiniRvSnapshotWriter
                                                     .write(
@@ -379,8 +392,11 @@ public final class RunSiwaMiniRvHandler
     }
 
     /**
-     * Resolves the executable artifacts generated
-     * for the selected SIWA project.
+     * Construye las rutas de los artefactos producidos por la compilación SIWA.
+     *
+     * @param project proyecto Eclipse que contiene el directorio de compilación.
+     * @return descripción de los artefactos ejecutables.
+     * @throws SiwaExecutionException si el proyecto carece de ubicación.
      */
     private static SiwaExecutableArtifacts
             resolveArtifacts(
@@ -394,6 +410,7 @@ public final class RunSiwaMiniRvHandler
                             + "la ruta del proyecto SIWA.");
         }
 
+        // Directorio de artefactos compilados dentro de .siwa.
         Path buildDirectory =
                 project
                         .getLocation()
@@ -426,8 +443,10 @@ public final class RunSiwaMiniRvHandler
     }
 
     /**
-     * Prints information about the prepared execution
-     * session and the native MiniRV backend.
+     * Describe la sesión de ejecución y la versión del backend nativo.
+     *
+     * @param stream flujo de consola.
+     * @param session sesión de ejecución preparada.
      */
     private static void writeSession(
             MessageConsoleStream stream,
@@ -472,8 +491,11 @@ public final class RunSiwaMiniRvHandler
     }
 
     /**
-     * Prints the execution result and the native
-     * architectural state returned by MiniRV.
+     * Presenta el resultado y el estado arquitectónico devuelto por MiniRV.
+     *
+     * @param stream flujo de consola.
+     * @param result resultado general de la ejecución.
+     * @param session sesión usada para ejecutar el programa.
      */
     private static void writeResult(
             MessageConsoleStream stream,
@@ -509,6 +531,7 @@ public final class RunSiwaMiniRvHandler
         if (session
                 instanceof SiwaMiniRvSession miniRv) {
 
+            // Estado nativo de MiniRV asociado a la última ejecución.
             NativeState nativeState =
                     miniRv.getLastNativeState();
 
@@ -553,7 +576,10 @@ public final class RunSiwaMiniRvHandler
     }
 
     /**
-     * Prints all architectural integer registers.
+     * Imprime los 32 registros enteros del estado arquitectónico.
+     *
+     * @param stream flujo de consola.
+     * @param registers mapa de identificadores y valores de registros.
      */
     private static void writeRegisters(
             MessageConsoleStream stream,
@@ -575,6 +601,7 @@ public final class RunSiwaMiniRvHandler
              base < 32;
              base += 4) {
 
+            // Línea de consola que agrupa cuatro registros consecutivos.
             StringBuilder line =
                     new StringBuilder();
 
@@ -582,9 +609,11 @@ public final class RunSiwaMiniRvHandler
                  offset < 4;
                  offset++) {
 
+                // Índice del registro entero que se está mostrando.
                 int register =
                         base + offset;
 
+                // Valor del registro o cero cuando no se encuentra en el mapa.
                 long value =
                         registers.getOrDefault(
                                 register,
@@ -610,8 +639,10 @@ public final class RunSiwaMiniRvHandler
     }
 
     /**
-     * Resolves the project selected in the Eclipse
-     * Project Explorer.
+     * Obtiene el proyecto activo a partir de la selección de Eclipse.
+     *
+     * @param event contexto del comando.
+     * @return proyecto seleccionado o {@code null}.
      */
     private static IProject
             resolveSelectedProject(
@@ -625,6 +656,7 @@ public final class RunSiwaMiniRvHandler
             return null;
         }
 
+        // Elemento seleccionado en el explorador de Eclipse.
         Object selected =
                 selection.getFirstElement();
 
@@ -644,8 +676,9 @@ public final class RunSiwaMiniRvHandler
     }
 
     /**
-     * Displays an execution error asynchronously
-     * from the Eclipse job thread.
+     * Programa un diálogo de error en el hilo de interfaz SWT.
+     *
+     * @param message descripción del error.
      */
     private static void showErrorAsync(
             String message) {
@@ -664,7 +697,10 @@ public final class RunSiwaMiniRvHandler
     }
 
     /**
-     * Writes one line to the SIWA execution console.
+     * Escribe una línea en la consola de ejecución MiniRV.
+     *
+     * @param stream destino de la escritura.
+     * @param text contenido que se desea mostrar.
      */
     private static void writeLine(
             MessageConsoleStream stream,
@@ -677,8 +713,9 @@ public final class RunSiwaMiniRvHandler
     }
 
     /**
-     * Closes the Eclipse console stream without
-     * altering the execution result if close fails.
+     * Cierra la consola sin modificar el resultado de ejecución si el cierre falla.
+     *
+     * @param stream flujo que se debe cerrar.
      */
     private static void closeStream(
             MessageConsoleStream stream) {

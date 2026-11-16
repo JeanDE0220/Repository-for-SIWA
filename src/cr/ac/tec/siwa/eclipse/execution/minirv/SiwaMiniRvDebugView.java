@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.minirv;
 
@@ -39,15 +39,15 @@ import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionSession;
 import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionState;
 
 /**
- * Interactive SIWA MiniRV debug view.
+ * Vista interactiva de depuración para SIWA MiniRV.
  *
- * Stage 20.15-I adds:
+ * <p>La vista presenta el estado arquitectónico de la sesión, la instrucción
+ * correspondiente al PC actual, el contexto de fuente obtenido desde
+ * {@code program.lst}, una ventana de desensamblado, los registros y los
+ * controles de ejecución.
  *
- * - current instruction at PC;
- * - source context from program.lst;
- * - disassembly window around PC;
- * - explicit distinction between current PC
- *   instruction and the last retired instruction.
+ * <p>Se mantiene una distinción explícita entre la instrucción ubicada en el
+ * PC actual y la última instrucción ya retirada por MiniRV.
  */
 public final class SiwaMiniRvDebugView
         extends ViewPart {
@@ -99,6 +99,12 @@ public final class SiwaMiniRvDebugView
 
     private Button stopButton;
 
+    /**
+     * Construye los controles SWT utilizados para visualizar y manipular
+     * una sesión de depuración MiniRV.
+     *
+     * @param parent contenedor proporcionado por Eclipse
+     */
     @Override
     public void createPartControl(
             Composite parent) {
@@ -110,7 +116,7 @@ public final class SiwaMiniRvDebugView
 
         /*
          * =====================================================
-         * ARCHITECTURAL STATE
+         * ESTADO ARQUITECTÓNICO
          * =====================================================
          */
 
@@ -188,7 +194,7 @@ public final class SiwaMiniRvDebugView
 
         /*
          * =====================================================
-         * EXECUTION CONTROLS
+         * CONTROLES DE EJECUCIÓN
          * =====================================================
          */
 
@@ -241,7 +247,7 @@ public final class SiwaMiniRvDebugView
 
         /*
          * =====================================================
-         * DISASSEMBLY
+         * DESENSAMBLADO
          * =====================================================
          */
 
@@ -277,7 +283,7 @@ public final class SiwaMiniRvDebugView
 
         /*
          * =====================================================
-         * REGISTERS
+         * REGISTROS
          * =====================================================
          */
 
@@ -313,7 +319,7 @@ public final class SiwaMiniRvDebugView
 
         /*
          * =====================================================
-         * STATUS MESSAGE
+         * MENSAJE DE ESTADO
          * =====================================================
          */
 
@@ -335,10 +341,16 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * SESSION START
+     * INICIO DE SESIÓN
      * =========================================================
      */
 
+    /**
+     * Inicia de forma asíncrona una nueva sesión de depuración para el
+     * proyecto seleccionado.
+     *
+     * @param project proyecto SIWA que se desea depurar
+     */
     public void start(
             IProject project) {
 
@@ -408,10 +420,10 @@ public final class SiwaMiniRvDebugView
                                     miniRvSession;
 
                             /*
-                             * program.lst is a derived visualization
-                             * artifact.
+                             * program.lst es un artefacto derivado para
+                             * visualización.
                              *
-                             * program.elf remains authoritative.
+                             * program.elf permanece como artefacto autoritativo.
                              */
                             disassemblyIndex =
                                     SiwaDisassemblyIndex.load(
@@ -459,10 +471,11 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * STEP
+     * PASO
      * =========================================================
      */
 
+    /** Ejecuta asíncronamente una instrucción arquitectónica. */
     private void stepAsync() {
 
         runSessionJob(
@@ -479,10 +492,11 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * RESET
+     * REINICIO
      * =========================================================
      */
 
+    /** Restablece asíncronamente el estado de la sesión MiniRV. */
     private void resetAsync() {
 
         runSessionJob(
@@ -499,10 +513,11 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * CONTINUE
+     * CONTINUACIÓN
      * =========================================================
      */
 
+    /** Continúa la ejecución hasta una condición de parada. */
     private void continueAsync() {
 
         SiwaMiniRvSession current =
@@ -581,10 +596,11 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * PAUSE
+     * PAUSA
      * =========================================================
      */
 
+    /** Solicita una pausa de la ejecución continua. */
     private void pauseExecution() {
 
         SiwaMiniRvSession current =
@@ -613,10 +629,11 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * STOP
+     * DETENCIÓN
      * =========================================================
      */
 
+    /** Solicita la detención y cierre de la sesión activa. */
     private void stopAsync() {
 
         SiwaMiniRvSession current =
@@ -698,10 +715,13 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * GENERIC SESSION JOB
+     * TRABAJO GENÉRICO DE SESIÓN
      * =========================================================
      */
 
+    /**
+     * Ejecuta una operación de sesión dentro de un {@link Job} de Eclipse.
+     */
     private void runSessionJob(
             String name,
             SessionOperation operation) {
@@ -759,10 +779,14 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * UI REFRESH
+     * ACTUALIZACIÓN DE LA INTERFAZ
      * =========================================================
      */
 
+    /**
+     * Obtiene el estado arquitectónico actual y actualiza los controles de
+     * la vista en el hilo de interfaz.
+     */
     private void refreshFromSession(
             String message)
             throws SiwaExecutionException,
@@ -850,13 +874,13 @@ public final class SiwaMiniRvDebugView
                                     sourceContext);
 
                             /*
-                             * IMPORTANT:
+                             * IMPORTANTE:
                              *
-                             * lastInstruction is the instruction
-                             * already retired by MiniRV.
+                             * lastInstruction representa la instrucción que
+                             * MiniRV ya retiró.
                              *
-                             * At a PC breakpoint it is generally
-                             * the instruction BEFORE the current PC.
+                             * En un breakpoint de PC normalmente corresponde a
+                             * la instrucción anterior al PC actual.
                              */
                             lastInstructionValue.setText(
                                     String.format(
@@ -918,7 +942,7 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * PREPARING UI
+     * INTERFAZ DURANTE PREPARACIÓN
      * =========================================================
      */
 
@@ -987,7 +1011,7 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * RUNNING UI
+     * INTERFAZ DURANTE EJECUCIÓN
      * =========================================================
      */
 
@@ -1019,7 +1043,7 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * INACTIVE UI
+     * INTERFAZ INACTIVA
      * =========================================================
      */
 
@@ -1089,7 +1113,7 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * ERROR UI
+     * INTERFAZ DE ERROR
      * =========================================================
      */
 
@@ -1145,7 +1169,7 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * BUTTON STATE
+     * ESTADO DE BOTONES
      * =========================================================
      */
 
@@ -1189,7 +1213,7 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * UI HELPERS
+     * UTILIDADES DE INTERFAZ
      * =========================================================
      */
 
@@ -1304,10 +1328,14 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * ARTIFACTS
+     * ARTEFACTOS
      * =========================================================
      */
 
+    /**
+     * Reconstruye las rutas esperadas de los artefactos generados bajo
+     * {@code .siwa/build}.
+     */
     private static SiwaExecutableArtifacts resolveArtifacts(
             IProject project)
             throws SiwaExecutionException {
@@ -1350,7 +1378,7 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * SESSION CLOSE
+     * CIERRE DE SESIÓN
      * =========================================================
      */
 
@@ -1388,7 +1416,7 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * VIEW LIFECYCLE
+     * CICLO DE VIDA DE LA VISTA
      * =========================================================
      */
 
@@ -1420,7 +1448,7 @@ public final class SiwaMiniRvDebugView
 
     /*
      * =========================================================
-     * SESSION OPERATION
+     * OPERACIÓN DE SESIÓN
      * =========================================================
      */
 

@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.ui;
 
@@ -38,21 +38,30 @@ import cr.ac.tec.siwa.eclipse.execution.vcs.SiwaVcsResultImporter;
 import cr.ac.tec.siwa.eclipse.execution.vcs.SiwaVcsResultImporter.ImportResult;
 
 /**
- * Imports structured architectural information
- * produced externally by the VCS/RTL environment.
+ * Importa la información arquitectónica producida en el entorno VCS/RTL externo.
+ * Solicita una carpeta, procesa el resultado en un trabajo Eclipse y muestra los datos importados.
  */
 public final class ImportSiwaVcsResultHandler
         extends AbstractHandler {
 
+    /**
+     * Solicita el directorio de resultados y programa su importación.
+     *
+     * @param event evento del comando Eclipse.
+     * @return {@code null} si se cancela o tras iniciar el trabajo.
+     * @throws ExecutionException excepción declarada por el manejador.
+     */
     @Override
     public Object execute(
             ExecutionEvent event)
             throws ExecutionException {
 
+        // Proyecto al que se incorporarán los resultados VCS.
         IProject project =
                 resolveProject(
                         event);
 
+        // Ventana utilizada para solicitar el directorio de entrada.
         Shell shell =
                 HandlerUtil.getActiveShell(
                         event);
@@ -67,6 +76,7 @@ public final class ImportSiwaVcsResultHandler
             return null;
         }
 
+        // Diálogo de selección de la carpeta que contiene el resultado JSON.
         DirectoryDialog dialog =
                 new DirectoryDialog(
                         shell);
@@ -78,6 +88,7 @@ public final class ImportSiwaVcsResultHandler
                 "Seleccione la carpeta que contiene "
                         + "siwa-vcs-result.json");
 
+        // Ruta de carpeta elegida por el usuario.
         String selected =
                 dialog.open();
 
@@ -87,12 +98,14 @@ public final class ImportSiwaVcsResultHandler
             return null;
         }
 
+        // Carpeta de origen convertida en ruta absoluta normalizada.
         Path sourceDirectory =
                 Path.of(
                         selected)
                         .toAbsolutePath()
                         .normalize();
 
+        // Trabajo Eclipse que importa el resultado sin bloquear la interfaz.
         Job job =
                 new Job(
                         "Importar resultado SIWA VCS") {
@@ -101,6 +114,7 @@ public final class ImportSiwaVcsResultHandler
                     protected IStatus run(
                             IProgressMonitor monitor) {
 
+                        // Consola compartida de operaciones VCS.
                         MessageConsole console =
                                 SiwaVcsConsole
                                         .getConsole();
@@ -129,12 +143,14 @@ public final class ImportSiwaVcsResultHandler
 
                             stream.println();
 
+                            // Resultado de la operación de importación.
                             ImportResult imported =
                                     SiwaVcsResultImporter
                                             .importResult(
                                                     project,
                                                     sourceDirectory);
 
+                            // Estado arquitectónico obtenido del paquete importado.
                             SiwaVcsResult result =
                                     imported.result();
 
@@ -198,9 +214,11 @@ public final class ImportSiwaVcsResultHandler
                                  index < 32;
                                  index++) {
 
+                                // Identificador del registro entero que se consulta.
                                 String register =
                                         "x" + index;
 
+                                // Valor importado para el registro actual, si existe.
                                 Long value =
                                         result
                                                 .getRegisters()
@@ -280,6 +298,12 @@ public final class ImportSiwaVcsResultHandler
         return null;
     }
 
+    /**
+     * Representa un valor de 32 bits en notación hexadecimal.
+     *
+     * @param value dato numérico que se desea mostrar.
+     * @return texto hexadecimal o UNKNOWN si el valor es nulo.
+     */
     private static String formatHex(
             Long value) {
 
@@ -294,6 +318,12 @@ public final class ImportSiwaVcsResultHandler
                         & 0xFFFFFFFFL);
     }
 
+    /**
+     * Convierte un valor opcional a texto de consola.
+     *
+     * @param value valor de entrada.
+     * @return representación del valor o UNKNOWN si es nulo.
+     */
     private static String valueOrUnknown(
             Object value) {
 
@@ -303,9 +333,16 @@ public final class ImportSiwaVcsResultHandler
                         value);
     }
 
+    /**
+     * Obtiene el proyecto seleccionado en Eclipse.
+     *
+     * @param event contexto del comando.
+     * @return proyecto Eclipse o {@code null}.
+     */
     private static IProject resolveProject(
             ExecutionEvent event) {
 
+        // Selección activa que proporciona el contexto del proyecto.
         Object selection =
                 HandlerUtil
                         .getCurrentSelection(
@@ -317,6 +354,7 @@ public final class ImportSiwaVcsResultHandler
             return null;
         }
 
+        // Elemento seleccionado que se intenta convertir a proyecto.
         Object first =
                 structured.getFirstElement();
 

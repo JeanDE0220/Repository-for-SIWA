@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.toolchain;
 
@@ -27,32 +27,32 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Reads DWARF line information from a final SIWA ELF
- * and creates a mapping:
+ * Lee la información de líneas DWARF del ELF final de SIWA y construye
+ * un mapeo:
  *
- * source file + source line
- *          ->
- * one or more PC addresses
+ * archivo fuente + línea fuente
+ * ->
+ * una o más direcciones de PC
  *
- * Stage 20.13-B.
- *
- * Example:
+ * Ejemplo:
  *
  * main.c : 6
- *      ->
+ * ->
  * 0x00000040
  * 0x00000050
  *
- * IMPORTANT:
+ * IMPORTANTE:
  *
- * One source line can legitimately correspond to
- * multiple machine-code addresses.
- *
- * Therefore this mapper never assumes a 1:1
- * relationship between source lines and PCs.
+ * Una línea fuente puede corresponder legítimamente a varias direcciones
+ * de código máquina. Por ello no se presupone una relación 1:1 entre
+ * líneas fuente y valores de PC.
  */
 public final class SiwaDwarfLineMapper {
 
+    /**
+     * Límites temporales para la ejecución de readelf y la recuperación
+     * asíncrona de su salida.
+     */
     private static final long COMMAND_TIMEOUT_SECONDS =
             30L;
 
@@ -60,20 +60,18 @@ public final class SiwaDwarfLineMapper {
             5L;
 
     /**
-     * Matches rows produced by:
+     * Reconoce las filas producidas por:
      *
      * readelf --debug-dump=decodedline program.elf
      *
-     * Examples:
+     * Ejemplos:
      *
      * main.c        5        0x30        x
-     *
      * main.c        6        0x40    1   x
-     *
      * startup.S    27        0           x
      *
-     * Rows containing "-" as line number represent
-     * end-of-sequence markers and are ignored.
+     * Las filas cuyo número de línea es "-" representan marcadores de fin
+     * de secuencia y se ignoran.
      */
     private static final Pattern LINE_ENTRY_PATTERN =
             Pattern.compile(
@@ -86,21 +84,21 @@ public final class SiwaDwarfLineMapper {
                             + "(?:\\s+.*)?$");
 
     private SiwaDwarfLineMapper() {
-        // Utility class.
+        // Clase utilitaria; no debe instanciarse.
     }
 
     // =========================================================
-    // PUBLIC API
+    // API PÚBLICA
     // =========================================================
 
     /**
-     * Reads and indexes the DWARF decoded-line table
-     * contained in a final ELF.
+     * Lee e indexa la tabla de líneas DWARF decodificadas contenida en
+     * un ELF final.
      *
-     * @param compiler configured RISC-V GCC executable
-     * @param elfFile final SIWA ELF
-     * @return complete DWARF line mapping result
-     * @throws InterruptedException if execution is interrupted
+     * @param compiler ejecutable RISC-V GCC configurado
+     * @param elfFile ELF final de SIWA
+     * @return resultado completo del mapeo de líneas DWARF
+     * @throws InterruptedException si la ejecución es interrumpida
      */
     public static MappingResult map(
             Path compiler,
@@ -185,7 +183,7 @@ public final class SiwaDwarfLineMapper {
     }
 
     // =========================================================
-    // DWARF ANALYSIS
+    // ANÁLISIS DWARF
     // =========================================================
 
     private static MappingResult analyzeDecodedLineOutput(
@@ -227,10 +225,8 @@ public final class SiwaDwarfLineMapper {
                             2);
 
             /*
-             * readelf emits "-" at the end of each
-             * line-program sequence.
-             *
-             * It is not a real source line.
+             * readelf emite "-" al final de cada secuencia del programa de líneas.
+             * Ese valor no representa una línea real del código fuente.
              */
             if ("-".equals(
                     lineText)) {
@@ -334,18 +330,15 @@ public final class SiwaDwarfLineMapper {
     }
 
     // =========================================================
-    // LOOKUP HELPERS
+    // UTILIDADES DE BÚSQUEDA
     // =========================================================
 
     /**
-     * Returns every PC associated with one source file
-     * and source line.
+     * Devuelve todas las direcciones de PC asociadas con un archivo y una
+     * línea fuente.
      *
-     * The method first attempts an exact normalized
-     * source-name match.
-     *
-     * If no exact match exists, a basename comparison
-     * is performed.
+     * Primero intenta una coincidencia exacta del nombre normalizado; si no
+     * existe, compara únicamente el nombre base del archivo.
      */
     public static List<Long> findAddresses(
             MappingResult result,
@@ -380,17 +373,15 @@ public final class SiwaDwarfLineMapper {
         }
 
         /*
-         * decodedline commonly prints only the basename,
-         * for example:
+         * decodedline suele mostrar solo el nombre base, por ejemplo:
          *
          * main.c
          *
-         * rather than:
+         * en lugar de:
          *
          * src/application/main.c
          *
-         * Therefore provide a conservative basename
-         * fallback.
+         * Por ello se utiliza una búsqueda alternativa conservadora por nombre base.
          */
         String requestedBaseName =
                 baseName(
@@ -433,8 +424,7 @@ public final class SiwaDwarfLineMapper {
     }
 
     /**
-     * Returns all mapped lines belonging to the
-     * requested source file.
+     * Devuelve todas las líneas mapeadas que pertenecen al archivo fuente solicitado.
      */
     public static Map<Integer, List<Long>>
             findFileMappings(
@@ -515,17 +505,17 @@ public final class SiwaDwarfLineMapper {
     }
 
     // =========================================================
-    // TOOL RESOLUTION
+    // RESOLUCIÓN DE HERRAMIENTAS
     // =========================================================
 
     /**
-     * Resolves readelf from the configured GCC path.
+     * Resuelve readelf a partir de la ruta del GCC configurado.
      *
-     * Example:
+     * Ejemplo:
      *
      * riscv64-unknown-elf-gcc
      *
-     * becomes:
+     * se convierte en:
      *
      * riscv64-unknown-elf-readelf
      */
@@ -588,15 +578,14 @@ public final class SiwaDwarfLineMapper {
         }
 
         /*
-         * Allow ProcessBuilder to resolve the command
-         * from PATH when no sibling executable exists.
+         * Permite que ProcessBuilder resuelva el comando mediante PATH cuando no existe un ejecutable hermano.
          */
         return Path.of(
                 readelfName);
     }
 
     // =========================================================
-    // PROCESS EXECUTION
+    // EJECUCIÓN DE PROCESOS
     // =========================================================
 
     private static ProcessExecutionResult executeCommand(
@@ -728,7 +717,7 @@ public final class SiwaDwarfLineMapper {
     }
 
     // =========================================================
-    // NORMALIZATION
+    // NORMALIZACIÓN
     // =========================================================
 
     private static String normalizeSourceName(
@@ -804,7 +793,7 @@ public final class SiwaDwarfLineMapper {
     }
 
     // =========================================================
-    // FAILURE
+    // FALLOS
     // =========================================================
 
     private static MappingResult failure(
@@ -834,11 +823,11 @@ public final class SiwaDwarfLineMapper {
     }
 
     // =========================================================
-    // RESULTS
+    // RESULTADOS
     // =========================================================
 
     /**
-     * Identifies one source line.
+     * Identifica una línea del código fuente.
      */
     public record SourceLineKey(
             String sourceFile,
@@ -846,7 +835,7 @@ public final class SiwaDwarfLineMapper {
     }
 
     /**
-     * One decoded DWARF line entry.
+     * Representa una entrada de línea DWARF decodificada.
      */
     public record LineEntry(
             String sourceFile,
@@ -861,7 +850,7 @@ public final class SiwaDwarfLineMapper {
     }
 
     /**
-     * Complete decoded-line mapping.
+     * Representa el mapeo completo de líneas decodificadas.
      */
     public record MappingResult(
             boolean executed,
@@ -886,8 +875,7 @@ public final class SiwaDwarfLineMapper {
         }
 
         /**
-         * Number of different filenames present
-         * in the decoded line table.
+         * Devuelve la cantidad de nombres de archivo distintos presentes en la tabla de líneas decodificadas.
          */
         public int sourceFileCount() {
 
@@ -905,7 +893,7 @@ public final class SiwaDwarfLineMapper {
         }
 
         /**
-         * Convenience lookup.
+         * Búsqueda auxiliar de direcciones por archivo y línea.
          */
         public List<Long> addressesFor(
                 String sourceFile,
@@ -918,8 +906,7 @@ public final class SiwaDwarfLineMapper {
         }
 
         /**
-         * Convenience lookup for all lines of
-         * one source file.
+         * Búsqueda auxiliar de todas las líneas correspondientes a un archivo fuente.
          */
         public Map<Integer, List<Long>> mappingsFor(
                 String sourceFile) {
@@ -931,7 +918,7 @@ public final class SiwaDwarfLineMapper {
     }
 
     // =========================================================
-    // INTERNAL RESULT
+    // RESULTADO INTERNO
     // =========================================================
 
     private record ProcessExecutionResult(
@@ -940,7 +927,7 @@ public final class SiwaDwarfLineMapper {
     }
 
     // =========================================================
-    // FORMATTING
+    // FORMATO
     // =========================================================
 
     public static String formatAddress(

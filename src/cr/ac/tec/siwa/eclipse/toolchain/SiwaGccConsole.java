@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.toolchain;
 
@@ -8,33 +8,35 @@ import org.eclipse.ui.console.IConsoleManager;
 import org.eclipse.ui.console.MessageConsole;
 
 /**
- * Provides the Eclipse Console used by
- * the SIWA GCC integration.
+ * Proporciona la consola de Eclipse utilizada por la integración GCC de SIWA.
  *
- * Stage 20.6:
- *
- * A single console named "SIWA GCC" is reused
- * for compiler executions.
+ * Se reutiliza una única consola denominada "SIWA GCC" para las
+ * ejecuciones del compilador.
  */
 public final class SiwaGccConsole {
 
+    /**
+     * Nombre único con el que la consola GCC de SIWA se registra en Eclipse.
+     */
     public static final String CONSOLE_NAME =
             "SIWA GCC";
 
+    /**
+     * Referencia reutilizable a la consola registrada actualmente.
+     */
     private static MessageConsole console;
 
     private SiwaGccConsole() {
-        // Utility class.
+        // Clase utilitaria; no debe instanciarse.
     }
 
     /**
-     * Returns the SIWA GCC console.
+     * Obtiene la consola SIWA GCC.
      *
-     * If the console already exists, it is reused.
-     * Otherwise, a new Eclipse MessageConsole is
-     * created and registered.
+     * Si ya existe, se reutiliza; de lo contrario se crea y registra una
+     * nueva MessageConsole de Eclipse.
      *
-     * @return SIWA GCC console
+     * @return consola SIWA GCC
      */
     public static synchronized MessageConsole
             getConsole() {
@@ -52,10 +54,7 @@ public final class SiwaGccConsole {
                         .getConsoleManager();
 
         /*
-         * Search for an existing console first.
-         *
-         * This is important after view restoration
-         * or plugin reloads.
+         * Primero busca una consola existente, lo cual permite reutilizarla después de restaurar vistas o recargar el complemento.
          */
         for (IConsole existing
                 : consoleManager.getConsoles()) {
@@ -74,7 +73,7 @@ public final class SiwaGccConsole {
         }
 
         /*
-         * No existing SIWA GCC console was found.
+         * No se encontró una consola SIWA GCC existente.
          */
         console =
                 new MessageConsole(
@@ -90,12 +89,12 @@ public final class SiwaGccConsole {
     }
 
     /**
-     * Prepares the console for a new GCC run.
+     * Prepara la consola para una nueva ejecución de GCC.
      *
-     * The previous execution output is cleared so
-     * each run displays only its own diagnostics.
+     * Se limpia la salida anterior para que cada ejecución muestre únicamente
+     * sus propios diagnósticos.
      *
-     * @return prepared console
+     * @return consola preparada
      */
     public static MessageConsole prepareForRun() {
 
@@ -105,8 +104,7 @@ public final class SiwaGccConsole {
         currentConsole.clearConsole();
 
         /*
-         * Activates the Eclipse Console view and
-         * selects this console.
+         * Activa la vista Console de Eclipse y selecciona esta consola.
          */
         currentConsole.activate();
 
@@ -114,8 +112,7 @@ public final class SiwaGccConsole {
     }
 
     /**
-     * Makes the existing SIWA GCC console visible
-     * without clearing its contents.
+     * Hace visible la consola SIWA GCC existente sin borrar su contenido.
      */
     public static void show() {
 

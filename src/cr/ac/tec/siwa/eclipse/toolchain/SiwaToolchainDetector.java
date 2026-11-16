@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.toolchain;
 
@@ -14,40 +14,33 @@ import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Detects and inspects the RISC-V GCC toolchain
- * required for SIWA development.
+ * Detecta e inspecciona la cadena de herramientas RISC-V GCC requerida por SIWA.
  *
- * Automatic detection searches the operating
- * system PATH.
- *
- * Manual inspection validates an explicitly
- * selected executable.
+ * La detección automática busca en PATH y la inspección manual valida un
+ * ejecutable seleccionado explícitamente.
  */
 public final class SiwaToolchainDetector {
 
     /**
-     * GCC executable expected for the current
-     * SIWA RISC-V development environment.
+     * Nombre del ejecutable GCC esperado para el entorno RISC-V utilizado por SIWA.
      */
     public static final String GCC_EXECUTABLE =
             "riscv64-unknown-elf-gcc";
 
     /**
-     * Maximum time allowed for a toolchain
-     * detection command.
+     * Tiempo máximo permitido para un comando de detección de la cadena de herramientas.
      */
     private static final long COMMAND_TIMEOUT_SECONDS =
             5;
 
     private SiwaToolchainDetector() {
-        // Utility class.
+        // Clase utilitaria; no debe instanciarse.
     }
 
     /**
-     * Automatically detects RISC-V GCC using
-     * the PATH environment variable.
+     * Detecta automáticamente RISC-V GCC mediante la variable de entorno PATH.
      *
-     * @return detection result
+     * @return resultado de la detección
      */
     public static DetectionResult detect() {
 
@@ -69,14 +62,12 @@ public final class SiwaToolchainDetector {
     }
 
     /**
-     * Inspects an explicitly selected compiler
-     * executable.
+     * Inspecciona un ejecutable de compilador seleccionado explícitamente.
      *
-     * This method is used by manual toolchain
-     * configuration.
+     * Este método se utiliza para la configuración manual de la cadena de herramientas.
      *
-     * @param executable compiler executable
-     * @return inspection result
+     * @param executable ejecutable del compilador
+     * @return resultado de la inspección
      */
     public static DetectionResult inspect(
             Path executable) {
@@ -152,8 +143,7 @@ public final class SiwaToolchainDetector {
     }
 
     /**
-     * Searches for an executable in every
-     * directory declared in PATH.
+     * Busca un ejecutable en cada directorio declarado en PATH.
      */
     private static Path findExecutableInPath(
             String executableName) {
@@ -200,11 +190,11 @@ public final class SiwaToolchainDetector {
     }
 
     /**
-     * Executes:
+     * Ejecuta:
      *
      * gcc --version
      *
-     * and returns the first output line.
+     * y devuelve la primera línea de salida.
      */
     private static String readVersion(
             Path executable)
@@ -268,8 +258,7 @@ public final class SiwaToolchainDetector {
     }
 
     /**
-     * Result returned by automatic detection
-     * or manual executable inspection.
+     * Resultado devuelto por la detección automática o la inspección manual del ejecutable.
      */
     public record DetectionResult(
             boolean available,

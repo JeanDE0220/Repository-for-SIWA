@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.model;
 
@@ -6,15 +6,15 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Global architectural profile for SIWA.
+ * Perfil arquitectónico global de SIWA.
  *
- * Architectural values are loaded from:
+ * Los valores arquitectónicos se cargan desde:
  *
  * resources/siwa/architecture.json
  *
- * This class intentionally does not contain the CSR map,
- * instruction list or memory map. Those are stored in
- * their corresponding JSON resources.
+ * Esta clase no contiene directamente el mapa de CSR,
+ * la lista de instrucciones ni el mapa de memoria. Esos
+ * elementos se almacenan en sus respectivos recursos JSON.
  */
 public final class SiwaArchitectureProfile {
 
@@ -99,7 +99,10 @@ public final class SiwaArchitectureProfile {
     }
 
     /**
-     * Returns a physical memory by identifier.
+     * Obtiene una memoria física a partir de su identificador.
+     *
+     * @param id identificador de la memoria física
+     * @return memoria encontrada o {@code null} si no existe
      */
     public PhysicalMemory getPhysicalMemory(
             String id) {
@@ -118,7 +121,7 @@ public final class SiwaArchitectureProfile {
     }
 
     // =========================================================
-    // ISA PROFILE
+    // PERFIL ISA
     // =========================================================
 
     public static final class IsaProfile {
@@ -147,7 +150,7 @@ public final class SiwaArchitectureProfile {
     }
 
     // =========================================================
-    // PHYSICAL MEMORY
+    // MEMORIA FÍSICA
     // =========================================================
 
     public static final class PhysicalMemory {
@@ -199,7 +202,7 @@ public final class SiwaArchitectureProfile {
     }
 
     // =========================================================
-    // RESOURCE LOCATIONS
+    // UBICACIÓN DE RECURSOS
     // =========================================================
 
     public static final class Resources {

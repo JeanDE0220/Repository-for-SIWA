@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.toolchain;
 
@@ -32,70 +32,36 @@ import cr.ac.tec.siwa.eclipse.toolchain
         .SiwaBareMetalRuntimeGenerator.RuntimeFiles;
 
 /**
- * Executes the configured RISC-V GCC toolchain
- * for SIWA projects.
+ * Ejecuta la cadena de herramientas RISC-V GCC configurada para proyectos SIWA.
  *
- * Stage 20.5:
+ * Sus responsabilidades comprenden:
  *
- * Performs real GCC syntax checking.
+ * - comprobación sintáctica real mediante GCC;
+ * - generación de objetos a partir de fuentes C y Assembly externos;
+ * - aplicación de ISA y ABI definidas por el perfil arquitectónico central;
+ * - generación del ELF bare-metal mediante objetos, startup.S y linker.ld;
+ * - enlace explícito de libgcc cuando se requieren auxiliares de software;
+ * - generación y conservación de metadatos DWARF en el ELF final.
  *
- * Stage 20.7:
- *
- * Generates object files from C source files.
- *
- * Stage 20.8:
- *
- * Applies the GCC ISA and ABI defined by the
- * central SIWA architecture profile.
- *
- * Stage 20.9:
- *
- * Generates a complete SIWA bare-metal ELF using:
- *
- * - C object files
- * - generated startup.S
- * - generated linker.ld
- *
- * Stage 20.10:
- *
- * Links libgcc explicitly so integer multiplication,
- * division and remainder can be implemented by
- * software when the SIWA hardware profile does not
- * provide the RISC-V M extension.
- *
- * Stage 20.13:
- *
- * Generates DWARF debugging information for:
- *
- * - C object files
- * - generated startup.S
- *
- * This information remains as metadata in the final
- * ELF and will later be used to map:
- *
- * source file + source line -> one or more PC addresses
- *
- * DWARF sections are not part of the runtime image
- * unless they are explicitly marked allocable, which
- * is not the normal GCC behavior.
- *
- * Architecture configuration is NOT hardcoded here.
- *
- * It is obtained from:
+ * La configuración arquitectónica no se codifica directamente aquí. Se obtiene de:
  *
  * resources/siwa/architecture.json
- *              ↓
+ * ↓
  * SiwaArchitecture
- *              ↓
+ * ↓
  * SiwaGccExecutor
  *
- * Current verified SIWA target resolves to:
+ * El objetivo SIWA verificado utiliza:
  *
  * -march=rv32i_zicsr
  * -mabi=ilp32
  */
 public final class SiwaGccExecutor {
 
+    /**
+     * Límites temporales de los procesos GCC/binutils y de la lectura
+     * asíncrona de su salida.
+     */
     private static final long COMMAND_TIMEOUT_SECONDS =
             30;
 
@@ -103,25 +69,24 @@ public final class SiwaGccExecutor {
             5;
 
     private SiwaGccExecutor() {
-        // Utility class.
+        // Clase utilitaria; no debe instanciarse.
     }
 
     // =========================================================
-    // STAGE 20.8 - SIWA GCC TARGET
+    // OBJETIVO GCC DE SIWA
     // =========================================================
 
     /**
-     * Returns the GCC -march argument defined by the
-     * central SIWA architecture profile.
+     * Obtiene el argumento GCC -march definido por el perfil arquitectónico
+     * central de SIWA.
      *
-     * The architecture value itself is not duplicated
-     * in this class.
+     * El valor de arquitectura no se duplica en esta clase.
      *
-     * Example current result:
+     * Ejemplo:
      *
      * -march=rv32i_zicsr
      *
-     * @return GCC march command-line argument
+     * @return argumento -march para la línea de comandos de GCC
      */
     private static String getGccMarchFlag() {
 
@@ -164,18 +129,18 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Returns the GCC -mabi argument defined by the
-     * central SIWA architecture profile.
+     * Obtiene el argumento GCC -mabi definido por el perfil arquitectónico
+     * central de SIWA.
      *
-     * architecture.json currently stores:
+     * architecture.json almacena:
      *
      * ILP32
      *
-     * GCC expects:
+     * GCC espera:
      *
      * -mabi=ilp32
      *
-     * @return GCC ABI command-line argument
+     * @return argumento ABI para la línea de comandos de GCC
      */
     private static String getGccAbiFlag() {
 
@@ -210,17 +175,15 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.5 / 20.8 - GCC SYNTAX CHECK
+    // COMPROBACIÓN SINTÁCTICA CON GCC
     // =========================================================
 
     /**
-     * Executes GCC syntax checking for every
-     * C source file contained in the project.
+     * Ejecuta la comprobación sintáctica de GCC para cada archivo fuente C
+     * del proyecto.
      *
-     * No object files are generated.
-     *
-     * The check uses the same target ISA and ABI
-     * used later for object generation and linking.
+     * No genera archivos objeto y utiliza la misma ISA y ABI empleadas
+     * posteriormente durante la compilación y el enlazado.
      */
     public static ProjectCheckResult checkProject(
             IProject project)
@@ -315,7 +278,7 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Executes -fsyntax-only for one C file.
+     * Ejecuta -fsyntax-only para un archivo C.
      */
     private static FileCheckResult checkFile(
             IProject project,
@@ -394,25 +357,22 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.7 / 20.8 / 20.13
-    // OBJECT FILE GENERATION
+    // CONFIGURACIÓN DE GENERACIÓN DE OBJETOS
+    // GENERACIÓN DE ARCHIVOS OBJETO
     // =========================================================
 
     /**
-     * Compiles every C source file in the project
-     * into a corresponding object file.
+     * Compila cada fuente C o Assembly externo del proyecto en su archivo objeto
+     * correspondiente e incluye metadatos DWARF mediante -g.
      *
-     * Stage 20.13 adds DWARF information through -g.
-     *
-     * Example:
+     * Ejemplo:
      *
      * main.c -> main.o
      *
-     * Object files are generated next to their
-     * corresponding source files.
+     * Los objetos se generan junto a sus respectivos archivos fuente.
      *
-     * @param project SIWA Eclipse project
-     * @return object build result
+     * @param project proyecto SIWA de Eclipse
+     * @return resultado de generación de objetos
      */
     public static ProjectObjectBuildResult
             buildObjectFiles(
@@ -455,10 +415,11 @@ public final class SiwaGccExecutor {
         }
 
         /*
-         * OE6-H02: both C and external Assembly are build inputs.
-         * GCC Check remains C-only; this method builds object files.
-         * The generated .siwa/build/startup.S is excluded by the
-         * collector and is compiled separately during ELF generation.
+         * Los archivos C y Assembly externos son entradas para la generación
+         * de objetos. GCC Check permanece limitado a C.
+         *
+         * El startup.S generado en .siwa/build se excluye del recolector y se
+         * compila por separado durante la generación del ELF.
          */
         List<IFile> sourceFiles =
                 collectObjectSourceFiles(
@@ -495,11 +456,10 @@ public final class SiwaGccExecutor {
         }
 
         /*
-         * GCC creates files directly on disk.
+         * GCC crea los archivos directamente en disco.
          *
-         * Eclipse must refresh its resource model
-         * so generated .o files become visible in
-         * Project Explorer.
+         * Eclipse debe actualizar su modelo de recursos para que los archivos .o
+         * generados aparezcan en Project Explorer.
          */
         project.refreshLocal(
                 IResource.DEPTH_INFINITE,
@@ -525,14 +485,10 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Compiles one C or Assembly source into one object file.
+     * Compila una fuente C o Assembly en un archivo objeto.
      *
-     * Stage 20.13:
-     *
-     * -g is enabled so GCC emits DWARF metadata.
-     *
-     * The generated machine code still uses the
-     * architecture profile defined by -march/-mabi.
+     * Se habilita -g para producir metadatos DWARF; el código máquina generado
+     * continúa utilizando el perfil definido mediante -march y -mabi.
      */
     private static ObjectBuildResult buildObjectFile(
             IProject project,
@@ -575,10 +531,8 @@ public final class SiwaGccExecutor {
                         source);
 
         /*
-         * Remove a previous object first.
-         *
-         * This prevents a stale .o from remaining
-         * visible when a later compilation fails.
+         * Elimina primero el objeto anterior para evitar que un .o obsoleto
+         * permanezca disponible si la nueva compilación falla.
          */
         try {
 
@@ -604,9 +558,10 @@ public final class SiwaGccExecutor {
                 getGccAbiFlag();
 
         /*
-         * C-specific options must not be passed to assembler sources.
-         * GCC chooses assembler-with-cpp for .S and assembler for .s.
-         * Preserve -g, ISA, ABI, source includes, and output naming.
+         * Las opciones exclusivas de C no deben enviarse a fuentes Assembly.
+         *
+         * GCC selecciona assembler-with-cpp para .S y assembler para .s.
+         * Se conservan -g, ISA, ABI, rutas de inclusión y nombre de salida.
          */
         List<String> command =
                 new ArrayList<>();
@@ -671,9 +626,7 @@ public final class SiwaGccExecutor {
         }
 
         /*
-         * A failed build must never leave behind
-         * an object file that could be mistaken for
-         * a valid current build.
+         * Una compilación fallida no debe dejar un objeto que pueda confundirse con una construcción actual válida.
          */
         if (!generated) {
 
@@ -703,9 +656,9 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Creates the output object path.
+     * Construye la ruta del archivo objeto de salida.
      *
-     * Example:
+     * Ejemplo:
      *
      * main.c -> main.o
      */
@@ -736,44 +689,34 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.9 / 20.10 / 20.13
-    // SIWA ELF GENERATION
+    // CONFIGURACIÓN DE GENERACIÓN DEL ELF SIWA
+    // GENERACIÓN DEL ELF SIWA
     // =========================================================
 
     /**
-     * Builds a complete bare-metal SIWA ELF.
+     * Construye un ELF bare-metal completo de SIWA.
      *
-     * Flow:
+     * Flujo:
      *
-     * C source
-     *    ->
-     * C object files with DWARF
+     * fuentes C/Assembly
+     * ->
+     * archivos objeto con DWARF
      *
-     * generated startup.S
-     *    ->
-     * startup.o with DWARF
+     * startup.S generado
+     * ->
+     * startup.o con DWARF
      *
-     * C objects + startup.o + linker.ld + libgcc
-     *    ->
+     * objetos + startup.o + linker.ld + libgcc
+     * ->
      * program.elf
      *
-     * program.map is also generated for later
-     * inspection and debug support.
+     * También se genera program.map para inspección y depuración. libgcc se
+     * enlaza explícitamente porque ciertas operaciones enteras pueden requerir
+     * auxiliares de software al compilar rv32i sin la extensión RISC-V M.
+     * La información DWARF de los objetos se conserva en el ELF final.
      *
-     * Stage 20.10:
-     *
-     * libgcc is linked explicitly because integer
-     * multiplication, division and remainder may
-     * require software helpers when compiling for
-     * rv32i without the RISC-V M extension.
-     *
-     * Stage 20.13:
-     *
-     * Debug information generated in the input
-     * objects is preserved in the final ELF.
-     *
-     * @param project SIWA Eclipse project
-     * @return complete ELF build result
+     * @param project proyecto SIWA de Eclipse
+     * @return resultado completo de construcción del ELF
      */
     public static ProjectElfBuildResult buildElf(
             IProject project)
@@ -825,8 +768,8 @@ public final class SiwaGccExecutor {
         }
 
         // -----------------------------------------------------
-        // STEP 1:
-        // Build all C object files.
+        // PASO 1:
+        // Construir todos los archivos objeto del proyecto.
         // -----------------------------------------------------
 
         ProjectObjectBuildResult objectBuild =
@@ -851,8 +794,8 @@ public final class SiwaGccExecutor {
         }
 
         // -----------------------------------------------------
-        // STEP 2:
-        // Generate startup.S and linker.ld.
+        // PASO 2:
+        // Generar startup.S y linker.ld.
         // -----------------------------------------------------
 
         RuntimeFiles runtimeFiles =
@@ -861,11 +804,10 @@ public final class SiwaGccExecutor {
                                 project);
 
         /*
-         * Remove stale generated build outputs before
-         * starting a new ELF build.
+         * Elimina salidas generadas obsoletas antes de iniciar una nueva
+         * construcción del ELF.
          *
-         * startup.S and linker.ld remain because they
-         * were just regenerated above.
+         * startup.S y linker.ld permanecen porque acaban de regenerarse.
          */
         try {
 
@@ -896,8 +838,8 @@ public final class SiwaGccExecutor {
         }
 
         // -----------------------------------------------------
-        // STEP 3:
-        // Compile generated startup.S with DWARF.
+        // PASO 3:
+        // Compilar el startup.S generado con información DWARF.
         // -----------------------------------------------------
 
         String marchFlag =
@@ -917,13 +859,10 @@ public final class SiwaGccExecutor {
                         "-ffreestanding",
 
                         /*
-                         * Stage 20.13:
+                         * Genera metadatos DWARF para startup.S.
                          *
-                         * Generate DWARF metadata for startup.S.
-                         *
-                         * This allows addresses inside _start
-                         * and other generated startup code to be
-                         * associated with source lines later.
+                         * Esto permite asociar posteriormente las direcciones de _start y del
+                         * código de arranque generado con líneas fuente.
                          */
                         "-g",
 
@@ -973,8 +912,7 @@ public final class SiwaGccExecutor {
                         startupOutput);
 
         /*
-         * If startup compilation fails, linking cannot
-         * continue.
+         * Si falla la compilación del startup, el enlazado no puede continuar.
          */
         if (!startupGenerated) {
 
@@ -991,7 +929,7 @@ public final class SiwaGccExecutor {
 
             } catch (IOException exception) {
 
-                // Preserve the original startup failure.
+                // Conserva el fallo original de compilación del startup.
             }
 
             project.refreshLocal(
@@ -1012,8 +950,8 @@ public final class SiwaGccExecutor {
         }
 
         // -----------------------------------------------------
-        // STEP 4:
-        // Link startup.o, C objects and libgcc.
+        // PASO 4:
+        // Enlazar startup.o, los objetos del proyecto y libgcc.
         // -----------------------------------------------------
 
         List<String> linkCommand =
@@ -1023,8 +961,7 @@ public final class SiwaGccExecutor {
                 compiler.toString());
 
         /*
-         * Use exactly the same target profile used for
-         * C and startup compilation.
+         * Utiliza exactamente el mismo perfil objetivo empleado para compilar C y startup.
          */
         linkCommand.add(
                 marchFlag);
@@ -1033,11 +970,10 @@ public final class SiwaGccExecutor {
                 abiFlag);
 
         /*
-         * SIWA currently uses a freestanding bare-metal
-         * environment.
+         * SIWA utiliza un entorno bare-metal freestanding.
          *
-         * There is no standard operating-system startup
-         * or libc runtime associated with the processor.
+         * No existe un arranque estándar de sistema operativo ni un runtime libc
+         * asociado con el procesador.
          */
         linkCommand.add(
                 "-nostdlib");
@@ -1046,8 +982,7 @@ public final class SiwaGccExecutor {
                 "-nostartfiles");
 
         /*
-         * Use only the linker script generated from
-         * SiwaArchitecture.
+         * Utiliza únicamente el script de enlazado generado a partir de SiwaArchitecture.
          */
         linkCommand.add(
                 "-Wl,-T,"
@@ -1056,14 +991,10 @@ public final class SiwaGccExecutor {
                                 .toString());
 
         /*
-         * Produce a linker map.
+         * Genera un mapa del enlazador.
          *
-         * The map is useful for:
-         *
-         * - memory validation
-         * - symbols
-         * - ELF inspection
-         * - future line / PC debugging work
+         * El mapa se utiliza para validar memoria, inspeccionar símbolos y revisar
+         * la organización del ELF, además de apoyar el mapeo entre líneas y PC.
          */
         linkCommand.add(
                 "-Wl,-Map,"
@@ -1072,14 +1003,13 @@ public final class SiwaGccExecutor {
                                 .toString());
 
         /*
-         * Avoid an unnecessary build-id note in the
-         * small SIWA bare-metal image.
+         * Evita una nota build-id innecesaria en la imagen bare-metal de SIWA.
          */
         linkCommand.add(
                 "-Wl,--build-id=none");
 
         /*
-         * Final executable ELF.
+         * ELF ejecutable final.
          */
         linkCommand.add(
                 "-o");
@@ -1090,8 +1020,7 @@ public final class SiwaGccExecutor {
                         .toString());
 
         /*
-         * Startup comes first so _start is part of
-         * the final image.
+         * El startup se enlaza primero para que _start forme parte de la imagen final.
          */
         linkCommand.add(
                 runtimeFiles
@@ -1099,7 +1028,7 @@ public final class SiwaGccExecutor {
                         .toString());
 
         /*
-         * Add every successfully generated C object.
+         * Añade cada objeto generado correctamente para el proyecto.
          */
         for (ObjectBuildResult objectResult
                 : objectBuild.fileResults()) {
@@ -1115,21 +1044,12 @@ public final class SiwaGccExecutor {
         }
 
         /*
-         * Stage 20.10:
+         * El perfil de hardware de SIWA no implementa la extensión RISC-V M.
          *
-         * The current SIWA hardware profile does not
-         * implement the RISC-V M extension.
+         * Por ello, GCC puede transformar multiplicación, división y residuo
+         * enteros en funciones auxiliares proporcionadas por libgcc.
          *
-         * Therefore GCC may lower integer:
-         *
-         * multiplication
-         * division
-         * remainder
-         *
-         * to software helper functions supplied by
-         * libgcc.
-         *
-         * Typical RV32 helpers include:
+         * Entre los auxiliares RV32 habituales se encuentran:
          *
          * __mulsi3
          * __divsi3
@@ -1137,15 +1057,11 @@ public final class SiwaGccExecutor {
          * __modsi3
          * __umodsi3
          *
-         * IMPORTANT:
+         * IMPORTANTE:
          *
-         * -lgcc is deliberately added AFTER the
-         * application object files.
-         *
-         * libgcc is a static archive and the linker
-         * extracts archive members in response to
-         * unresolved references that have already
-         * appeared.
+         * -lgcc se añade deliberadamente después de los objetos de la aplicación.
+         * Como libgcc es un archivo estático, el enlazador extrae sus miembros para
+         * resolver referencias no resueltas que ya hayan aparecido.
          */
         linkCommand.add(
                 "-lgcc");
@@ -1173,9 +1089,7 @@ public final class SiwaGccExecutor {
         }
 
         /*
-         * A failed link must never leave behind stale
-         * output that could be mistaken for the current
-         * program.
+         * Un enlazado fallido no debe dejar salidas obsoletas que puedan confundirse con el programa actual.
          */
         if (!elfGenerated) {
 
@@ -1199,9 +1113,7 @@ public final class SiwaGccExecutor {
         }
 
         /*
-         * Refresh Eclipse because startup.o,
-         * program.elf and program.map were created
-         * directly through GCC / ld.
+         * Actualiza Eclipse porque startup.o, program.elf y program.map se crean directamente mediante GCC/ld.
          */
         project.refreshLocal(
                 IResource.DEPTH_INFINITE,
@@ -1225,12 +1137,11 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // SOURCE COLLECTION
+    // RECOLECCIÓN DE FUENTES
     // =========================================================
 
     /**
-     * Collects every non-derived .c source file
-     * in the Eclipse project.
+     * Recolecta todos los archivos fuente .c no derivados del proyecto de Eclipse.
      */
     private static List<IFile> collectCFiles(
             IProject project)
@@ -1263,12 +1174,12 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * OE6-H02: Collect source inputs for object generation.
+     * Recolecta las fuentes utilizadas para generar objetos.
      *
-     * Never build generated artifacts below .siwa: startup.S is
-     * already compiled explicitly by buildElf().
+     * No compila los artefactos generados bajo .siwa: startup.S ya se compila
+     * explícitamente mediante buildElf().
      *
-     * Keep collectCFiles() unchanged because GCC Check is C-only.
+     * collectCFiles() permanece separado porque GCC Check analiza únicamente C.
      */
     private static List<IFile> collectObjectSourceFiles(
             IProject project)
@@ -1311,8 +1222,7 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Files built into user objects: .c, .S and .s.
-     * The original file extension is preserved on disk.
+     * Los objetos del usuario se generan desde archivos .c, .S y .s; la extensión original se conserva en disco.
      */
     private static boolean isObjectSourceFile(
             IFile file) {
@@ -1326,8 +1236,7 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Determines whether an Eclipse file is
-     * a C source file.
+     * Determina si un archivo de Eclipse corresponde a una fuente C.
      */
     private static boolean isCSourceFile(
             IFile file) {
@@ -1341,12 +1250,11 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // PROCESS EXECUTION
+    // EJECUCIÓN DE PROCESOS
     // =========================================================
 
     /**
-     * Executes one external command and captures
-     * merged stdout/stderr.
+     * Ejecuta un comando externo y captura stdout y stderr combinados.
      */
     private static ProcessExecutionResult
             executeCommand(
@@ -1363,8 +1271,7 @@ public final class SiwaGccExecutor {
                         .toFile());
 
         /*
-         * stderr and stdout are merged so all GCC
-         * diagnostics can be presented together.
+         * stderr y stdout se combinan para presentar juntos todos los diagnósticos de GCC.
          */
         processBuilder.redirectErrorStream(
                 true);
@@ -1421,8 +1328,7 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Reads GCC output asynchronously to prevent
-     * the process pipe from becoming blocked.
+     * Lee la salida de GCC de forma asíncrona para evitar que se bloquee la tubería del proceso.
      */
     private static CompletableFuture<String>
             readOutputAsync(
@@ -1452,7 +1358,7 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Obtains asynchronously captured command output.
+     * Obtiene la salida capturada de forma asíncrona.
      */
     private static String getProcessOutput(
             CompletableFuture<String> outputFuture) {
@@ -1478,12 +1384,11 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // PATH RESOLUTION
+    // RESOLUCIÓN DE RUTAS
     // =========================================================
 
     /**
-     * Resolves an Eclipse file to its absolute
-     * filesystem location.
+     * Resuelve un archivo de Eclipse a su ubicación absoluta en el sistema de archivos.
      */
     private static Path resolveFileLocation(
             IFile file) {
@@ -1503,8 +1408,7 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Resolves an Eclipse project to its absolute
-     * filesystem location.
+     * Resuelve un proyecto de Eclipse a su ubicación absoluta en el sistema de archivos.
      */
     private static Path resolveProjectLocation(
             IProject project) {
@@ -1524,12 +1428,11 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // MESSAGE HELPERS
+    // UTILIDADES DE MENSAJES
     // =========================================================
 
     /**
-     * Appends a message while preserving existing
-     * GCC output.
+     * Añade un mensaje conservando la salida existente de GCC.
      */
     private static String appendMessage(
             String current,
@@ -1547,12 +1450,11 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // PROJECT VALIDATION
+    // VALIDACIÓN DEL PROYECTO
     // =========================================================
 
     /**
-     * Ensures that GCC operations receive an
-     * accessible Eclipse project.
+     * Comprueba que las operaciones GCC reciban un proyecto de Eclipse accesible.
      */
     private static void validateProject(
             IProject project)
@@ -1569,11 +1471,11 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.5 / 20.8 RESULTS
+    // RESULTADOS DE LA COMPROBACIÓN GCC
     // =========================================================
 
     /**
-     * Result of checking one C source file.
+     * Resultado de comprobar un archivo fuente C.
      */
     public record FileCheckResult(
             IFile file,
@@ -1584,8 +1486,7 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Result of checking all C source files
-     * in one SIWA project.
+     * Resultado de comprobar todos los archivos fuente C de un proyecto SIWA.
      */
     public record ProjectCheckResult(
             boolean executed,
@@ -1611,12 +1512,11 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.7 / 20.8 / 20.13 RESULTS
+    // RESULTADOS DE LA GENERACIÓN DE OBJETOS
     // =========================================================
 
     /**
-     * Result of compiling one C source into
-     * one object file.
+     * Resultado de compilar una fuente C o Assembly en un archivo objeto.
      */
     public record ObjectBuildResult(
             IFile sourceFile,
@@ -1628,8 +1528,7 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Result of object generation for an
-     * entire SIWA project.
+     * Resultado de la generación de objetos para un proyecto SIWA completo.
      */
     public record ProjectObjectBuildResult(
             boolean executed,
@@ -1664,12 +1563,11 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // STAGE 20.9 / 20.10 / 20.13 RESULTS
+    // RESULTADOS DE LA GENERACIÓN DEL ELF SIWA
     // =========================================================
 
     /**
-     * Result of compiling the generated
-     * SIWA startup Assembly source.
+     * Resultado de compilar el código Assembly de arranque generado por SIWA.
      */
     public record StartupBuildResult(
             Path sourceFile,
@@ -1681,16 +1579,15 @@ public final class SiwaGccExecutor {
     }
 
     /**
-     * Result of generating one complete
-     * SIWA bare-metal ELF image.
+     * Resultado de generar una imagen ELF bare-metal completa de SIWA.
      *
-     * Contains the results of:
+     * Incluye los resultados de:
      *
-     * - C object generation
-     * - DWARF generation
-     * - startup generation/compilation
-     * - libgcc software runtime linking
-     * - final linking
+     * - generación de objetos;
+     * - generación de DWARF;
+     * - generación y compilación del startup;
+     * - enlace del runtime de software libgcc;
+     * - enlazado final.
      */
     public record ProjectElfBuildResult(
             boolean executed,
@@ -1706,12 +1603,11 @@ public final class SiwaGccExecutor {
     }
 
     // =========================================================
-    // INTERNAL RESULT
+    // RESULTADO INTERNO
     // =========================================================
 
     /**
-     * Internal representation of one external
-     * process execution.
+     * Representación interna de la ejecución de un proceso externo.
      */
     private record ProcessExecutionResult(
             int exitCode,

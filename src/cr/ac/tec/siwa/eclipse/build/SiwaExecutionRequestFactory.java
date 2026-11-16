@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.build;
 
@@ -38,49 +38,60 @@ import cr.ac.tec.siwa.eclipse.execution
         .SiwaExecutionRequest;
 
 /**
- * Eclipse-side bridge that converts one current SIWA
- * project into a backend-independent execution
- * request.
+ * Puente entre el estado actual de un proyecto SIWA en Eclipse
+ * y una solicitud de ejecución independiente del backend.
  *
- * Stage 20.14-C.
+ * <p>La clase permanece en el paquete de construcción porque depende
+ * directamente de tipos del workspace de Eclipse y de los marcadores
+ * persistentes utilizados para representar breakpoints lógicos.
  *
- * This class is deliberately outside the execution
- * package because it depends on Eclipse workspace
- * types and persistent SIWA breakpoint markers.
+ * <p>El flujo general combina:
+ * <ul>
+ *   <li>El {@link IProject} activo.</li>
+ *   <li>Los artefactos ejecutables generados para SIWA.</li>
+ *   <li>Los breakpoints lógicos persistentes del proyecto.</li>
+ * </ul>
  *
- * Flow:
+ * <p>Con esa información construye un {@link SiwaExecutionRequest}
+ * neutral que posteriormente puede entregarse a cualquier backend
+ * compatible con el contrato de ejecución SIWA.
  *
- * Eclipse IProject
- *      +
- * SiwaExecutableArtifacts
- *      +
- * logical SIWA breakpoints
- *
- *              ↓
- *
- * SiwaExecutionRequest
- *
- *              ↓
- *
- * SiwaExecutionBackend
- *
- * IMPORTANT:
- *
- * Only enabled breakpoints resolved against the
- * SAME authoritative ELF are included.
- *
- * This prevents stale PC addresses from an older ELF
- * from reaching an execution backend.
+ * <p>Solo se incluyen breakpoints habilitados y resueltos contra el
+ * mismo ELF autoritativo utilizado por la solicitud. Esto impide que
+ * direcciones PC pertenecientes a una construcción anterior lleguen
+ * accidentalmente a un backend de ejecución.
  */
 public final class SiwaExecutionRequestFactory {
 
+    /**
+     * Impide crear instancias de la fábrica.
+     */
     private SiwaExecutionRequestFactory() {
-        // Utility class.
+        // Clase de utilidad.
     }
 
     /**
-     * Creates a backend-independent execution request
-     * from the current Eclipse project state.
+     * Prepara una solicitud de ejecución independiente del backend
+     * a partir del estado actual del proyecto Eclipse.
+     *
+     * <p>Antes de construir la solicitud se valida el proyecto y el
+     * conjunto común de artefactos ejecutables. Posteriormente se
+     * recopilan los breakpoints persistentes y se filtran aquellos
+     * que no estén habilitados, no posean resolución DWARF válida o
+     * hayan sido resueltos contra un ELF diferente.
+     *
+     * <p>Las direcciones PC válidas se almacenan en un
+     * {@link LinkedHashSet} para conservar el orden de inserción y
+     * evitar duplicados antes de incorporarlas a la solicitud.
+     *
+     * @param project proyecto SIWA que se desea ejecutar
+     * @param artifacts artefactos ejecutables asociados con el proyecto
+     * @param traceRequested indica si la solicitud requiere traza
+     * @return resultado de preparación con la solicitud construida y
+     *         las estadísticas de breakpoints procesados
+     * @throws CoreException si falla la consulta del estado del proyecto
+     * @throws SiwaExecutionException si el proyecto o los artefactos no
+     *         cumplen las condiciones necesarias para ejecutar
      */
     public static PreparationResult prepare(
             IProject project,
@@ -162,12 +173,12 @@ public final class SiwaExecutionRequestFactory {
             }
 
             /*
-             * Stage 20.13-D stores the ELF against
-             * which the source line was resolved.
+             * Cada resolución DWARF conserva el ELF contra el cual
+             * fue resuelta la línea fuente.
              *
-             * The address can only be passed to the
-             * backend when that ELF is exactly the
-             * authoritative ELF of this request.
+             * La dirección solo puede enviarse al backend cuando ese
+             * ELF coincide exactamente con el ELF autoritativo de la
+             * solicitud actual.
              */
             if (!belongsToCurrentElf(
                     breakpoint,
@@ -242,9 +253,18 @@ public final class SiwaExecutionRequestFactory {
     }
 
     // =========================================================
-    // PROJECT
+    // VALIDACIÓN DEL PROYECTO
     // =========================================================
 
+    /**
+     * Verifica que el proyecto sea accesible y esté configurado
+     * actualmente como un proyecto SIWA.
+     *
+     * @param project proyecto que se desea validar
+     * @throws CoreException si falla la consulta de configuración
+     * @throws SiwaExecutionException si el proyecto no es válido
+     *         para una solicitud de ejecución SIWA
+     */
     private static void validateProject(
             IProject project)
             throws CoreException,
@@ -271,9 +291,21 @@ public final class SiwaExecutionRequestFactory {
     }
 
     // =========================================================
-    // ELF CONSISTENCY
+    // CONSISTENCIA DEL ELF
     // =========================================================
 
+    /**
+     * Comprueba que la resolución DWARF de un breakpoint pertenezca
+     * al mismo ELF autoritativo utilizado por la solicitud actual.
+     *
+     * <p>Ambas rutas se comparan en forma absoluta y normalizada.
+     * Una ruta ausente, vacía o sintácticamente inválida se considera
+     * incompatible con el ELF actual.
+     *
+     * @param breakpoint breakpoint cuya resolución se desea comprobar
+     * @param currentElf ruta normalizada del ELF autoritativo actual
+     * @return {@code true} si ambas rutas identifican el mismo ELF
+     */
     private static boolean belongsToCurrentElf(
             SiwaBreakpoint breakpoint,
             Path currentElf) {
@@ -305,12 +337,26 @@ public final class SiwaExecutionRequestFactory {
     }
 
     // =========================================================
-    // RESULT
+    // RESULTADO
     // =========================================================
 
     /**
-     * Result of converting Eclipse project state into
-     * a neutral SIWA execution request.
+     * Resultado de convertir el estado del proyecto Eclipse en una
+     * solicitud neutral de ejecución SIWA.
+     *
+     * @param success indica si la preparación fue satisfactoria
+     * @param request solicitud de ejecución construida
+     * @param artifactValidation resultado de validar los artefactos comunes
+     * @param totalBreakpoints cantidad total de breakpoints encontrados
+     * @param enabledBreakpoints cantidad de breakpoints habilitados
+     * @param includedBreakpoints cantidad de breakpoints incorporados
+     *        efectivamente a la solicitud
+     * @param unresolvedEnabledBreakpoints cantidad de breakpoints habilitados
+     *        que permanecen sin resolución
+     * @param staleEnabledBreakpoints cantidad de breakpoints habilitados cuya
+     *        resolución pertenece a otro ELF
+     * @param uniquePcAddresses cantidad de direcciones PC únicas incluidas
+     * @param message mensaje descriptivo del resultado
      */
     public record PreparationResult(
             boolean success,
@@ -324,6 +370,9 @@ public final class SiwaExecutionRequestFactory {
             int uniquePcAddresses,
             String message) {
 
+        /**
+         * Normaliza el mensaje para evitar valores nulos en el resultado.
+         */
         public PreparationResult {
 
             message =

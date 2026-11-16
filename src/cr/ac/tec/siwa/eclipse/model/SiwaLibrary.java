@@ -1,8 +1,10 @@
-/*Creat by: Jean Paul Dobrosky Espinoza*/
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.model;
 
-/* Represents a library registered as compatible with SIWA */
+/**
+ * Representa una biblioteca registrada como compatible con SIWA.
+ */
 public class SiwaLibrary {
 
     private final String name;

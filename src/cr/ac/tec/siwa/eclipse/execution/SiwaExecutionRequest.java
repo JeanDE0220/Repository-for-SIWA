@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution;
 
@@ -13,15 +13,15 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Backend-independent SIWA execution request.
+ * Representa una solicitud de ejecución SIWA independiente del backend.
  *
- * Stage 20.14-A.
+ * <p>La clase no contiene tipos de Eclipse. La información específica del
+ * proyecto debe convertirse a este modelo neutral antes de llegar a un
+ * backend de ejecución.
  *
- * This class deliberately contains no Eclipse types.
- *
- * Eclipse-specific project information must be
- * converted to this neutral model before the request
- * reaches an execution backend.
+ * <p>La solicitud conserva el identificador de ejecución, proyecto,
+ * directorio de trabajo, artefactos ejecutables, breakpoints, opciones
+ * adicionales y la solicitud opcional de traza.
  */
 public final class SiwaExecutionRequest {
 
@@ -102,9 +102,17 @@ public final class SiwaExecutionRequest {
     }
 
     // =========================================================
-    // BUILDER
+    // CONSTRUCTOR DE SOLICITUDES
     // =========================================================
 
+    /**
+     * Crea un constructor de solicitudes de ejecución.
+     *
+     * @param projectName nombre del proyecto
+     * @param workingDirectory directorio de trabajo
+     * @param artifacts artefactos ejecutables
+     * @return constructor inicializado
+     */
     public static Builder builder(
             String projectName,
             Path workingDirectory,
@@ -134,6 +142,13 @@ public final class SiwaExecutionRequest {
         private final Map<String, String> options =
                 new LinkedHashMap<>();
 
+        /**
+         * Inicializa el constructor con los datos obligatorios.
+         *
+         * @param projectName nombre del proyecto
+         * @param workingDirectory directorio de trabajo
+         * @param artifacts artefactos ejecutables
+         */
         private Builder(
                 String projectName,
                 Path workingDirectory,
@@ -149,6 +164,12 @@ public final class SiwaExecutionRequest {
                     artifacts;
         }
 
+        /**
+         * Define un identificador explícito para la ejecución.
+         *
+         * @param executionId identificador solicitado
+         * @return este constructor
+         */
         public Builder executionId(
                 String executionId) {
 
@@ -158,6 +179,12 @@ public final class SiwaExecutionRequest {
             return this;
         }
 
+        /**
+         * Agrega una dirección PC de breakpoint.
+         *
+         * @param address dirección PC
+         * @return este constructor
+         */
         public Builder breakpointAddress(
                 long address) {
 
@@ -167,6 +194,12 @@ public final class SiwaExecutionRequest {
             return this;
         }
 
+        /**
+         * Agrega varias direcciones PC de breakpoint.
+         *
+         * @param addresses direcciones que se desean agregar
+         * @return este constructor
+         */
         public Builder breakpointAddresses(
                 List<Long> addresses) {
 
@@ -179,6 +212,12 @@ public final class SiwaExecutionRequest {
             return this;
         }
 
+        /**
+         * Define si la ejecución debe solicitar una traza.
+         *
+         * @param traceRequested estado solicitado
+         * @return este constructor
+         */
         public Builder traceRequested(
                 boolean traceRequested) {
 
@@ -188,6 +227,13 @@ public final class SiwaExecutionRequest {
             return this;
         }
 
+        /**
+         * Agrega una opción específica para el backend.
+         *
+         * @param key nombre de la opción
+         * @param value valor asociado
+         * @return este constructor
+         */
         public Builder option(
                 String key,
                 String value) {
@@ -209,6 +255,11 @@ public final class SiwaExecutionRequest {
             return this;
         }
 
+        /**
+         * Construye la solicitud inmutable.
+         *
+         * @return solicitud de ejecución
+         */
         public SiwaExecutionRequest build() {
 
             return new SiwaExecutionRequest(
@@ -217,44 +268,52 @@ public final class SiwaExecutionRequest {
     }
 
     // =========================================================
-    // ACCESSORS
+    // ACCESORES
     // =========================================================
 
+    /** @return identificador de ejecución */
     public String getExecutionId() {
 
         return executionId;
     }
 
+    /** @return nombre del proyecto */
     public String getProjectName() {
 
         return projectName;
     }
 
+    /** @return directorio de trabajo normalizado */
     public Path getWorkingDirectory() {
 
         return workingDirectory;
     }
 
+    /** @return conjunto de artefactos ejecutables */
     public SiwaExecutableArtifacts getArtifacts() {
 
         return artifacts;
     }
 
+    /** @return direcciones PC de breakpoint */
     public List<Long> getBreakpointAddresses() {
 
         return breakpointAddresses;
     }
 
+    /** @return {@code true} si existen breakpoints configurados */
     public boolean hasBreakpointAddresses() {
 
         return !breakpointAddresses.isEmpty();
     }
 
+    /** @return {@code true} si se solicitó una traza */
     public boolean isTraceRequested() {
 
         return traceRequested;
     }
 
+    /** @return opciones adicionales de ejecución */
     public Map<String, String> getOptions() {
 
         return options;

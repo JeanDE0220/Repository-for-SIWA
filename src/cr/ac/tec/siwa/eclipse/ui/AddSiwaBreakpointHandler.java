@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.ui;
 
@@ -25,11 +25,11 @@ import cr.ac.tec.siwa.eclipse.breakpoints.SiwaBreakpointsView;
 import cr.ac.tec.siwa.eclipse.core.SiwaProjectService;
 
 /**
- * Adds a SIWA logical breakpoint / test point
- * at the current source editor line.
+ * Agrega un breakpoint lógico o punto de prueba SIWA en la línea actual
+ * del editor de código fuente.
  *
- * The resulting point is a source-level marker.
- * It does not imply a hardware halt capability.
+ * <p>El punto resultante se almacena como un marcador asociado al código
+ * fuente y no implica por sí mismo una capacidad de detención en hardware.
  */
 public final class AddSiwaBreakpointHandler
         extends AbstractHandler {
@@ -101,8 +101,8 @@ public final class AddSiwaBreakpointHandler
                             lineNumber);
 
             /*
-             * Open the View so the user immediately
-             * sees the newly created logical point.
+             * Abrir la vista para que el usuario pueda observar
+             * inmediatamente el nuevo punto lógico.
              */
             try {
 

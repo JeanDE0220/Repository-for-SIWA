@@ -1,13 +1,11 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 /*
  * Proyecto: SIWA - complemento Eclipse.
  *
- * Correcciones OE1-H01 y OE1-H02.
- *
  * Responsabilidad:
  * Crear y eliminar exclusivamente los marcadores
- * de problemas generados por el plugin SIWA.
+ * de problemas generados por el complemento SIWA.
  *
  * Los marcadores de CDT y de otros componentes
  * de Eclipse no deben modificarse.
@@ -101,8 +99,6 @@ public final class SiwaMarkerManager {
                         MARKER_ID);
 
         /*
-         * Corrección H01/H02.
-         *
          * Identificar explícitamente el productor
          * sin modificar el diagnóstico original.
          */

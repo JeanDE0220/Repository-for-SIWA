@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.toolchain;
 
@@ -26,51 +26,59 @@ import com.google.gson.JsonSyntaxException;
 import cr.ac.tec.siwa.eclipse.toolchain.SiwaToolchainConfiguration.CompilerMode;
 
 /**
- * Stores and loads the RISC-V GCC toolchain
- * configuration associated with a SIWA project.
+ * Guarda y carga la configuración de la cadena de herramientas RISC-V GCC
+ * asociada con un proyecto SIWA.
  *
- * Stage 20.3:
- *
- * Configuration is stored inside:
+ * La configuración se almacena en:
  *
  * Project/.siwa/toolchain.json
  *
- * AUTO_DETECT mode intentionally does not persist
- * an absolute compiler path. The current PATH is
- * checked again whenever the configuration is loaded.
+ * AUTO_DETECT no persiste una ruta absoluta del compilador; PATH se consulta
+ * de nuevo cada vez que se carga la configuración.
  *
- * MANUAL mode persists the selected executable path.
+ * MANUAL persiste la ruta del ejecutable seleccionado.
  */
 public final class SiwaToolchainStore {
 
+    /**
+     * Directorio interno del proyecto utilizado para persistir
+     * configuración propia de SIWA.
+     */
     private static final String SIWA_FOLDER =
             ".siwa";
 
+    /**
+     * Nombre del archivo JSON que almacena la configuración del compilador.
+     */
     private static final String TOOLCHAIN_FILE =
             "toolchain.json";
 
+    /**
+     * Autor registrado en la representación persistida de la configuración.
+     */
     private static final String AUTHOR =
             "Jean Paul Dobrosky Espinoza";
 
+    /**
+     * Serializador JSON utilizado para leer y escribir toolchain.json.
+     */
     private static final Gson GSON =
             new GsonBuilder()
                     .setPrettyPrinting()
                     .create();
 
     private SiwaToolchainStore() {
-        // Utility class.
+        // Clase utilitaria; no debe instanciarse.
     }
 
     /**
-     * Loads the project toolchain configuration.
+     * Carga la configuración de la cadena de herramientas del proyecto.
      *
-     * If toolchain.json does not exist, an automatic
-     * configuration is created and persisted.
+     * Si toolchain.json no existe, crea y persiste una configuración automática.
      *
-     * @param project SIWA Eclipse project
-     * @return project toolchain configuration
-     * @throws CoreException if configuration cannot
-     *         be read or created
+     * @param project proyecto SIWA de Eclipse
+     * @return configuración de la cadena de herramientas del proyecto
+     * @throws CoreException si la configuración no puede leerse o crearse
      */
     public static SiwaToolchainConfiguration
             loadOrCreate(
@@ -101,15 +109,14 @@ public final class SiwaToolchainStore {
     }
 
     /**
-     * Loads an existing toolchain configuration.
+     * Carga una configuración existente de la cadena de herramientas.
      *
-     * If the file does not exist, an automatic
-     * configuration is returned without creating
-     * the file.
+     * Si el archivo no existe, devuelve una configuración automática sin crear
+     * el archivo.
      *
-     * @param project Eclipse project
-     * @return loaded configuration
-     * @throws CoreException if the file is invalid
+     * @param project proyecto de Eclipse
+     * @return configuración cargada
+     * @throws CoreException si el archivo es inválido
      */
     public static SiwaToolchainConfiguration load(
             IProject project)
@@ -180,8 +187,7 @@ public final class SiwaToolchainStore {
         if (mode == CompilerMode.AUTO_DETECT) {
 
             /*
-             * AUTO_DETECT intentionally resolves the
-             * compiler again from the current PATH.
+             * AUTO_DETECT vuelve a resolver deliberadamente el compilador mediante el PATH actual.
              */
             return createAutomaticConfiguration();
         }
@@ -214,18 +220,17 @@ public final class SiwaToolchainStore {
     }
 
     /**
-     * Saves the project toolchain configuration.
+     * Guarda la configuración de la cadena de herramientas del proyecto.
      *
      * AUTO_DETECT:
-     * only the mode is persisted.
+     * solo persiste el modo.
      *
      * MANUAL:
-     * mode and absolute compiler path are persisted.
+     * persiste el modo y la ruta absoluta del compilador.
      *
-     * @param project Eclipse project
-     * @param configuration configuration to save
-     * @throws CoreException if the configuration
-     *         cannot be written
+     * @param project proyecto de Eclipse
+     * @param configuration configuración que se desea guardar
+     * @throws CoreException si la configuración no puede escribirse
      */
     public static void save(
             IProject project,
@@ -254,10 +259,7 @@ public final class SiwaToolchainStore {
                         .name();
 
         /*
-         * Automatic mode must remain portable.
-         *
-         * Do not persist the currently detected
-         * /usr/bin/... path.
+         * El modo automático debe permanecer portable; no se persiste la ruta /usr/bin/... detectada actualmente.
          */
         if (configuration.getCompilerMode()
                 == CompilerMode.MANUAL) {
@@ -278,12 +280,12 @@ public final class SiwaToolchainStore {
     }
 
     /**
-     * Resets the project to automatic PATH-based
-     * GCC detection and persists that setting.
+     * Restablece la detección automática de GCC mediante PATH y persiste
+     * esa configuración.
      *
-     * @param project Eclipse project
-     * @return automatic configuration
-     * @throws CoreException if it cannot be saved
+     * @param project proyecto de Eclipse
+     * @return configuración automática
+     * @throws CoreException si no puede guardarse
      */
     public static SiwaToolchainConfiguration
             resetToAutomatic(
@@ -301,8 +303,7 @@ public final class SiwaToolchainStore {
     }
 
     /**
-     * Returns true when the project already has
-     * a persisted SIWA toolchain configuration.
+     * Indica si el proyecto ya posee una configuración SIWA persistida.
      */
     public static boolean hasConfiguration(
             IProject project) {
@@ -315,8 +316,7 @@ public final class SiwaToolchainStore {
     }
 
     /**
-     * Returns the Eclipse file handle used for
-     * toolchain persistence.
+     * Devuelve el archivo de Eclipse utilizado para persistir la configuración.
      */
     public static IFile getConfigurationFile(
             IProject project) {
@@ -329,11 +329,7 @@ public final class SiwaToolchainStore {
     }
 
     /**
-     * Creates a configuration using the current
-     * automatic GCC detector.
-     *
-     * AUTO_DETECT remains a valid configuration
-     * even when GCC is temporarily unavailable.
+     * Crea una configuración utilizando el detector automático actual; AUTO_DETECT sigue siendo válido aunque GCC esté temporalmente ausente.
      */
     private static SiwaToolchainConfiguration
             createAutomaticConfiguration() {
@@ -353,7 +349,7 @@ public final class SiwaToolchainStore {
     }
 
     /**
-     * Ensures that Project/.siwa exists.
+     * Garantiza la existencia del directorio Project/.siwa.
      */
     private static void ensureSiwaFolder(
             IProject project)
@@ -373,7 +369,7 @@ public final class SiwaToolchainStore {
     }
 
     /**
-     * Reads a UTF-8 workspace file.
+     * Lee un archivo UTF-8 del workspace.
      */
     private static String readFile(
             IFile file)
@@ -399,7 +395,7 @@ public final class SiwaToolchainStore {
     }
 
     /**
-     * Writes a UTF-8 workspace file.
+     * Escribe un archivo UTF-8 del workspace.
      */
     private static void writeFile(
             IFile file,
@@ -443,7 +439,7 @@ public final class SiwaToolchainStore {
     }
 
     /**
-     * Validates the Eclipse project handle.
+     * Valida la referencia al proyecto de Eclipse.
      */
     private static void validateProject(
             IProject project)
@@ -460,14 +456,12 @@ public final class SiwaToolchainStore {
     }
 
     /**
-     * JSON representation stored in
-     * Project/.siwa/toolchain.json.
+     * Representación JSON almacenada en Project/.siwa/toolchain.json.
      */
     private static final class PersistedConfiguration {
 
         /*
-         * Used indirectly by Gson during
-         * serialization/deserialization.
+         * Campo utilizado indirectamente por Gson durante la serialización y deserialización.
          */
         @SuppressWarnings("unused")
         private String author;

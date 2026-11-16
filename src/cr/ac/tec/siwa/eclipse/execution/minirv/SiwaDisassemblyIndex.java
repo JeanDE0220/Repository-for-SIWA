@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.minirv;
 
@@ -18,23 +18,25 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Read-only index of the disassembly contained in
- * program.lst.
+ * Índice de solo lectura del desensamblado contenido en
+ * {@code program.lst}.
  *
- * Stage 20.15-I.
+ * <p>El archivo {@code program.elf} permanece como ejecutable autoritativo.
+ * {@code program.lst} se utiliza únicamente como representación legible
+ * para la interfaz de depuración de Eclipse.
  *
- * program.elf remains the authoritative executable.
- * program.lst is used only as a human-readable
- * representation for the Eclipse debug UI.
+ * <p>El índice relaciona direcciones de instrucción con el código máquina,
+ * el mnemónico, los operandos y el contexto de fuente intercalado por
+ * {@code objdump -S}.
  */
 public final class SiwaDisassemblyIndex {
 
     /*
-     * Typical GNU objdump instruction:
+     * Formato típico de una instrucción producida por GNU objdump:
      *
      *   40: 000017b7     lui     a5,0x1
      *
-     * or:
+     * o:
      *
      *   44: 8007a703     lw      a4,-2048(a5) # 800 <a>
      */
@@ -50,7 +52,7 @@ public final class SiwaDisassemblyIndex {
                             + "\\s*$");
 
     /*
-     * Symbol header:
+     * Encabezado típico de un símbolo en el listado:
      *
      * 00000030 <main>:
      */
@@ -64,6 +66,9 @@ public final class SiwaDisassemblyIndex {
 
     private final String statusMessage;
 
+    /**
+     * Construye un índice inmutable a partir de instrucciones ya analizadas.
+     */
     private SiwaDisassemblyIndex(
             NavigableMap<Long, Instruction> instructions,
             Path listingFile,
@@ -83,6 +88,12 @@ public final class SiwaDisassemblyIndex {
                         : statusMessage;
     }
 
+    /**
+     * Crea un índice vacío con un mensaje descriptivo.
+     *
+     * @param message motivo por el que no existe contexto disponible
+     * @return índice vacío
+     */
     public static SiwaDisassemblyIndex empty(
             String message) {
 
@@ -92,6 +103,12 @@ public final class SiwaDisassemblyIndex {
                 message);
     }
 
+    /**
+     * Carga e indexa un archivo {@code program.lst}.
+     *
+     * @param listingFile ruta del listado generado por objdump
+     * @return índice de desensamblado; nunca {@code null}
+     */
     public static SiwaDisassemblyIndex load(
             Path listingFile) {
 
@@ -185,10 +202,9 @@ public final class SiwaDisassemblyIndex {
                 } catch (NumberFormatException ignored) {
 
                     /*
-                     * Ignore malformed listing rows.
-                     *
-                     * program.lst remains a derived
-                     * visualization artifact.
+                     * Las filas mal formadas se ignoran porque
+                     * program.lst es un artefacto derivado destinado
+                     * exclusivamente a la visualización.
                      */
                 }
 
@@ -226,13 +242,12 @@ public final class SiwaDisassemblyIndex {
             }
 
             /*
-             * objdump -S interleaves source-level
-             * context with decoded instructions.
+             * objdump -S intercala contexto de código fuente con las
+             * instrucciones decodificadas.
              *
-             * Keep the latest source text and
-             * associate it with subsequent
-             * instructions until objdump reports
-             * another source line.
+             * Se conserva el último texto de fuente encontrado y se asocia
+             * con las instrucciones posteriores hasta que objdump informa
+             * una nueva línea de fuente.
              */
             sourceContext =
                     trimmed;
@@ -260,26 +275,40 @@ public final class SiwaDisassemblyIndex {
                 message);
     }
 
+    /**
+     * Indica si se indexó al menos una instrucción.
+     *
+     * @return {@code true} cuando existe desensamblado disponible
+     */
     public boolean isAvailable() {
 
         return !instructions.isEmpty();
     }
 
+    /** @return cantidad de instrucciones indexadas */
     public int size() {
 
         return instructions.size();
     }
 
+    /** @return archivo de listado normalizado o {@code null} */
     public Path getListingFile() {
 
         return listingFile;
     }
 
+    /** @return mensaje descriptivo del estado del índice */
     public String getStatusMessage() {
 
         return statusMessage;
     }
 
+    /**
+     * Busca la instrucción situada exactamente en una dirección.
+     *
+     * @param pc dirección consultada
+     * @return instrucción indexada o {@code null}
+     */
     public Instruction instructionAt(
             long pc) {
 
@@ -288,8 +317,11 @@ public final class SiwaDisassemblyIndex {
     }
 
     /**
-     * Returns a compact description of the
-     * instruction whose address equals pc.
+     * Devuelve una descripción compacta de la instrucción cuya dirección
+     * coincide con el PC indicado.
+     *
+     * @param pc contador de programa que se desea consultar
+     * @return descripción de la instrucción o un mensaje de ausencia
      */
     public String formatInstructionAt(
             long pc) {
@@ -309,8 +341,11 @@ public final class SiwaDisassemblyIndex {
     }
 
     /**
-     * Returns the source context associated with
-     * the current instruction by objdump -S.
+     * Obtiene el contexto de fuente que {@code objdump -S} asoció con la
+     * instrucción situada en el PC indicado.
+     *
+     * @param pc contador de programa
+     * @return contexto de fuente o {@code "-"} cuando no está disponible
      */
     public String sourceContextAt(
             long pc) {
@@ -330,12 +365,15 @@ public final class SiwaDisassemblyIndex {
     }
 
     /**
-     * Creates a small disassembly window around
-     * the current PC.
+     * Crea una ventana compacta de desensamblado alrededor del PC actual.
      *
-     * The current instruction is prefixed with:
+     * <p>La instrucción correspondiente al PC se identifica mediante el
+     * prefijo {@code =>}.
      *
-     * =>
+     * @param pc contador de programa actual
+     * @param instructionsBefore cantidad máxima de instrucciones anteriores
+     * @param instructionsAfter cantidad máxima de instrucciones posteriores
+     * @return texto de contexto listo para mostrar en la interfaz
      */
     public String formatContext(
             long pc,
@@ -465,6 +503,9 @@ public final class SiwaDisassemblyIndex {
         return builder.toString();
     }
 
+    /**
+     * Representa una instrucción decodificada del listado de objdump.
+     */
     public record Instruction(
             long address,
             String machineCode,

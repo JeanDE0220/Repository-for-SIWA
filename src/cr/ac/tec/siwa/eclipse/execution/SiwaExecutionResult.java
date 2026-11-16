@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution;
 
@@ -9,13 +9,22 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Generic execution result returned by any SIWA
- * backend.
+ * Resultado genérico devuelto por cualquier backend de ejecución SIWA.
  *
- * Stage 20.14-A.
+ * <p>El modelo es deliberadamente independiente de MiniRV, VCS y Eclipse.
+ * Normaliza rutas, colecciones y valores opcionales antes de exponerlos
+ * al resto del complemento.
  *
- * The result is intentionally independent from
- * MiniRV, VCS and Eclipse.
+ * @param backendId identificador del backend
+ * @param sessionId identificador de la sesión
+ * @param executed indica si se realizó una ejecución
+ * @param success indica si el resultado fue satisfactorio
+ * @param finalState estado final de la sesión
+ * @param exitCode código de salida
+ * @param message mensaje descriptivo
+ * @param standardOutput salida estándar capturada
+ * @param traceFile archivo de traza opcional
+ * @param resultFiles archivos de resultado adicionales
  */
 public record SiwaExecutionResult(
         String backendId,
@@ -29,6 +38,9 @@ public record SiwaExecutionResult(
         Path traceFile,
         Map<String, Path> resultFiles) {
 
+    /**
+     * Normaliza valores opcionales, rutas y archivos de resultado.
+     */
     public SiwaExecutionResult {
 
         backendId =
@@ -93,6 +105,15 @@ public record SiwaExecutionResult(
                         normalizedFiles);
     }
 
+    /**
+     * Crea un resultado que representa una ejecución que no llegó a
+     * realizarse.
+     *
+     * @param backendId identificador del backend
+     * @param sessionId identificador de la sesión
+     * @param message causa o descripción
+     * @return resultado no ejecutado
+     */
     public static SiwaExecutionResult notExecuted(
             String backendId,
             String sessionId,

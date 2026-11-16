@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.ui;
 
@@ -17,19 +17,32 @@ import org.eclipse.ui.handlers.HandlerUtil;
 import cr.ac.tec.siwa.eclipse.core.SiwaProjectService;
 
 /**
- * Disables SIWA support from the Eclipse user interface.
+ * Gestiona la deshabilitación del soporte SIWA desde la interfaz de Eclipse.
+ *
+ * Comprueba que el proyecto seleccionado tenga habilitado el soporte SIWA,
+ * solicita la confirmación del usuario y ejecuta la deshabilitación mediante
+ * el servicio de administración de proyectos.
  */
 public final class DisableSiwaSupportHandler
         extends AbstractHandler {
 
+    /**
+     * Ejecuta el comando para deshabilitar el soporte SIWA.
+     *
+     * @param event evento que contiene el contexto de ejecución.
+     * @return {@code null} al finalizar la operación o cancelar la acción.
+     * @throws ExecutionException si ocurre un error al modificar el proyecto.
+     */
     @Override
     public Object execute(
             ExecutionEvent event)
             throws ExecutionException {
 
+        // Selección activa del usuario en el entorno Eclipse.
         ISelection selection =
                 HandlerUtil.getCurrentSelection(event);
 
+        // Proyecto asociado al elemento seleccionado.
         IProject project =
                 resolveProject(selection);
 
@@ -45,6 +58,7 @@ public final class DisableSiwaSupportHandler
 
         try {
 
+            // Comprueba si el proyecto tiene habilitado el soporte SIWA.
             if (!SiwaProjectService.isSiwaProject(project)) {
 
                 MessageDialog.openInformation(
@@ -57,6 +71,7 @@ public final class DisableSiwaSupportHandler
                 return null;
             }
 
+            // Confirmación del usuario antes de deshabilitar el soporte.
             boolean confirmed =
                     MessageDialog.openQuestion(
                             HandlerUtil.getActiveShell(event),
@@ -69,6 +84,7 @@ public final class DisableSiwaSupportHandler
                 return null;
             }
 
+            // Solicita al servicio SIWA deshabilitar el soporte del proyecto.
             SiwaProjectService.disableSiwaSupport(project);
 
             MessageDialog.openInformation(
@@ -89,8 +105,13 @@ public final class DisableSiwaSupportHandler
     }
 
     /**
-     * Resolves the Eclipse project associated with
-     * the current selection.
+     * Obtiene el proyecto Eclipse asociado a la selección actual.
+     *
+     * Admite selecciones directas de proyectos, recursos y elementos
+     * adaptables a recursos del entorno de trabajo.
+     *
+     * @param selection selección activa de Eclipse.
+     * @return proyecto encontrado o {@code null} si no se puede resolver.
      */
     private static IProject resolveProject(
             ISelection selection) {
@@ -102,6 +123,7 @@ public final class DisableSiwaSupportHandler
             return null;
         }
 
+        // Primer elemento incluido en la selección estructurada.
         Object element =
                 structuredSelection.getFirstElement();
 
@@ -115,6 +137,7 @@ public final class DisableSiwaSupportHandler
 
         if (element instanceof IAdaptable adaptable) {
 
+            // Recurso Eclipse obtenido mediante el adaptador del elemento.
             IResource resource =
                     adaptable.getAdapter(IResource.class);
 

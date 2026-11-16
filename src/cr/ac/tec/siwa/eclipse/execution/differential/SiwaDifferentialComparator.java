@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.differential;
 
@@ -9,11 +9,22 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Performs architectural comparison between
- * SIWA MiniRV and VCS normalized snapshots.
+ * Realiza la comparación arquitectónica entre snapshots normalizados de
+ * SIWA MiniRV y VCS.
+ *
+ * <p>Antes de comparar el estado arquitectónico, verifica que ambos
+ * resultados pertenezcan al mismo proyecto, identifiquen artefactos
+ * compatibles y representen una condición de parada comparable. Cuando esas
+ * condiciones no se cumplen, los campos arquitectónicos se marcan como
+ * {@code NOT_COMPARABLE} en lugar de declarar una coincidencia inválida.
+ *
+ * <p>El valor {@code mtime} se mantiene deliberadamente fuera de la
+ * comparación directa porque el tiempo funcional de MiniRV no se considera
+ * equivalente a ciclos RTL.
  */
 public final class SiwaDifferentialComparator {
 
+    /** Estados posibles para una comparación diferencial. */
     public enum ComparisonStatus {
 
         MATCH,
@@ -21,6 +32,7 @@ public final class SiwaDifferentialComparator {
         NOT_COMPARABLE
     }
 
+    /** Resultado de comparar un campo arquitectónico individual. */
     public record ComparisonEntry(
             String field,
             ComparisonStatus status,
@@ -29,6 +41,9 @@ public final class SiwaDifferentialComparator {
             String note) {
     }
 
+    /**
+     * Informe completo de una comparación diferencial MiniRV-VCS.
+     */
     public record DifferentialReport(
             String project,
             String miniRvExecutionId,
@@ -43,6 +58,13 @@ public final class SiwaDifferentialComparator {
     private SiwaDifferentialComparator() {
     }
 
+    /**
+     * Compara dos snapshots normalizados y genera el informe diferencial.
+     *
+     * @param miniRv snapshot de SIWA MiniRV
+     * @param vcs snapshot de VCS
+     * @return informe con coincidencias, discrepancias y campos no comparables
+     */
     public static DifferentialReport compare(
             SiwaArchitecturalSnapshot miniRv,
             SiwaArchitecturalSnapshot vcs) {
@@ -63,11 +85,11 @@ public final class SiwaDifferentialComparator {
                 new ArrayList<>();
 
         /*
-         * First establish whether both snapshots belong
-         * to the same executable artifacts.
+         * Primero se establece si ambos snapshots corresponden a los mismos
+         * artefactos ejecutables.
          *
-         * Missing identity is tolerated for legacy results.
-         * An explicit mismatch is not.
+         * La ausencia de identidad se tolera para resultados heredados,
+         * pero una discrepancia explícita no.
          */
         ComparisonStatus authoritativeArtifactStatus =
                 compareText(
@@ -106,8 +128,8 @@ public final class SiwaDifferentialComparator {
                                 + "binary artifacts.");
 
         /*
-         * A stop reason is part of the execution
-         * correspondence contract.
+         * La condición de parada forma parte del contrato de correspondencia
+         * entre ambas ejecuciones.
          */
         ComparisonStatus stopReasonStatus =
                 compareText(
@@ -148,8 +170,8 @@ public final class SiwaDifferentialComparator {
         }
 
         /*
-         * MiniRV mtime is functional timing and is
-         * intentionally never treated as RTL cycles.
+         * mtime de MiniRV representa tiempo funcional y nunca se interpreta
+         * directamente como ciclos RTL.
          */
         entries.add(
                 new ComparisonEntry(
@@ -199,11 +221,11 @@ public final class SiwaDifferentialComparator {
         } else if (!architecturalComparisonAllowed) {
 
             /*
-             * For example, both artifacts may match but
-             * stopReason may be unavailable.
+             * Por ejemplo, los artefactos pueden coincidir mientras la
+             * condición de parada permanece ausente.
              *
-             * Artifact equality alone is not sufficient
-             * to claim an architectural MATCH.
+             * La igualdad de artefactos por sí sola no es suficiente para
+             * declarar una coincidencia arquitectónica.
              */
             overallStatus =
                     ComparisonStatus.NOT_COMPARABLE;
@@ -231,6 +253,10 @@ public final class SiwaDifferentialComparator {
                         entries));
     }
 
+    /**
+     * Determina si existe una razón que impida comparar el estado
+     * arquitectónico de ambos snapshots.
+     */
     private static String determineArchitecturalBlockReason(
             ComparisonStatus authoritativeArtifactStatus,
             ComparisonStatus elfStatus,
@@ -280,6 +306,9 @@ public final class SiwaDifferentialComparator {
                 reasons);
     }
 
+    /**
+     * Compara los campos arquitectónicos cuando el contrato permite hacerlo.
+     */
     private static void compareArchitecturalState(
             List<ComparisonEntry> entries,
             SiwaArchitecturalSnapshot miniRv,
@@ -320,6 +349,10 @@ public final class SiwaDifferentialComparator {
                 vcs);
     }
 
+    /**
+     * Registra el estado arquitectónico como no comparable cuando una
+     * condición previa bloquea la comparación.
+     */
     private static void addBlockedArchitecturalState(
             List<ComparisonEntry> entries,
             SiwaArchitecturalSnapshot miniRv,
@@ -367,6 +400,9 @@ public final class SiwaDifferentialComparator {
                 note);
     }
 
+    /**
+     * Compara valores textuales y registra el estado resultante.
+     */
     private static ComparisonStatus compareText(
             List<ComparisonEntry> entries,
             String field,
@@ -417,6 +453,9 @@ public final class SiwaDifferentialComparator {
         return status;
     }
 
+    /**
+     * Compara dos valores como enteros sin signo de 32 bits.
+     */
     private static void compareUnsigned32(
             List<ComparisonEntry> entries,
             String field,
@@ -460,6 +499,7 @@ public final class SiwaDifferentialComparator {
                         null));
     }
 
+    /** Compara dos valores decimales opcionales. */
     private static void compareDecimal(
             List<ComparisonEntry> entries,
             String field,
@@ -496,6 +536,7 @@ public final class SiwaDifferentialComparator {
                         null));
     }
 
+    /** Compara dos valores booleanos opcionales. */
     private static void compareBoolean(
             List<ComparisonEntry> entries,
             String field,
@@ -530,6 +571,7 @@ public final class SiwaDifferentialComparator {
                         null));
     }
 
+    /** Compara los 32 registros de propósito general. */
     private static void compareRegisters(
             List<ComparisonEntry> entries,
             SiwaArchitecturalSnapshot miniRv,
@@ -558,6 +600,7 @@ public final class SiwaDifferentialComparator {
         }
     }
 
+    /** Compara la unión de nombres CSR presente en ambos snapshots. */
     private static void compareCsrs(
             List<ComparisonEntry> entries,
             SiwaArchitecturalSnapshot miniRv,
@@ -586,6 +629,7 @@ public final class SiwaDifferentialComparator {
         }
     }
 
+    /** Marca los registros como no comparables por una condición previa. */
     private static void addBlockedRegisters(
             List<ComparisonEntry> entries,
             SiwaArchitecturalSnapshot miniRv,
@@ -616,6 +660,7 @@ public final class SiwaDifferentialComparator {
         }
     }
 
+    /** Marca los CSR como no comparables por una condición previa. */
     private static void addBlockedCsrs(
             List<ComparisonEntry> entries,
             SiwaArchitecturalSnapshot miniRv,
@@ -646,6 +691,7 @@ public final class SiwaDifferentialComparator {
         }
     }
 
+    /** Obtiene la unión ordenada de nombres CSR de ambos resultados. */
     private static Set<String> csrNames(
             SiwaArchitecturalSnapshot miniRv,
             SiwaArchitecturalSnapshot vcs) {
@@ -666,6 +712,7 @@ public final class SiwaDifferentialComparator {
         return names;
     }
 
+    /** Registra un valor de 32 bits bloqueado como no comparable. */
     private static void addBlockedUnsigned32(
             List<ComparisonEntry> entries,
             String field,
@@ -684,6 +731,7 @@ public final class SiwaDifferentialComparator {
                         note));
     }
 
+    /** Registra un valor decimal bloqueado como no comparable. */
     private static void addBlockedDecimal(
             List<ComparisonEntry> entries,
             String field,
@@ -702,6 +750,7 @@ public final class SiwaDifferentialComparator {
                         note));
     }
 
+    /** Registra un valor booleano bloqueado como no comparable. */
     private static void addBlockedBoolean(
             List<ComparisonEntry> entries,
             String field,
@@ -720,6 +769,9 @@ public final class SiwaDifferentialComparator {
                         note));
     }
 
+    /**
+     * Verifica que ambos snapshots pertenezcan al mismo proyecto.
+     */
     private static void validateProject(
             SiwaArchitecturalSnapshot miniRv,
             SiwaArchitecturalSnapshot vcs) {
@@ -738,6 +790,7 @@ public final class SiwaDifferentialComparator {
         }
     }
 
+    /** Formatea un valor opcional como hexadecimal de 32 bits. */
     private static String formatUnsigned32(
             Long value) {
 
@@ -752,6 +805,7 @@ public final class SiwaDifferentialComparator {
                         & 0xFFFFFFFFL);
     }
 
+    /** Formatea un valor decimal opcional. */
     private static String formatDecimal(
             Long value) {
 
@@ -761,6 +815,7 @@ public final class SiwaDifferentialComparator {
                         value);
     }
 
+    /** Formatea un valor booleano opcional. */
     private static String formatBoolean(
             Boolean value) {
 
@@ -769,6 +824,7 @@ public final class SiwaDifferentialComparator {
                 : value.toString();
     }
 
+    /** Sustituye textos ausentes por {@code UNKNOWN}. */
     private static String text(
             String value) {
 

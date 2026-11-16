@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.toolchain;
 
@@ -20,38 +20,34 @@ import cr.ac.tec.siwa.eclipse.model.SiwaMemoryRegion;
 import cr.ac.tec.siwa.eclipse.model.SiwaMemoryRegion.RegionType;
 
 /**
- * Generates the SIWA bare-metal runtime files used
- * during GCC linking.
+ * Genera los archivos de runtime bare-metal de SIWA utilizados durante
+ * el enlazado con GCC.
  *
- * Stage 20.9:
- *
- * Generated files:
+ * Archivos generados:
  *
  * .siwa/build/startup.S
  * .siwa/build/linker.ld
  *
- * IMPORTANT:
+ * IMPORTANTE:
  *
- * Architectural addresses are NOT hardcoded in this
- * class.
- *
- * Instruction and data ranges are obtained from the
- * central SiwaArchitecture model.
+ * Las direcciones arquitectónicas no están codificadas directamente
+ * en esta clase. Los rangos de instrucciones y datos se obtienen del
+ * modelo central SiwaArchitecture.
  */
 public final class SiwaBareMetalRuntimeGenerator {
 
     /**
-     * Initial reserved stack size.
+     * Tamaño inicial reservado para la pila.
      *
-     * This is a runtime policy, not an architectural
-     * address.
-     *
-     * Future stages may make this configurable per
-     * project.
+     * Es una política del runtime y no una dirección arquitectónica.
      */
     public static final long DEFAULT_STACK_SIZE_BYTES =
             1024L;
 
+    /**
+     * Nombres de directorios y artefactos generados por el runtime.
+     * Se mantienen centralizados para evitar divergencias de rutas.
+     */
     private static final String SIWA_DIRECTORY =
             ".siwa";
 
@@ -74,20 +70,20 @@ public final class SiwaBareMetalRuntimeGenerator {
             "program.map";
 
     private SiwaBareMetalRuntimeGenerator() {
-        // Utility class.
+        // Clase utilitaria; no debe instanciarse.
     }
 
     // =========================================================
-    // PUBLIC API
+    // API PÚBLICA
     // =========================================================
 
     /**
-     * Generates the SIWA startup and linker script
-     * for the supplied project.
+     * Genera el archivo de arranque y el script de enlazado de SIWA para
+     * el proyecto indicado.
      *
-     * @param project SIWA Eclipse project
-     * @return generated runtime file locations
-     * @throws CoreException if generation fails
+     * @param project proyecto SIWA de Eclipse
+     * @return ubicaciones de los archivos de runtime generados
+     * @throws CoreException si la generación falla
      */
     public static RuntimeFiles prepare(
             IProject project)
@@ -181,10 +177,9 @@ public final class SiwaBareMetalRuntimeGenerator {
         }
 
         /*
-         * Files were created directly on disk.
+         * Los archivos se crean directamente en disco.
          *
-         * Refresh Eclipse so they become visible in
-         * Project Explorer.
+         * Se actualiza Eclipse para que queden visibles en Project Explorer.
          */
         project.refreshLocal(
                 IResource.DEPTH_INFINITE,
@@ -205,12 +200,10 @@ public final class SiwaBareMetalRuntimeGenerator {
     // =========================================================
 
     /**
-     * Generates the SIWA startup source.
+     * Genera el código fuente de arranque de SIWA.
      *
-     * No architectural addresses are present here.
-     *
-     * __stack_top, __bss_start and __bss_end are
-     * provided by linker.ld.
+     * No se incluyen direcciones arquitectónicas directamente.
+     * __stack_top, __bss_start y __bss_end son proporcionados por linker.ld.
      */
     private static String generateStartup() {
 
@@ -285,8 +278,8 @@ public final class SiwaBareMetalRuntimeGenerator {
     // =========================================================
 
     /**
-     * Generates the linker script from the central
-     * SIWA memory architecture.
+     * Genera el script de enlazado a partir de la arquitectura
+     * central de memoria de SIWA.
      */
     private static String generateLinkerScript(
             SiwaMemoryRegion instructionRegion,
@@ -496,11 +489,11 @@ public final class SiwaBareMetalRuntimeGenerator {
     }
 
     // =========================================================
-    // ARCHITECTURE
+    // ARQUITECTURA
     // =========================================================
 
     /**
-     * Finds one mandatory architectural region.
+     * Localiza una región arquitectónica obligatoria.
      */
     private static SiwaMemoryRegion findRequiredRegion(
             RegionType regionType)
@@ -532,8 +525,7 @@ public final class SiwaBareMetalRuntimeGenerator {
     }
 
     /**
-     * Validates the architectural information needed
-     * by the bare-metal runtime.
+     * Valida la información arquitectónica necesaria para el runtime bare-metal.
      */
     private static void validateMemoryLayout(
             SiwaMemoryRegion instructionRegion,
@@ -580,7 +572,7 @@ public final class SiwaBareMetalRuntimeGenerator {
                         + 1L;
 
         /*
-         * RISC-V ILP32 stack alignment requirement.
+         * Requisito de alineamiento de pila de la ABI RISC-V ILP32.
          */
         if ((stackTop & 0xFL) != 0L) {
 
@@ -610,8 +602,7 @@ public final class SiwaBareMetalRuntimeGenerator {
     }
 
     /**
-     * Calculates the architecturally declared size
-     * of one region.
+     * Calcula el tamaño declarado arquitectónicamente para una región.
      */
     private static long calculateRegionSize(
             SiwaMemoryRegion region) {
@@ -624,7 +615,7 @@ public final class SiwaBareMetalRuntimeGenerator {
     }
 
     // =========================================================
-    // PROJECT VALIDATION
+    // VALIDACIÓN DEL PROYECTO
     // =========================================================
 
     private static void validateProject(
@@ -650,7 +641,7 @@ public final class SiwaBareMetalRuntimeGenerator {
     }
 
     // =========================================================
-    // FORMATTING
+    // FORMATO
     // =========================================================
 
     private static String formatAddress(
@@ -670,12 +661,11 @@ public final class SiwaBareMetalRuntimeGenerator {
     }
 
     // =========================================================
-    // RESULT
+    // RESULTADO
     // =========================================================
 
     /**
-     * File locations used by the SIWA bare-metal
-     * GCC/linker flow.
+     * Ubicaciones de archivo utilizadas por el flujo GCC/enlazador bare-metal de SIWA.
      */
     public record RuntimeFiles(
             Path buildDirectory,

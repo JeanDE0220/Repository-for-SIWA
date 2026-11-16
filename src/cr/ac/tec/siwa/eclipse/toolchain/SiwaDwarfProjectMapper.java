@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.toolchain;
 
@@ -19,54 +19,44 @@ import cr.ac.tec.siwa.eclipse.toolchain
         .SiwaDwarfLineMapper.MappingResult;
 
 /**
- * Resolves DWARF source-line mappings specifically
- * for C source files that belong to one SIWA
- * Eclipse project.
+ * Resuelve mapeos DWARF de líneas fuente específicamente para los archivos C
+ * que pertenecen al proyecto SIWA de Eclipse.
  *
- * Stage 20.13-C.
- *
- * The low-level DWARF information is obtained from:
- *
- * SiwaDwarfLineMapper
- *
- * This class adds project context:
+ * La información DWARF de bajo nivel se obtiene de SiwaDwarfLineMapper.
+ * Esta clase añade el contexto del proyecto:
  *
  * ELF DWARF
- *      ->
- * decoded source lines
- *      ->
- * project C files only
- *      ->
- * source line -> PC address list
+ * ->
+ * líneas fuente decodificadas
+ * ->
+ * solo archivos C del proyecto
+ * ->
+ * línea fuente -> lista de direcciones de PC
  *
- * This prevents source files contained inside
- * toolchain runtime libraries such as libgcc from
- * being presented as if they belonged to the user
- * project.
+ * Esto evita presentar fuentes internas de bibliotecas del runtime, como
+ * libgcc, como si pertenecieran al proyecto del usuario.
  *
- * IMPORTANT:
- *
- * One source line can map to multiple PC addresses.
- * No address is discarded.
+ * Una línea fuente puede mapear a varias direcciones de PC y ninguna se
+ * descarta.
  */
 public final class SiwaDwarfProjectMapper {
 
     private SiwaDwarfProjectMapper() {
-        // Utility class.
+        // Clase utilitaria; no debe instanciarse.
     }
 
     // =========================================================
-    // PUBLIC API
+    // API PÚBLICA
     // =========================================================
 
     /**
-     * Builds the DWARF mapping for C sources contained
-     * in one Eclipse project.
+     * Construye el mapeo DWARF para los archivos C contenidos en un proyecto
+     * de Eclipse.
      *
-     * @param project SIWA project
-     * @param compiler configured GCC executable
-     * @param elfFile final SIWA ELF
-     * @return project mapping result
+     * @param project proyecto SIWA
+     * @param compiler ejecutable GCC configurado
+     * @param elfFile ELF final de SIWA
+     * @return resultado del mapeo del proyecto
      */
     public static ProjectMappingResult map(
             IProject project,
@@ -131,15 +121,11 @@ public final class SiwaDwarfProjectMapper {
                     file.getName();
 
             /*
-             * SiwaDwarfLineMapper first attempts an
-             * exact name and then performs a basename
-             * fallback.
+             * SiwaDwarfLineMapper intenta primero una coincidencia exacta y, si no
+             * la encuentra, utiliza el nombre base del archivo.
              *
-             * GNU readelf decodedline commonly prints:
-             *
-             * main.c
-             *
-             * rather than the entire project path.
+             * GNU readelf decodedline suele mostrar "main.c" en lugar de la ruta
+             * completa dentro del proyecto.
              */
             Map<Integer, List<Long>> mappings =
                     dwarfResult
@@ -223,12 +209,11 @@ public final class SiwaDwarfProjectMapper {
     }
 
     // =========================================================
-    // PROJECT SOURCES
+    // FUENTES DEL PROYECTO
     // =========================================================
 
     /**
-     * Collects non-derived C source files belonging
-     * to the Eclipse project.
+     * Recolecta los archivos fuente C no derivados que pertenecen al proyecto de Eclipse.
      */
     private static List<IFile> collectProjectCFiles(
             IProject project)
@@ -276,7 +261,7 @@ public final class SiwaDwarfProjectMapper {
     }
 
     // =========================================================
-    // IMMUTABILITY
+    // INMUTABILIDAD
     // =========================================================
 
     private static Map<Integer, List<Long>>
@@ -314,11 +299,11 @@ public final class SiwaDwarfProjectMapper {
     }
 
     // =========================================================
-    // RESULTS
+    // RESULTADOS
     // =========================================================
 
     /**
-     * DWARF mappings belonging to one C source file.
+     * Mapeos DWARF correspondientes a un archivo fuente C.
      */
     public record ProjectSourceMapping(
             String projectRelativePath,
@@ -328,8 +313,7 @@ public final class SiwaDwarfProjectMapper {
             int addressCount) {
 
         /**
-         * Returns every PC associated with one
-         * source line.
+         * Devuelve todas las direcciones de PC asociadas con una línea fuente.
          */
         public List<Long> addressesForLine(
                 int lineNumber) {
@@ -349,8 +333,7 @@ public final class SiwaDwarfProjectMapper {
         }
 
         /**
-         * True when at least one executable line from
-         * this source was found in DWARF.
+         * Indica si DWARF contiene al menos una línea ejecutable de este archivo fuente.
          */
         public boolean hasMappings() {
 
@@ -360,7 +343,7 @@ public final class SiwaDwarfProjectMapper {
     }
 
     /**
-     * Complete project-level DWARF result.
+     * Resultado DWARF completo a nivel de proyecto.
      */
     public record ProjectMappingResult(
             boolean executed,
@@ -386,8 +369,7 @@ public final class SiwaDwarfProjectMapper {
         }
 
         /**
-         * Finds one project source by either its
-         * project-relative path or filename.
+         * Busca un archivo fuente del proyecto por su ruta relativa o por su nombre.
          */
         public ProjectSourceMapping findSource(
                 String pathOrName) {
@@ -425,10 +407,9 @@ public final class SiwaDwarfProjectMapper {
         }
 
         /**
-         * Convenience API required by the next
-         * breakpoint integration stage.
+         * API auxiliar para consultar direcciones asociadas con una línea fuente.
          *
-         * Example:
+         * Ejemplo:
          *
          * addressesFor("main.c", 6)
          *

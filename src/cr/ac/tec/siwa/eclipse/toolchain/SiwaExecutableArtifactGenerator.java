@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.toolchain;
 
@@ -33,34 +33,37 @@ import cr.ac.tec.siwa.eclipse.model
         .SiwaArchitectureProfile;
 
 /**
- * Generates backend-independent executable
- * artifacts derived from the authoritative
- * SIWA ELF.
+ * Genera artefactos ejecutables independientes del backend a partir del
+ * ELF autoritativo de SIWA.
  *
- * Stage 20.14-B.
- *
- * Authoritative artifact:
+ * Artefacto autoritativo:
  *
  * program.elf
  *
- * Derived artifacts:
+ * Artefactos derivados:
  *
  * program.bin
  * program.lst
  * program.map
  * manifest.json
  *
- * IMPORTANT:
+ * IMPORTANTE:
  *
- * The VCS-specific hexadecimal representation is
- * deliberately NOT generated here until the real
- * school VCS conversion format is confirmed.
+ * La representación hexadecimal específica de VCS no se genera aquí;
+ * su producción corresponde al flujo que conoce el formato VCS requerido.
  */
 public final class SiwaExecutableArtifactGenerator {
 
+    /**
+     * Tiempo máximo permitido para los comandos externos de binutils.
+     */
     private static final long COMMAND_TIMEOUT_SECONDS =
             30;
 
+    /**
+     * Nombres canónicos de los artefactos derivados que acompañan
+     * al program.elf autoritativo.
+     */
     private static final String BIN_FILE_NAME =
             "program.bin";
 
@@ -71,22 +74,22 @@ public final class SiwaExecutableArtifactGenerator {
             "manifest.json";
 
     private SiwaExecutableArtifactGenerator() {
-        // Utility class.
+        // Clase utilitaria; no debe instanciarse.
     }
 
     // =========================================================
-    // GENERATION
+    // GENERACIÓN
     // =========================================================
 
     /**
-     * Generates the common executable artifacts for
-     * one successful SIWA ELF build.
+     * Genera los artefactos ejecutables comunes después de una construcción
+     * exitosa del ELF de SIWA.
      *
-     * @param projectName Eclipse project name
-     * @param compiler configured RISC-V GCC executable
-     * @param elfFile authoritative program.elf
-     * @param mapFile optional program.map
-     * @return artifact generation result
+     * @param projectName nombre del proyecto de Eclipse
+     * @param compiler ejecutable RISC-V GCC configurado
+     * @param elfFile program.elf autoritativo
+     * @param mapFile program.map opcional
+     * @return resultado de generación de artefactos
      */
     public static ArtifactGenerationResult generate(
             String projectName,
@@ -163,8 +166,7 @@ public final class SiwaExecutableArtifactGenerator {
                         .normalize();
 
         /*
-         * Never leave stale derived artifacts that
-         * could be mistaken for the current ELF.
+         * Elimina artefactos derivados obsoletos para evitar confundirlos con los correspondientes al ELF actual.
          */
         try {
 
@@ -487,7 +489,7 @@ public final class SiwaExecutableArtifactGenerator {
     }
 
     // =========================================================
-    // MANIFEST
+    // MANIFIESTO
     // =========================================================
 
     private static void writeManifest(
@@ -674,7 +676,7 @@ public final class SiwaExecutableArtifactGenerator {
                 true);
 
         /*
-         * VCS HEX is deliberately not generated yet.
+         * El HEX específico de VCS no se genera en este componente.
          */
         json.append("    \"hex\": {\n");
         json.append("      \"present\": false,\n");
@@ -776,7 +778,7 @@ public final class SiwaExecutableArtifactGenerator {
     }
 
     // =========================================================
-    // ARTIFACT MODEL
+    // MODELO DE ARTEFACTOS
     // =========================================================
 
     private static SiwaExecutableArtifacts buildPartialArtifacts(
@@ -831,13 +833,12 @@ public final class SiwaExecutableArtifactGenerator {
     // =========================================================
 
     /**
-     * Derives a sibling GNU binutils executable from
-     * the configured GCC path.
+     * Deriva un ejecutable hermano de GNU binutils a partir de la ruta del GCC configurado.
      *
-     * Example:
+     * Ejemplo:
      *
      * riscv64-unknown-elf-gcc
-     *      ->
+     * ->
      * riscv64-unknown-elf-objcopy
      */
     private static Path deriveSiblingTool(
@@ -908,7 +909,7 @@ public final class SiwaExecutableArtifactGenerator {
     }
 
     // =========================================================
-    // PROCESS EXECUTION
+    // EJECUCIÓN DE PROCESOS
     // =========================================================
 
     private static CommandExecutionResult executeCommand(
@@ -942,11 +943,10 @@ public final class SiwaExecutableArtifactGenerator {
         ) {
 
             /*
-             * objcopy normally emits almost no output.
+             * objcopy normalmente produce poca o ninguna salida.
              *
-             * objdump emits the complete listing to
-             * stdout; the output is retained here and
-             * later written to program.lst.
+             * objdump emite el listado completo por stdout; esa salida se conserva y
+             * posteriormente se escribe en program.lst.
              */
             output =
                     new String(
@@ -980,7 +980,7 @@ public final class SiwaExecutableArtifactGenerator {
     }
 
     // =========================================================
-    // HASHING
+    // CÁLCULO DE HASH
     // =========================================================
 
     private static String sha256(
@@ -1186,7 +1186,7 @@ public final class SiwaExecutableArtifactGenerator {
     }
 
     // =========================================================
-    // OUTPUT
+    // SALIDA
     // =========================================================
 
     private static String normalizeToolOutput(
@@ -1240,7 +1240,7 @@ public final class SiwaExecutableArtifactGenerator {
     }
 
     // =========================================================
-    // RESULTS
+    // RESULTADOS
     // =========================================================
 
     private record CommandExecutionResult(

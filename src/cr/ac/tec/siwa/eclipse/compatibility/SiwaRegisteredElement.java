@@ -1,16 +1,20 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.compatibility;
 
 import cr.ac.tec.siwa.eclipse.validation.SiwaUnsupportedElementType;
 
 /**
- * Represents a function or library registered
- * as SIWA-compatible by the current project.
+ * Representa una función o biblioteca registrada como compatible
+ * con SIWA dentro del proyecto actual.
  *
- * @param type element type
- * @param name registered name
- * @param description optional description
+ * <p>El registro conserva el tipo del elemento, el nombre utilizado
+ * para identificarlo y una descripción opcional. La persistencia de
+ * estos datos es administrada por {@link SiwaCompatibilityStore}.
+ *
+ * @param type tipo del elemento registrado
+ * @param name nombre registrado
+ * @param description descripción opcional
  */
 public record SiwaRegisteredElement(
         SiwaUnsupportedElementType type,

@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution;
 
@@ -7,22 +7,16 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 /**
- * Represents the executable artifacts derived from
- * one SIWA GCC build.
+ * Representa el conjunto de artefactos ejecutables derivados de una
+ * construcción SIWA realizada con GCC.
  *
- * Stage 20.14-A introduced the common artifact
- * contract.
+ * <p>El archivo {@code program.elf} es siempre el artefacto autoritativo.
+ * Los archivos BIN, HEX, MAP, LISTING y MANIFEST son representaciones
+ * derivadas o archivos de apoyo y nunca sustituyen al ELF como fuente
+ * principal de información arquitectónica o de depuración.
  *
- * Stage 20.14-C completes that contract with generic
- * artifact lookup and consistent HEX semantics.
- *
- * IMPORTANT:
- *
- * program.elf is always the authoritative artifact.
- *
- * BIN, HEX, MAP, LISTING and MANIFEST are derived or
- * supporting artifacts and must never replace the
- * ELF as the source of architectural/debug truth.
+ * <p>La clase normaliza las rutas recibidas y mantiene una semántica
+ * explícita para la representación hexadecimal opcional.
  */
 public final class SiwaExecutableArtifacts {
 
@@ -57,13 +51,13 @@ public final class SiwaExecutableArtifacts {
                         builder.hexFile);
 
         /*
-         * HEX has explicit semantics.
+         * La representación HEX posee una semántica explícita.
          *
-         * No file:
+         * Sin archivo:
          *
          *     format = NONE
          *
-         * File present without a known format:
+         * Con archivo y sin formato conocido:
          *
          *     format = UNKNOWN
          */
@@ -96,9 +90,15 @@ public final class SiwaExecutableArtifacts {
     }
 
     // =========================================================
-    // BUILDER
+    // CONSTRUCTOR DE ARTEFACTOS
     // =========================================================
 
+    /**
+     * Crea un constructor de artefactos a partir del ELF autoritativo.
+     *
+     * @param elfFile ruta del archivo ELF
+     * @return constructor inicializado
+     */
     public static Builder builder(
             Path elfFile) {
 
@@ -123,6 +123,11 @@ public final class SiwaExecutableArtifacts {
 
         private Path manifestFile;
 
+        /**
+         * Inicializa el constructor con el ELF obligatorio.
+         *
+         * @param elfFile ruta del archivo ELF autoritativo
+         */
         private Builder(
                 Path elfFile) {
 
@@ -137,6 +142,12 @@ public final class SiwaExecutableArtifacts {
                     elfFile;
         }
 
+        /**
+         * Asocia una imagen binaria derivada.
+         *
+         * @param binFile ruta del archivo BIN
+         * @return este constructor
+         */
         public Builder binFile(
                 Path binFile) {
 
@@ -146,6 +157,13 @@ public final class SiwaExecutableArtifacts {
             return this;
         }
 
+        /**
+         * Asocia un archivo hexadecimal y su formato.
+         *
+         * @param hexFile ruta del archivo HEX
+         * @param hexFormat formato de la representación hexadecimal
+         * @return este constructor
+         */
         public Builder hexFile(
                 Path hexFile,
                 SiwaHexFormat hexFormat) {
@@ -159,6 +177,12 @@ public final class SiwaExecutableArtifacts {
             return this;
         }
 
+        /**
+         * Asocia el mapa generado por el enlazador.
+         *
+         * @param mapFile ruta del archivo MAP
+         * @return este constructor
+         */
         public Builder mapFile(
                 Path mapFile) {
 
@@ -168,6 +192,12 @@ public final class SiwaExecutableArtifacts {
             return this;
         }
 
+        /**
+         * Asocia el listado de fuente y desensamblado.
+         *
+         * @param listingFile ruta del archivo de listado
+         * @return este constructor
+         */
         public Builder listingFile(
                 Path listingFile) {
 
@@ -177,6 +207,12 @@ public final class SiwaExecutableArtifacts {
             return this;
         }
 
+        /**
+         * Asocia el manifiesto de metadatos de la construcción.
+         *
+         * @param manifestFile ruta del archivo MANIFEST
+         * @return este constructor
+         */
         public Builder manifestFile(
                 Path manifestFile) {
 
@@ -186,6 +222,11 @@ public final class SiwaExecutableArtifacts {
             return this;
         }
 
+        /**
+         * Construye el conjunto inmutable de artefactos.
+         *
+         * @return artefactos ejecutables normalizados
+         */
         public SiwaExecutableArtifacts build() {
 
             return new SiwaExecutableArtifacts(
@@ -194,17 +235,23 @@ public final class SiwaExecutableArtifacts {
     }
 
     // =========================================================
-    // AUTHORITATIVE ARTIFACT
+    // ARTEFACTO AUTORITATIVO
     // =========================================================
 
+    /**
+     * Obtiene la ruta del archivo ELF autoritativo.
+     *
+     * @return ruta normalizada del ELF
+     */
     public Path getElfFile() {
 
         return elfFile;
     }
 
     /**
-     * Returns the directory containing the
-     * authoritative ELF.
+     * Obtiene el directorio que contiene el archivo ELF autoritativo.
+     *
+     * @return directorio de construcción asociado con el ELF
      */
     public Path getBuildDirectory() {
 
@@ -212,73 +259,131 @@ public final class SiwaExecutableArtifacts {
     }
 
     // =========================================================
-    // DERIVED ARTIFACTS
+    // ARTEFACTOS DERIVADOS
     // =========================================================
 
+    /**
+     * Obtiene la ruta de la imagen binaria derivada.
+     *
+     * @return ruta del BIN o {@code null}
+     */
     public Path getBinFile() {
 
         return binFile;
     }
 
+    /**
+     * Indica si existe una ruta BIN asociada.
+     *
+     * @return {@code true} si se configuró un BIN
+     */
     public boolean hasBinFile() {
 
         return binFile != null;
     }
 
+    /**
+     * Obtiene la ruta del archivo hexadecimal.
+     *
+     * @return ruta del HEX o {@code null}
+     */
     public Path getHexFile() {
 
         return hexFile;
     }
 
+    /**
+     * Indica si existe una ruta HEX asociada.
+     *
+     * @return {@code true} si se configuró un HEX
+     */
     public boolean hasHexFile() {
 
         return hexFile != null;
     }
 
+    /**
+     * Obtiene el formato declarado para el artefacto hexadecimal.
+     *
+     * @return formato HEX
+     */
     public SiwaHexFormat getHexFormat() {
 
         return hexFormat;
     }
 
+    /**
+     * Obtiene la ruta del mapa del enlazador.
+     *
+     * @return ruta del MAP o {@code null}
+     */
     public Path getMapFile() {
 
         return mapFile;
     }
 
+    /**
+     * Indica si existe una ruta MAP asociada.
+     *
+     * @return {@code true} si se configuró un MAP
+     */
     public boolean hasMapFile() {
 
         return mapFile != null;
     }
 
+    /**
+     * Obtiene la ruta del listado de fuente/desensamblado.
+     *
+     * @return ruta del LISTING o {@code null}
+     */
     public Path getListingFile() {
 
         return listingFile;
     }
 
+    /**
+     * Indica si existe una ruta LISTING asociada.
+     *
+     * @return {@code true} si se configuró un listado
+     */
     public boolean hasListingFile() {
 
         return listingFile != null;
     }
 
+    /**
+     * Obtiene la ruta del manifiesto de artefactos.
+     *
+     * @return ruta del MANIFEST o {@code null}
+     */
     public Path getManifestFile() {
 
         return manifestFile;
     }
 
+    /**
+     * Indica si existe una ruta MANIFEST asociada.
+     *
+     * @return {@code true} si se configuró un manifiesto
+     */
     public boolean hasManifestFile() {
 
         return manifestFile != null;
     }
 
     // =========================================================
-    // GENERIC ARTIFACT ACCESS
+    // ACCESO GENÉRICO A ARTEFACTOS
     // =========================================================
 
     /**
-     * Returns the path associated with one artifact
-     * kind.
+     * Obtiene la ruta asociada con un tipo de artefacto.
      *
-     * Optional artifacts return null when absent.
+     * <p>Los artefactos opcionales devuelven {@code null} cuando no se
+     * encuentran asociados con este conjunto.
+     *
+     * @param kind tipo de artefacto solicitado
+     * @return ruta asociada o {@code null} para un artefacto opcional ausente
      */
     public Path getPath(
             SiwaArtifactKind kind) {
@@ -310,13 +415,15 @@ public final class SiwaExecutableArtifacts {
     }
 
     /**
-     * Returns true when the selected artifact has a
-     * path associated with this bundle.
+     * Indica si el conjunto posee una ruta asociada con el tipo de
+     * artefacto solicitado.
      *
-     * This method does not access the filesystem.
+     * <p>Este método no accede al sistema de archivos. Para validar
+     * existencia y legibilidad debe utilizarse
+     * {@link SiwaExecutableArtifactsValidator}.
      *
-     * Use SiwaExecutableArtifactsValidator when
-     * filesystem validation is required.
+     * @param kind tipo de artefacto
+     * @return {@code true} si existe una ruta asociada
      */
     public boolean hasArtifact(
             SiwaArtifactKind kind) {
@@ -326,10 +433,12 @@ public final class SiwaExecutableArtifacts {
     }
 
     /**
-     * Returns the authoritative ELF path.
+     * Obtiene explícitamente el archivo ELF autoritativo.
      *
-     * This explicit alias helps backend code avoid
-     * treating BIN or HEX as the canonical executable.
+     * <p>Este alias permite que los backends distingan con claridad el
+     * ejecutable canónico de representaciones derivadas como BIN o HEX.
+     *
+     * @return ruta del ELF autoritativo
      */
     public Path getAuthoritativeArtifact() {
 
@@ -337,9 +446,16 @@ public final class SiwaExecutableArtifacts {
     }
 
     // =========================================================
-    // PATH NORMALIZATION
+    // NORMALIZACIÓN DE RUTAS
     // =========================================================
 
+    /**
+     * Normaliza una ruta obligatoria y rechaza valores nulos.
+     *
+     * @param path ruta recibida
+     * @param description descripción usada en mensajes de error
+     * @return ruta absoluta normalizada
+     */
     private static Path normalizeRequired(
             Path path,
             String description) {
@@ -356,6 +472,12 @@ public final class SiwaExecutableArtifacts {
                 .normalize();
     }
 
+    /**
+     * Normaliza una ruta opcional.
+     *
+     * @param path ruta recibida
+     * @return ruta absoluta normalizada o {@code null}
+     */
     private static Path normalizeOptional(
             Path path) {
 
@@ -369,6 +491,11 @@ public final class SiwaExecutableArtifacts {
                 .normalize();
     }
 
+    /**
+     * Genera una representación textual del conjunto de artefactos.
+     *
+     * @return descripción de las rutas y del formato HEX
+     */
     @Override
     public String toString() {
 

@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution;
 
@@ -9,11 +9,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Registry of available SIWA execution backends.
+ * Registro central de backends de ejecución SIWA disponibles.
  *
- * Stage 20.14-A.
- *
- * The registry is independent from Eclipse UI.
+ * <p>La clase mantiene una instancia singleton independiente de la interfaz
+ * gráfica de Eclipse. Los backends se almacenan por identificador estable
+ * y conservan el orden de registro.
  */
 public final class SiwaExecutionBackendRegistry {
 
@@ -24,9 +24,14 @@ public final class SiwaExecutionBackendRegistry {
             new LinkedHashMap<>();
 
     private SiwaExecutionBackendRegistry() {
-        // Singleton.
+        // Singleton; una sola instancia compartida.
     }
 
+    /**
+     * Obtiene la instancia única del registro.
+     *
+     * @return registro compartido
+     */
     public static SiwaExecutionBackendRegistry
             getInstance() {
 
@@ -34,9 +39,15 @@ public final class SiwaExecutionBackendRegistry {
     }
 
     // =========================================================
-    // REGISTRATION
+    // REGISTRO
     // =========================================================
 
+    /**
+     * Registra un backend utilizando su identificador estable.
+     *
+     * @param backend backend que se desea registrar
+     * @throws IllegalArgumentException si es nulo, su ID es inválido o ya existe
+     */
     public synchronized void register(
             SiwaExecutionBackend backend) {
 
@@ -64,6 +75,11 @@ public final class SiwaExecutionBackendRegistry {
                 backend);
     }
 
+    /**
+     * Elimina un backend registrado por identificador.
+     *
+     * @param backendId identificador del backend
+     */
     public synchronized void unregister(
             String backendId) {
 
@@ -78,9 +94,15 @@ public final class SiwaExecutionBackendRegistry {
     }
 
     // =========================================================
-    // QUERY
+    // CONSULTA
     // =========================================================
 
+    /**
+     * Obtiene un backend por identificador.
+     *
+     * @param backendId identificador consultado
+     * @return backend registrado o {@code null}
+     */
     public synchronized SiwaExecutionBackend getBackend(
             String backendId) {
 
@@ -94,6 +116,12 @@ public final class SiwaExecutionBackendRegistry {
                 backendId.trim());
     }
 
+    /**
+     * Indica si existe un backend registrado con el identificador recibido.
+     *
+     * @param backendId identificador consultado
+     * @return {@code true} si existe
+     */
     public synchronized boolean contains(
             String backendId) {
 
@@ -101,6 +129,11 @@ public final class SiwaExecutionBackendRegistry {
                 backendId) != null;
     }
 
+    /**
+     * Obtiene los backends registrados en su orden de inserción.
+     *
+     * @return lista no modificable de backends
+     */
     public synchronized List<SiwaExecutionBackend>
             getBackends() {
 
@@ -109,20 +142,34 @@ public final class SiwaExecutionBackendRegistry {
                         backends.values()));
     }
 
+    /**
+     * Obtiene la cantidad de backends registrados.
+     *
+     * @return cantidad de elementos
+     */
     public synchronized int size() {
 
         return backends.size();
     }
 
+    /**
+     * Elimina todos los backends del registro.
+     */
     public synchronized void clear() {
 
         backends.clear();
     }
 
     // =========================================================
-    // VALIDATION
+    // VALIDACIÓN
     // =========================================================
 
+    /**
+     * Valida y normaliza un identificador de backend.
+     *
+     * @param backendId identificador recibido
+     * @return identificador sin espacios exteriores
+     */
     private static String normalizeBackendId(
             String backendId) {
 

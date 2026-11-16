@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.memory;
 
@@ -41,54 +41,49 @@ import cr.ac.tec.siwa.eclipse.core.SiwaArchitecture;
 import cr.ac.tec.siwa.eclipse.model.SiwaMemoryRegion;
 
 /**
- * Eclipse View that displays the SIWA memory map
- * and relates C memory accesses to SIWA architecture
- * regions.
+ * Vista de Eclipse que muestra el mapa de memoria de SIWA y relaciona
+ * los accesos de memoria escritos en C con las regiones definidas por
+ * la arquitectura.
  *
- * Stage 19.5-C:
+ * La interfaz principal se divide en dos columnas horizontales cuyo
+ * tamaño puede ajustar el usuario:
  *
- * The View consumes the enriched memory architecture
- * introduced in Stage 19.5-A.
- *
- * The main interface is divided into two horizontal,
- * user-resizable columns:
- *
- * LEFT:
+ * IZQUIERDA:
  *     SIWA Memory Regions
  *
- * RIGHT:
+ * DERECHA:
  *     Current C Mapping
  *
- * The View displays:
+ * La vista muestra:
  *
- * - architectural range
- * - region type
- * - permissions
- * - supported access widths
- * - alignment policy
- * - bus endpoint
- * - routing-window information
- * - physical capacity when known
- * - backing physical memory
- * - known RTL/design issues
- * - endpoint-specific access semantics
+ * - rango arquitectónico
+ * - tipo de región
+ * - permisos
+ * - anchos de acceso soportados
+ * - política de alineamiento
+ * - endpoint del bus
+ * - información de la ventana de enrutamiento
+ * - capacidad física, cuando se conoce
+ * - memoria física de respaldo
+ * - problemas conocidos de RTL/diseño
+ * - semántica de acceso específica del endpoint
  *
- * The View does not define architectural addresses
- * itself. All architecture information comes from
+ * La vista no define direcciones arquitectónicas por sí misma.
+ * Toda la información de arquitectura proviene de
  * SiwaArchitecture / memory.json.
  */
 public final class SiwaMemoryMapView extends ViewPart {
 
     /**
-     * Eclipse View identifier.
+     * Identificador de la vista en Eclipse.
      */
     public static final String VIEW_ID =
             "cr.ac.tec.siwa.eclipse.views.memoryMap";
 
     /**
-     * Detects hexadecimal addresses.
+     * Detecta direcciones expresadas en hexadecimal.
      *
-     * Examples:
+     * Ejemplos:
      *
      * 0x00000800
      * 0x00800000
@@ -99,14 +94,14 @@ public final class SiwaMemoryMapView extends ViewPart {
                     "0[xX][0-9a-fA-F]+");
 
     /**
-     * Simple heuristic for ordinary C variable
-     * declarations.
+     * Heurística sencilla para detectar declaraciones ordinarias
+     * de variables en C.
      *
-     * This is used only to indicate that a variable
-     * will probably be located in DATA memory.
+     * Se utiliza únicamente para indicar que una variable
+     * probablemente estará ubicada en la memoria DATA.
      *
-     * The exact address cannot be known until the
-     * linking stage.
+     * La dirección exacta no puede conocerse hasta completar
+     * el enlazado.
      */
     private static final Pattern VARIABLE_PATTERN =
             Pattern.compile(
@@ -126,21 +121,21 @@ public final class SiwaMemoryMapView extends ViewPart {
                     + "[A-Za-z_][A-Za-z0-9_]*");
 
     // =========================================================
-    // UI FIELDS
+    // CAMPOS DE LA INTERFAZ
     // =========================================================
 
     /**
-     * Main two-column resizable container.
+     * Contenedor principal redimensionable de dos columnas.
      */
     private SashForm mainSashForm;
 
     /**
-     * Memory-region tree.
+     * Árbol de regiones de memoria.
      */
     private TreeViewer memoryViewer;
 
     /**
-     * Current C mapping information.
+     * Información del mapeo C actual.
      */
     private Label sourceLabel;
     private Label addressLabel;
@@ -157,14 +152,14 @@ public final class SiwaMemoryMapView extends ViewPart {
     private Label statusLabel;
 
     // =========================================================
-    // CURRENTLY MONITORED EDITOR
+    // EDITOR MONITOREADO ACTUALMENTE
     // =========================================================
 
     private ITextEditor trackedEditor;
     private IDocument trackedDocument;
 
     // =========================================================
-    // EDITOR LISTENERS
+    // LISTENERS DEL EDITOR
     // =========================================================
 
     private IDocumentListener documentListener;
@@ -175,23 +170,21 @@ public final class SiwaMemoryMapView extends ViewPart {
     private IPartListener2 partListener;
 
     // =========================================================
-    // VIEW CREATION
+    // CREACIÓN DE LA VISTA
     // =========================================================
 
     /**
-     * Creates the contents of the SIWA Memory Map View.
+     * Crea el contenido de la vista SIWA Memory Map.
      *
-     * Stage 19.5-C UI:
+     * La vista se divide horizontalmente mediante un {@link SashForm}.
      *
-     * The View is split horizontally using SashForm.
-     *
-     * Left:
+     * Izquierda:
      * SIWA Memory Regions
      *
-     * Right:
+     * Derecha:
      * Current C Mapping
      *
-     * The separator can be moved by the user.
+     * El usuario puede desplazar el separador entre ambas áreas.
      */
     @Override
     public void createPartControl(
@@ -203,7 +196,7 @@ public final class SiwaMemoryMapView extends ViewPart {
                         false));
 
         /*
-         * Main two-column resizable container.
+         * Contenedor principal redimensionable de dos columnas.
          */
         mainSashForm =
                 new SashForm(
@@ -218,28 +211,28 @@ public final class SiwaMemoryMapView extends ViewPart {
                         true));
 
         /*
-         * LEFT COLUMN:
+         * COLUMNA IZQUIERDA:
          *
-         * Expandable SIWA memory map.
+         * Mapa expandible de memoria SIWA.
          */
         createMemoryMapSection(
                 mainSashForm);
 
         /*
-         * RIGHT COLUMN:
+         * COLUMNA DERECHA:
          *
-         * Current C mapping information.
+         * Información del mapeo C actual.
          */
         createCurrentMappingSection(
                 mainSashForm);
 
         /*
-         * Initial proportion:
+         * Proporción inicial:
          *
          * 55% -> SIWA Memory Regions
          * 45% -> Current C Mapping
          *
-         * The user can drag the divider at runtime.
+         * El usuario puede arrastrar el divisor durante la ejecución.
          */
         mainSashForm.setWeights(
                 new int[] {
@@ -248,13 +241,13 @@ public final class SiwaMemoryMapView extends ViewPart {
                 });
 
         /*
-         * Listen for editor changes.
+         * Escuchar cambios del editor.
          */
         createEditorListeners();
 
         /*
-         * If a C editor is already open when the View
-         * starts, attach to it immediately.
+         * Si al iniciar la vista ya existe un editor C abierto,
+         * se asocia inmediatamente con él.
          */
         IEditorPart activeEditor =
                 getSite()
@@ -266,14 +259,13 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     // =========================================================
-    // MEMORY MAP TREE
+    // ÁRBOL DEL MAPA DE MEMORIA
     // =========================================================
 
     /**
-     * Creates the expandable SIWA memory-region tree.
+     * Crea el árbol expandible de regiones de memoria de SIWA.
      *
-     * This section occupies the LEFT side of the
-     * horizontal SashForm.
+     * Esta sección ocupa el lado izquierdo del SashForm horizontal.
      */
     private void createMemoryMapSection(
             Composite parent) {
@@ -287,10 +279,10 @@ public final class SiwaMemoryMapView extends ViewPart {
                 "SIWA Memory Regions");
 
         /*
-         * The Group is a direct child of SashForm.
+         * El Group es un hijo directo de SashForm.
          *
-         * SashForm controls the outer size, while the
-         * GridLayout controls the content inside.
+         * SashForm controla el tamaño exterior, mientras que
+         * GridLayout organiza el contenido interno.
          */
         group.setLayout(
                 new GridLayout(
@@ -312,10 +304,9 @@ public final class SiwaMemoryMapView extends ViewPart {
                         true);
 
         /*
-         * Minimum practical height.
+         * Altura mínima práctica.
          *
-         * The SashForm itself still controls the
-         * available area.
+         * SashForm continúa controlando el área disponible.
          */
         viewerData.heightHint =
                 280;
@@ -332,9 +323,9 @@ public final class SiwaMemoryMapView extends ViewPart {
                 new MemoryLabelProvider());
 
         /*
-         * The View does NOT define its own memory map.
+         * La vista NO define su propio mapa de memoria.
          *
-         * It reads the same architecture used by
+         * Utiliza la misma arquitectura consumida por
          * MemoryValidator.
          */
         List<SiwaMemoryRegion> regions =
@@ -347,15 +338,14 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     // =========================================================
-    // CURRENT C MAPPING
+    // MAPEO C ACTUAL
     // =========================================================
 
     /**
-     * Creates the section that displays the memory
-     * relationship of the C code near the cursor.
+     * Crea la sección que muestra la relación de memoria del código C
+     * cercano al cursor.
      *
-     * This section occupies the RIGHT side of the
-     * horizontal SashForm.
+     * Esta sección ocupa el lado derecho del SashForm horizontal.
      */
     private void createCurrentMappingSection(
             Composite parent) {
@@ -369,9 +359,9 @@ public final class SiwaMemoryMapView extends ViewPart {
                 "Current C Mapping");
 
         /*
-         * Two internal columns:
+         * Dos columnas internas:
          *
-         * field name | field value
+         * nombre del campo | valor del campo
          */
         group.setLayout(
                 new GridLayout(
@@ -470,7 +460,7 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Creates a fixed-name label.
+     * Crea una etiqueta de nombre fijo.
      */
     private static void createNameLabel(
             Composite parent,
@@ -485,8 +475,8 @@ public final class SiwaMemoryMapView extends ViewPart {
                 text);
 
         /*
-         * Keep field names aligned at the top when
-         * the value wraps to multiple lines.
+         * Mantener los nombres de los campos alineados en la parte
+         * superior cuando el valor ocupa varias líneas.
          */
         label.setLayoutData(
                 new GridData(
@@ -497,7 +487,7 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Creates a dynamic value label.
+     * Crea una etiqueta de valor dinámico.
      */
     private static Label createValueLabel(
             Composite parent) {
@@ -515,9 +505,9 @@ public final class SiwaMemoryMapView extends ViewPart {
                         false);
 
         /*
-         * Prevent the right column from forcing an
-         * unnecessarily wide View when long known-issue
-         * names are displayed.
+         * Evitar que la columna derecha fuerce un ancho excesivo
+         * de la vista cuando se muestran nombres largos de
+         * problemas conocidos.
          */
         layoutData.widthHint =
                 260;
@@ -531,12 +521,12 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     // =========================================================
-    // ECLIPSE EDITOR TRACKING
+    // SEGUIMIENTO DEL EDITOR DE ECLIPSE
     // =========================================================
 
     /**
-     * Registers listeners that allow the View to react
-     * when the user changes the active Eclipse part.
+     * Registra escuchas para reaccionar cuando el usuario cambia
+     * la parte activa de Eclipse.
      */
     private void createEditorListeners() {
 
@@ -590,28 +580,28 @@ public final class SiwaMemoryMapView extends ViewPart {
                     public void partBroughtToTop(
                             IWorkbenchPartReference partRef) {
 
-                        // No action required.
+                        // No se requiere ninguna acción.
                     }
 
                     @Override
                     public void partDeactivated(
                             IWorkbenchPartReference partRef) {
 
-                        // No action required.
+                        // No se requiere ninguna acción.
                     }
 
                     @Override
                     public void partHidden(
                             IWorkbenchPartReference partRef) {
 
-                        // No action required.
+                        // No se requiere ninguna acción.
                     }
 
                     @Override
                     public void partVisible(
                             IWorkbenchPartReference partRef) {
 
-                        // No action required.
+                        // No se requiere ninguna acción.
                     }
                 };
 
@@ -623,17 +613,17 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Starts monitoring an Eclipse Workbench part
-     * when that part is a C text editor.
+     * Comienza a monitorear una parte del Workbench de Eclipse cuando
+     * corresponde a un editor de texto C.
      *
-     * @param workbenchPart active Eclipse part
+     * @param workbenchPart parte activa de Eclipse
      */
     private void attachEditor(
             IWorkbenchPart workbenchPart) {
 
         /*
-         * Project Explorer, Problems, Console, etc.
-         * are ignored.
+         * Project Explorer, Problems, Console y otras partes
+         * que no sean editores de texto se ignoran.
          */
         if (!(workbenchPart
                 instanceof ITextEditor textEditor)) {
@@ -646,8 +636,7 @@ public final class SiwaMemoryMapView extends ViewPart {
                         textEditor);
 
         /*
-         * For this version we only monitor
-         * C and header files.
+         * La vista monitorea únicamente archivos C y de encabezado.
          */
         if (!isCSourceFile(
                 file)) {
@@ -656,8 +645,8 @@ public final class SiwaMemoryMapView extends ViewPart {
         }
 
         /*
-         * The same editor is already being tracked.
-         * We only need to update the information.
+         * El mismo editor ya está siendo monitoreado.
+         * Solo es necesario actualizar la información mostrada.
          */
         if (trackedEditor == textEditor) {
 
@@ -667,7 +656,7 @@ public final class SiwaMemoryMapView extends ViewPart {
         }
 
         /*
-         * Stop listening to the previous editor.
+         * Dejar de escuchar el editor anterior.
          */
         detachEditor();
 
@@ -689,7 +678,7 @@ public final class SiwaMemoryMapView extends ViewPart {
         }
 
         /*
-         * Detect modifications in the source code.
+         * Detectar modificaciones en el código fuente.
          */
         documentListener =
                 new IDocumentListener() {
@@ -698,7 +687,7 @@ public final class SiwaMemoryMapView extends ViewPart {
                     public void documentAboutToBeChanged(
                             DocumentEvent event) {
 
-                        // No action required.
+                        // No se requiere ninguna acción.
                     }
 
                     @Override
@@ -713,7 +702,7 @@ public final class SiwaMemoryMapView extends ViewPart {
                 documentListener);
 
         /*
-         * Detect cursor movement.
+         * Detectar movimientos del cursor.
          */
         selectionListener =
                 event ->
@@ -730,13 +719,13 @@ public final class SiwaMemoryMapView extends ViewPart {
         }
 
         /*
-         * Initial mapping.
+         * Realizar el mapeo inicial.
          */
         updateCurrentMapping();
     }
 
     /**
-     * Stops monitoring the previously active editor.
+     * Deja de monitorear el editor activo previamente.
      */
     private void detachEditor() {
 
@@ -774,7 +763,7 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Schedules a View refresh on the SWT UI thread.
+     * Programa una actualización de la vista en el hilo de interfaz SWT.
      */
     private void asyncUpdate() {
 
@@ -795,12 +784,12 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     // =========================================================
-    // SOURCE ANALYSIS
+    // ANÁLISIS DEL CÓDIGO FUENTE
     // =========================================================
 
     /**
-     * Determines how the C code near the cursor
-     * relates to the SIWA memory map.
+     * Determina cómo se relaciona el código C cercano al cursor con
+     * el mapa de memoria de SIWA.
      */
     private void updateCurrentMapping() {
 
@@ -860,8 +849,8 @@ public final class SiwaMemoryMapView extends ViewPart {
                             lineNumber);
 
             /*
-             * A small context is analyzed because pointer
-             * declarations may span several C lines.
+             * Se analiza un contexto pequeño porque las declaraciones
+             * de punteros pueden abarcar varias líneas de C.
              */
             String context =
                     getContext(
@@ -875,8 +864,8 @@ public final class SiwaMemoryMapView extends ViewPart {
                             : currentLine.trim());
 
             /*
-             * First priority:
-             * explicit hexadecimal address.
+             * Primera prioridad:
+             * dirección hexadecimal explícita.
              */
             Matcher addressMatcher =
                     HEX_ADDRESS_PATTERN.matcher(
@@ -900,11 +889,11 @@ public final class SiwaMemoryMapView extends ViewPart {
             }
 
             /*
-             * Second case:
-             * ordinary C variable declaration.
+             * Segundo caso:
+             * declaración ordinaria de una variable C.
              *
-             * We can estimate DATA memory but cannot know
-             * the exact linked address yet.
+             * Puede estimarse la memoria DATA, pero la dirección exacta
+             * no se conoce hasta completar el enlazado.
              */
             if (VARIABLE_PATTERN
                     .matcher(
@@ -917,7 +906,7 @@ public final class SiwaMemoryMapView extends ViewPart {
             }
 
             /*
-             * No memory relationship detected.
+             * No se detectó una relación con memoria.
              */
             showNoMapping(
                     currentLine.isBlank()
@@ -936,12 +925,12 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     // =========================================================
-    // EXPLICIT MEMORY ADDRESS
+    // DIRECCIÓN DE MEMORIA EXPLÍCITA
     // =========================================================
 
     /**
-     * Shows the SIWA region associated with an
-     * explicit hexadecimal address.
+     * Muestra la región SIWA asociada con una dirección hexadecimal
+     * explícita.
      */
     private void showAddressMapping(
             long address,
@@ -957,8 +946,8 @@ public final class SiwaMemoryMapView extends ViewPart {
                                 address);
 
         /*
-         * Address is not represented by the current
-         * architecture model.
+         * La dirección no está representada por el modelo
+         * arquitectónico actual.
          */
         if (region == null) {
 
@@ -986,7 +975,7 @@ public final class SiwaMemoryMapView extends ViewPart {
         }
 
         /*
-         * Known architectural region.
+         * Región arquitectónica conocida.
          */
         regionLabel.setText(
                 region.getName());
@@ -1039,7 +1028,7 @@ public final class SiwaMemoryMapView extends ViewPart {
         }
 
         /*
-         * Highlight and expand the corresponding region.
+         * Resaltar y expandir la región correspondiente.
          */
         memoryViewer.setSelection(
                 new StructuredSelection(
@@ -1054,14 +1043,15 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     // =========================================================
-    // NORMAL C VARIABLE
+    // VARIABLE C ORDINARIA
     // =========================================================
 
     /**
-     * Shows a conservative estimate for an ordinary
-     * C variable declaration.
+     * Muestra una estimación conservadora para una declaración
+     * ordinaria de variable en C.
      *
-     * Exact addresses can only be obtained after linking.
+     * Las direcciones exactas solo pueden determinarse después
+     * del enlazado.
      */
     private void showProbableRamMapping() {
 
@@ -1163,12 +1153,11 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     // =========================================================
-    // NEUTRAL STATES
+    // ESTADOS NEUTRALES
     // =========================================================
 
     /**
-     * Displays a state where no explicit mapping
-     * has been detected.
+     * Muestra un estado en el que no se detectó un mapeo explícito.
      */
     private void showNoMapping(
             String source,
@@ -1201,8 +1190,8 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Displays the state used when no C editor
-     * is currently being tracked.
+     * Muestra el estado utilizado cuando no existe un editor C
+     * monitoreado actualmente.
      */
     private void showNoEditor() {
 
@@ -1233,11 +1222,11 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Recalculates the layout after dynamic labels
-     * change their contents.
+     * Recalcula la disposición después de cambios en el contenido de
+     * las etiquetas dinámicas.
      *
-     * This is especially useful for long known-issue
-     * descriptions in the right column.
+     * Esto resulta especialmente útil cuando la columna derecha
+     * muestra descripciones extensas de problemas conocidos.
      */
     private void relayoutView() {
 
@@ -1264,11 +1253,11 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     // =========================================================
-    // DOCUMENT UTILITIES
+    // UTILIDADES DEL DOCUMENTO
     // =========================================================
 
     /**
-     * Returns a single source-code line.
+     * Obtiene una única línea de código fuente.
      */
     private static String getLine(
             IDocument document,
@@ -1285,10 +1274,9 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Returns several lines around the cursor.
+     * Obtiene varias líneas alrededor del cursor.
      *
-     * This allows the View to understand declarations
-     * such as:
+     * Esto permite que la vista interprete declaraciones como:
      *
      * volatile unsigned int *spi =
      *     (volatile unsigned int *)0x00800000;
@@ -1329,8 +1317,8 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Resolves the Eclipse workspace file associated
-     * with a text editor.
+     * Resuelve el archivo del workspace de Eclipse asociado con
+     * un editor de texto.
      */
     private static IFile resolveEditorFile(
             IEditorPart editor) {
@@ -1351,8 +1339,8 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Determines whether the file should be analyzed
-     * by the C memory mapping View.
+     * Determina si el archivo debe ser analizado por la vista
+     * de mapeo de memoria C.
      */
     private static boolean isCSourceFile(
             IFile file) {
@@ -1373,12 +1361,12 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     // =========================================================
-    // FORMATTING UTILITIES
+    // UTILIDADES DE FORMATO
     // =========================================================
 
     /**
-     * Formats a SIWA memory address using eight
-     * hexadecimal digits.
+     * Formatea una dirección de memoria SIWA utilizando ocho
+     * dígitos hexadecimales.
      */
     private static String formatAddress(
             long address) {
@@ -1389,8 +1377,7 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Converts a byte count to a readable
-     * representation.
+     * Convierte una cantidad de bytes a una representación legible.
      */
     private static String formatSize(
             long bytes) {
@@ -1417,7 +1404,7 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Formats R/W/X permissions.
+     * Formatea los permisos R/W/X de una región.
      */
     private static String formatPermissions(
             SiwaMemoryRegion region) {
@@ -1464,7 +1451,7 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Formats supported access widths.
+     * Formatea los anchos de acceso soportados.
      */
     private static String formatAccessWidths(
             SiwaMemoryRegion region) {
@@ -1488,7 +1475,7 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Formats known architectural/RTL issues.
+     * Formatea los problemas arquitectónicos o de RTL conocidos.
      */
     private static String formatKnownIssues(
             SiwaMemoryRegion region) {
@@ -1518,12 +1505,12 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     // =========================================================
-    // TREE CONTENT PROVIDER
+    // PROVEEDOR DE CONTENIDO DEL ÁRBOL
     // =========================================================
 
     /**
-     * Provides expandable children displayed
-     * for each SIWA memory region.
+     * Proporciona los elementos hijos expandibles mostrados para
+     * cada región de memoria SIWA.
      */
     private static final class MemoryContentProvider
             implements ITreeContentProvider {
@@ -1729,12 +1716,12 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     // =========================================================
-    // TREE LABEL PROVIDER
+    // PROVEEDOR DE ETIQUETAS DEL ÁRBOL
     // =========================================================
 
     /**
-     * Controls how SIWA memory regions are displayed
-     * in the expandable memory tree.
+     * Controla cómo se muestran las regiones de memoria SIWA en
+     * el árbol expandible.
      */
     private static final class MemoryLabelProvider
             extends LabelProvider {
@@ -1763,11 +1750,11 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     // =========================================================
-    // VIEW LIFECYCLE
+    // CICLO DE VIDA DE LA VISTA
     // =========================================================
 
     /**
-     * Gives keyboard focus to the memory-region tree.
+     * Entrega el foco del teclado al árbol de regiones de memoria.
      */
     @Override
     public void setFocus() {
@@ -1785,8 +1772,7 @@ public final class SiwaMemoryMapView extends ViewPart {
     }
 
     /**
-     * Releases Eclipse listeners when the View
-     * is closed.
+     * Libera las escuchas de Eclipse cuando se cierra la vista.
      */
     @Override
     public void dispose() {

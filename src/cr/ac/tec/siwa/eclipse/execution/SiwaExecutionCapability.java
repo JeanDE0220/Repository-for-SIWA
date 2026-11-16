@@ -1,96 +1,88 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution;
 
 /**
- * Capabilities that may be exposed by a SIWA
- * execution backend.
+ * Define las capacidades que puede exponer un backend de ejecución SIWA.
  *
- * Stage 20.14-A.
- *
- * A backend must advertise only capabilities that
- * it actually implements.
- *
- * In particular, resolving a source breakpoint to
- * a PC address through DWARF does not automatically
- * imply that an execution backend supports pause,
- * step or breakpoint-controlled execution.
+ * <p>Cada backend debe anunciar únicamente operaciones que realmente
+ * implementa. Resolver un breakpoint de fuente a una dirección PC mediante
+ * DWARF no implica por sí mismo soporte para pausa, paso o ejecución
+ * controlada por breakpoints.
  */
 public enum SiwaExecutionCapability {
 
     /**
-     * Backend can prepare an execution environment.
+     * El backend puede preparar un entorno de ejecución.
      */
     PREPARE,
 
     /**
-     * Backend can directly execute the program.
+     * El backend puede ejecutar directamente el programa.
      */
     RUN,
 
     /**
-     * Backend can reset the architectural state.
+     * El backend puede restablecer el estado arquitectónico.
      */
     RESET,
 
     /**
-     * Backend can explicitly stop execution.
+     * El backend puede detener explícitamente la ejecución.
      */
     STOP,
 
     /**
-     * Backend can pause a running execution.
+     * El backend puede pausar una ejecución en curso.
      */
     PAUSE,
 
     /**
-     * Backend can continue a paused execution.
+     * El backend puede continuar una ejecución pausada.
      */
     CONTINUE,
 
     /**
-     * Backend can execute one architectural step.
+     * El backend puede ejecutar un paso arquitectónico.
      */
     STEP,
 
     /**
-     * Backend can expose the general-purpose
-     * register file.
+     * El backend puede exponer el banco de registros de propósito general.
      */
     READ_REGISTERS,
 
     /**
-     * Backend can read target memory.
+     * El backend puede leer memoria del objetivo.
      */
     READ_MEMORY,
 
     /**
-     * Backend can write target memory.
+     * El backend puede escribir memoria del objetivo.
      */
     WRITE_MEMORY,
 
     /**
-     * Backend can consume PC-address breakpoints.
+     * El backend puede utilizar breakpoints expresados como direcciones PC.
      */
     PC_BREAKPOINTS,
 
     /**
-     * Backend can produce a normalized architectural
-     * execution trace.
+     * El backend puede producir una traza arquitectónica normalizada.
      */
     TRACE,
 
     /**
-     * Backend can export a package for execution in
-     * an external environment.
+     * El backend puede exportar un paquete para ejecución en un entorno
+     * externo.
      *
-     * The initial VCS backend will use this mode.
+     * <p>Este modo permite implementar un flujo VCS basado en
+     * exportación e importación sin exigir ejecución remota automática.
      */
     EXPORT_PACKAGE,
 
     /**
-     * Backend can import results produced by an
-     * external environment.
+     * El backend puede importar resultados producidos por un entorno externo.
      */
     IMPORT_RESULTS
 }

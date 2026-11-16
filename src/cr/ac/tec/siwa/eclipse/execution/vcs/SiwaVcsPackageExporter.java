@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.vcs;
 
@@ -32,13 +32,16 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * Creates a manually transferable package for the
- * SIWA VCS/RTL reference environment.
+ * Construye un paquete transferible manualmente para el entorno de referencia
+ * SIWA VCS/RTL.
  *
- * program.elf remains the authoritative executable.
+ * <p>{@code program.elf} permanece como ejecutable autoritativo. El paquete
+ * incorpora los artefactos derivados disponibles, su identidad SHA-256, el
+ * objetivo de comparación obtenido del último snapshot MiniRV y plantillas
+ * JSON para el intercambio con VCS.
  *
- * This class does not launch VCS, use SSH or export
- * RTL/Verification sources.
+ * <p>Esta clase no inicia VCS, no utiliza SSH y no exporta fuentes RTL ni de
+ * Verification; la transferencia y la ejecución externa permanecen manuales.
  */
 public final class SiwaVcsPackageExporter {
 
@@ -66,6 +69,15 @@ public final class SiwaVcsPackageExporter {
     private SiwaVcsPackageExporter() {
     }
 
+    /**
+     * Crea un nuevo paquete VCS a partir de los artefactos actuales del
+     * proyecto.
+     *
+     * @param project proyecto SIWA que se desea exportar
+     * @return rutas y metadatos del paquete generado
+     * @throws IOException si falta un artefacto obligatorio o no puede
+     *         construirse el paquete
+     */
     public static ExportResult export(
             IProject project)
             throws IOException {
@@ -220,6 +232,10 @@ public final class SiwaVcsPackageExporter {
                         artifacts));
     }
 
+    /**
+     * Verifica que el proyecto seleccionado sea accesible y posea una
+     * ubicación local resoluble.
+     */
     private static void validateProject(
             IProject project)
             throws IOException {
@@ -246,6 +262,9 @@ public final class SiwaVcsPackageExporter {
         }
     }
 
+    /**
+     * Exige la existencia de un artefacto obligatorio antes de exportarlo.
+     */
     private static void requireFile(
             Path file,
             String name)
@@ -263,6 +282,10 @@ public final class SiwaVcsPackageExporter {
         }
     }
 
+    /**
+     * Copia un artefacto al paquete y registra nombre lógico, tamaño y
+     * SHA-256. Los artefactos opcionales ausentes se omiten.
+     */
     private static void copyArtifact(
             String logicalName,
             Path source,
@@ -308,6 +331,10 @@ public final class SiwaVcsPackageExporter {
                                 destination)));
     }
 
+    /**
+     * Construye la identidad común del ejecutable utilizando los hashes del
+     * ELF autoritativo y de la imagen binaria.
+     */
     private static Map<String, Object> createArtifactIdentity(
             List<ArtifactInfo> artifacts)
             throws IOException {
@@ -348,6 +375,9 @@ public final class SiwaVcsPackageExporter {
         return identity;
     }
 
+    /**
+     * Busca un artefacto por su nombre lógico dentro del conjunto exportado.
+     */
     private static ArtifactInfo findArtifact(
             List<ArtifactInfo> artifacts,
             String logicalName) {
@@ -365,6 +395,10 @@ public final class SiwaVcsPackageExporter {
         return null;
     }
 
+    /**
+     * Lee el último snapshot MiniRV, cuando existe, y extrae el objetivo de
+     * comparación que debe preservarse en el resultado VCS.
+     */
     private static ComparisonTarget readLatestMiniRvTarget(
             Path projectDirectory)
             throws IOException {
@@ -471,6 +505,10 @@ public final class SiwaVcsPackageExporter {
                 lastInstruction);
     }
 
+    /**
+     * Escribe el archivo de solicitud VCS con identidad de artefactos,
+     * arquitectura, objetivo de comparación, política y lista de artefactos.
+     */
     private static void writeRequest(
             IProject project,
             String executionId,
@@ -633,6 +671,10 @@ public final class SiwaVcsPackageExporter {
                 root);
     }
 
+    /**
+     * Genera la plantilla estructurada que deberá completar el entorno VCS
+     * con el estado arquitectónico capturado.
+     */
     private static void writeResultTemplate(
             IProject project,
             String executionId,
@@ -770,6 +812,13 @@ public final class SiwaVcsPackageExporter {
                 root);
     }
 
+    /**
+     * Define la política contractual utilizada para comparar MiniRV con VCS.
+     *
+     * <p>La razón de parada debe coincidir exactamente, el PC objetivo es
+     * obligatorio, {@code lastInstruction} es auxiliar y {@code mtime} no se
+     * considera comparable entre tiempo funcional y RTL.
+     */
     private static Map<String, Object> createComparisonPolicy() {
 
         Map<String, Object> policy =
@@ -798,6 +847,9 @@ public final class SiwaVcsPackageExporter {
         return policy;
     }
 
+    /**
+     * Serializa un objeto de datos como JSON UTF-8 con el formato configurado.
+     */
     private static void writeJson(
             Path destination,
             Map<String, Object> root)
@@ -810,6 +862,9 @@ public final class SiwaVcsPackageExporter {
                 StandardCharsets.UTF_8);
     }
 
+    /**
+     * Obtiene una propiedad textual obligatoria del snapshot MiniRV.
+     */
     private static String requiredString(
             JsonObject object,
             String property,
@@ -834,6 +889,9 @@ public final class SiwaVcsPackageExporter {
         return value;
     }
 
+    /**
+     * Obtiene una propiedad textual opcional sin propagar errores de tipo.
+     */
     private static String optionalString(
             JsonObject object,
             String property) {
@@ -868,6 +926,9 @@ public final class SiwaVcsPackageExporter {
         }
     }
 
+    /**
+     * Normaliza una razón de parada a mayúsculas para el contrato VCS.
+     */
     private static String normalizeStopReason(
             String value) {
 
@@ -877,6 +938,10 @@ public final class SiwaVcsPackageExporter {
                         Locale.ROOT);
     }
 
+    /**
+     * Normaliza un valor hexadecimal al formato canónico RV32
+     * {@code 0xXXXXXXXX}.
+     */
     private static String normalizeHex32(
             String value,
             String field)
@@ -939,6 +1004,9 @@ public final class SiwaVcsPackageExporter {
         }
     }
 
+    /**
+     * Sustituye textos ausentes por {@code UNKNOWN} en mensajes de diagnóstico.
+     */
     private static String text(
             String value) {
 
@@ -948,6 +1016,9 @@ public final class SiwaVcsPackageExporter {
                         : value;
     }
 
+    /**
+     * Genera el identificador base de una nueva exportación.
+     */
     private static String createExecutionId() {
 
         return LocalDateTime
@@ -956,6 +1027,10 @@ public final class SiwaVcsPackageExporter {
                         EXECUTION_ID_FORMAT);
     }
 
+    /**
+     * Crea un directorio único para el paquete y agrega sufijos numéricos
+     * cuando existe una colisión.
+     */
     private static Path createUniqueDirectory(
             Path parent,
             String preferredName)
@@ -984,6 +1059,9 @@ public final class SiwaVcsPackageExporter {
                 candidate);
     }
 
+    /**
+     * Calcula el hash SHA-256 de un artefacto exportado.
+     */
     private static String sha256(
             Path file)
             throws IOException {
@@ -1032,6 +1110,9 @@ public final class SiwaVcsPackageExporter {
                         digest.digest());
     }
 
+    /**
+     * Objetivo de comparación derivado del último snapshot MiniRV.
+     */
     private record ComparisonTarget(
             String sourceBackend,
             String sourceExecutionId,
@@ -1039,6 +1120,10 @@ public final class SiwaVcsPackageExporter {
             String pc,
             String lastInstruction) {
 
+        /**
+         * Convierte el objetivo de comparación a una representación apta para
+         * serialización JSON.
+         */
         private Map<String, Object> toMap() {
 
             Map<String, Object> map =
@@ -1068,6 +1153,9 @@ public final class SiwaVcsPackageExporter {
         }
     }
 
+    /**
+     * Metadatos de un artefacto incluido en el paquete VCS.
+     */
     public record ArtifactInfo(
             String logicalName,
             String fileName,
@@ -1075,6 +1163,9 @@ public final class SiwaVcsPackageExporter {
             String sha256) {
     }
 
+    /**
+     * Resultado de construir un paquete de exportación VCS.
+     */
     public record ExportResult(
             Path packageDirectory,
             Path requestFile,

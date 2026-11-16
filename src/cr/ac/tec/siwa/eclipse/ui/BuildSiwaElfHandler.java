@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.ui;
 
@@ -104,77 +104,70 @@ import cr.ac.tec.siwa.eclipse.toolchain
         .SiwaGccExecutor.StartupBuildResult;
 
 /**
- * Generates and validates a complete bare-metal
- * SIWA ELF.
+ * Genera y valida un ELF bare-metal completo para SIWA.
  *
- * Stage 20.9:
+ * <p>El flujo construye los objetos de usuario, el runtime generado,
+ * {@code startup.o}, {@code linker.ld}, {@code program.elf} y
+ * {@code program.map}.
  *
- * Generates:
+ * <p>Después del enlace se valida que las instrucciones del ELF sean
+ * compatibles con el perfil de instrucciones de SIWA y que su distribución
+ * real de memoria corresponda con la arquitectura configurada.
  *
- * - C objects
- * - startup.o
- * - linker.ld
- * - program.elf
- * - program.map
+ * <p>La información DWARF del ELF se utiliza para relacionar líneas de código
+ * fuente C con direcciones de PC ejecutables y para resolver los breakpoints
+ * lógicos persistentes contra el ELF actual.
  *
- * Stage 20.11:
+ * <p>También se generan artefactos ejecutables independientes del backend:
+ * {@code program.bin}, {@code program.lst}, {@code program.map} y
+ * {@code manifest.json}. {@code program.elf} permanece como el artefacto
+ * ejecutable autoritativo.
  *
- * Validates final ELF instructions against the
- * SIWA hardware instruction profile.
+ * <p>El archivo hexadecimal específico para VCS no se genera mientras su
+ * representación no forme parte del contrato confirmado del backend VCS.
  *
- * Stage 20.12:
- *
- * Validates the real final ELF memory layout
- * against the SIWA memory architecture.
- *
- * Stage 20.13-A/B/C:
- *
- * Uses DWARF information to map project C source
- * lines to real executable PC addresses.
- *
- * Stage 20.13-D:
- *
- * Resolves persistent SIWA logical breakpoint /
- * test-point markers against the DWARF mapping
- * of the current ELF.
- *
- * Stage 20.14-B:
- *
- * Generates backend-independent executable
- * artifacts derived from the authoritative ELF:
- *
- * - program.bin
- * - program.lst
- * - program.map
- * - manifest.json
- *
- * program.elf remains the authoritative artifact.
- *
- * A VCS-specific HEX file is deliberately NOT
- * generated until the real SIWA VCS hexadecimal
- * representation is confirmed.
- *
- * IMPORTANT:
- *
- * Breakpoint resolution does NOT provide hardware
- * halt functionality.
+ * <p>La resolución de breakpoints proporciona correspondencia entre una
+ * ubicación fuente y una dirección de PC del ELF. No implementa por sí misma
+ * una capacidad de detención de hardware.
  */
 public final class BuildSiwaElfHandler
         extends AbstractHandler {
 
+    /**
+     * Formato utilizado para registrar las marcas temporales de inicio
+     * y finalización en la consola de construcción SIWA.
+     */
     private static final DateTimeFormatter TIME_FORMAT =
             DateTimeFormatter.ofPattern(
                     "yyyy-MM-dd HH:mm:ss");
 
+    /**
+     * Ejecuta la construcción completa del ELF SIWA para el proyecto
+     * seleccionado.
+     *
+     * <p>La operación se realiza mediante un {@link Job} de Eclipse para no
+     * bloquear la interfaz gráfica durante las invocaciones de GCC y las
+     * validaciones posteriores al enlace.
+     *
+     * @param event evento asociado con el comando de Eclipse
+     * @return siempre {@code null}
+     * @throws ExecutionException si no puede inspeccionarse el proyecto
+     */
     @Override
     public Object execute(
             ExecutionEvent event)
             throws ExecutionException {
 
+        /*
+         * Proyecto seleccionado en el entorno de Eclipse.
+         */
         IProject project =
                 resolveSelectedProject(
                         event);
 
+        /*
+         * Shell activo utilizado para mostrar mensajes al usuario.
+         */
         Shell shell =
                 HandlerUtil.getActiveShell(
                         event);
@@ -191,6 +184,10 @@ public final class BuildSiwaElfHandler
 
         try {
 
+            /*
+             * El proyecto debe tener habilitado el soporte SIWA antes
+             * de iniciar cualquier operación de construcción.
+             */
             if (!SiwaProjectService
                     .isSiwaProject(
                             project)) {
@@ -212,10 +209,16 @@ public final class BuildSiwaElfHandler
                     exception);
         }
 
+        /*
+         * Consola compartida utilizada por las operaciones GCC de SIWA.
+         */
         MessageConsole console =
                 SiwaGccConsole
                         .prepareForRun();
 
+        /*
+         * Flujo de salida correspondiente a esta ejecución.
+         */
         MessageConsoleStream stream =
                 console
                         .newMessageStream();
@@ -224,6 +227,10 @@ public final class BuildSiwaElfHandler
                 stream,
                 project);
 
+        /*
+         * La construcción se ejecuta en segundo plano para mantener
+         * receptiva la interfaz de Eclipse.
+         */
         Job job =
                 new Job(
                         "Construcción ELF SIWA - "
@@ -252,17 +259,16 @@ public final class BuildSiwaElfHandler
                         try {
 
                             // =============================================
-                            // ETAPA 20.13-D
-                            // INVALIDAR RESOLUCIÓN DEL ELF ANTERIOR
+                            // INVALIDACIÓN DE LA RESOLUCIÓN DEL ELF ANTERIOR
                             // =============================================
 
                             /*
-                             * Las direcciones PC almacenadas en los
-                             * markers pertenecen a un ELF concreto.
+                             * Las direcciones PC almacenadas en los markers
+                             * pertenecen a un ELF concreto.
                              *
-                             * Antes de generar un nuevo ELF se invalidan
-                             * para no presentar direcciones de un ELF
-                             * anterior como si fueran actuales.
+                             * Antes de generar un nuevo ELF se invalidan para
+                             * evitar presentar direcciones pertenecientes a
+                             * una construcción anterior como si fueran actuales.
                              */
                             SiwaBreakpointDwarfResolver
                                     .invalidate(
@@ -272,26 +278,32 @@ public final class BuildSiwaElfHandler
                                                     + "válida.");
 
                             // =============================================
-                            // ETAPA 20.9
                             // GENERACIÓN DEL ELF
                             // =============================================
 
+                            /*
+                             * Resultado principal de la construcción:
+                             * objetos, startup, enlace, ELF y mapa.
+                             */
                             ProjectElfBuildResult result =
                                     SiwaGccExecutor
                                             .buildElf(
                                                     project);
 
                             // =============================================
-                            // ETAPA 20.14-B
                             // ARTEFACTOS DERIVADOS DEL ELF
                             // =============================================
 
+                            /*
+                             * Resultado de generar los artefactos ejecutables
+                             * derivados del ELF autoritativo.
+                             */
                             ArtifactGenerationResult artifactGeneration =
                                     null;
 
                             /*
-                             * Derived artifacts are created only from a
-                             * successfully generated authoritative ELF.
+                             * Los artefactos derivados solo pueden generarse
+                             * a partir de un ELF construido correctamente.
                              */
                             if (result.success()
                                     && result.runtimeFiles() != null
@@ -312,9 +324,10 @@ public final class BuildSiwaElfHandler
                                                                 .mapFile());
 
                                 /*
-                                 * program.bin, program.lst and
-                                 * manifest.json are generated directly
-                                 * in the filesystem.
+                                 * program.bin, program.lst y manifest.json se
+                                 * generan directamente en el sistema de archivos.
+                                 * Se actualizan los recursos del proyecto para
+                                 * que Eclipse refleje los archivos creados.
                                  */
                                 project.refreshLocal(
                                         IResource.DEPTH_INFINITE,
@@ -322,41 +335,53 @@ public final class BuildSiwaElfHandler
                             }
 
                             // =============================================
-                            // ETAPA 20.11
-                            // VALIDACIÓN ISA
+                            // VALIDACIÓN DE INSTRUCCIONES
                             // =============================================
 
+                            /*
+                             * Resultado de validar las instrucciones presentes
+                             * en el ELF contra el perfil admitido por SIWA.
+                             */
                             ValidationResult instructionValidation =
                                     null;
 
                             // =============================================
-                            // ETAPA 20.12
                             // VALIDACIÓN DEL MAPA DE MEMORIA
                             // =============================================
 
+                            /*
+                             * Resultado de validar la distribución real de
+                             * secciones y símbolos del ELF.
+                             */
                             SiwaElfMemoryValidator.ValidationResult
                                     memoryValidation =
                                             null;
 
                             // =============================================
-                            // ETAPA 20.13-C
                             // MAPEO DWARF FUENTE -> PC
                             // =============================================
 
+                            /*
+                             * Correspondencia entre líneas fuente del proyecto
+                             * y direcciones ejecutables del ELF.
+                             */
                             ProjectMappingResult dwarfMapping =
                                     null;
 
                             // =============================================
-                            // ETAPA 20.13-D
-                            // BREAKPOINT -> PC
+                            // RESOLUCIÓN BREAKPOINT -> PC
                             // =============================================
 
+                            /*
+                             * Resultado de resolver los breakpoints lógicos
+                             * persistentes utilizando el mapeo DWARF actual.
+                             */
                             ProjectResolutionResult breakpointResolution =
                                     null;
 
                             /*
-                             * Post-link validation is possible only
-                             * after a valid ELF exists.
+                             * Las validaciones posteriores al enlace solo son
+                             * posibles cuando existe un ELF válido.
                              */
                             if (result.success()
                                     && result.runtimeFiles() != null
@@ -364,10 +389,10 @@ public final class BuildSiwaElfHandler
                                             .runtimeFiles()
                                             .elfFile() != null) {
 
-                                // -----------------------------------------
-                                // 20.11
-                                // -----------------------------------------
-
+                                /*
+                                 * Validar las instrucciones reales contenidas
+                                 * en el ejecutable final.
+                                 */
                                 instructionValidation =
                                         SiwaElfInstructionValidator
                                                 .validate(
@@ -376,10 +401,10 @@ public final class BuildSiwaElfHandler
                                                                 .runtimeFiles()
                                                                 .elfFile());
 
-                                // -----------------------------------------
-                                // 20.12
-                                // -----------------------------------------
-
+                                /*
+                                 * Validar el uso real de las regiones de memoria
+                                 * definido por secciones y símbolos del ELF.
+                                 */
                                 memoryValidation =
                                         SiwaElfMemoryValidator
                                                 .validate(
@@ -388,10 +413,10 @@ public final class BuildSiwaElfHandler
                                                                 .runtimeFiles()
                                                                 .elfFile());
 
-                                // -----------------------------------------
-                                // 20.13-C
-                                // -----------------------------------------
-
+                                /*
+                                 * Obtener el mapeo DWARF entre líneas fuente
+                                 * y direcciones de PC.
+                                 */
                                 dwarfMapping =
                                         SiwaDwarfProjectMapper
                                                 .map(
@@ -401,10 +426,10 @@ public final class BuildSiwaElfHandler
                                                                 .runtimeFiles()
                                                                 .elfFile());
 
-                                // -----------------------------------------
-                                // 20.13-D
-                                // -----------------------------------------
-
+                                /*
+                                 * Los breakpoints solo pueden resolverse cuando
+                                 * el mapeo DWARF fue obtenido correctamente.
+                                 */
                                 if (dwarfMapping != null
                                         && dwarfMapping.success()) {
 
@@ -420,8 +445,9 @@ public final class BuildSiwaElfHandler
                             }
 
                             /*
-                             * Present build, artifact-generation and
-                             * post-link validation results.
+                             * Presentar en la consola el resultado de la
+                             * construcción, los artefactos generados y las
+                             * validaciones posteriores al enlace.
                              */
                             writeResult(
                                     stream,
@@ -433,11 +459,9 @@ public final class BuildSiwaElfHandler
                                     breakpointResolution);
 
                             /*
-                             * A program-level validation FAILED result
-                             * is an expected SIWA validation outcome.
-                             *
-                             * It must not become an Eclipse internal
-                             * Job failure.
+                             * Un resultado FAILED producido por una validación
+                             * del programa es un resultado normal del análisis
+                             * SIWA y no constituye un fallo interno del Job.
                              */
                             return Status.OK_STATUS;
 
@@ -458,6 +482,10 @@ public final class BuildSiwaElfHandler
 
                         } catch (CoreException exception) {
 
+                            /*
+                             * Mensaje legible que se mostrará tanto en consola
+                             * como mediante diálogo.
+                             */
                             String message =
                                     safeMessage(
                                             exception);
@@ -481,6 +509,9 @@ public final class BuildSiwaElfHandler
 
                         } catch (RuntimeException exception) {
 
+                            /*
+                             * Manejo de fallos inesperados del flujo interno.
+                             */
                             String message =
                                     safeMessage(
                                             exception);
@@ -511,6 +542,9 @@ public final class BuildSiwaElfHandler
                     }
                 };
 
+        /*
+         * Mostrar el Job en la interfaz de progreso de Eclipse.
+         */
         job.setUser(
                 true);
 
@@ -523,6 +557,12 @@ public final class BuildSiwaElfHandler
     // PROYECTO
     // =========================================================
 
+    /**
+     * Resuelve el proyecto Eclipse asociado con la selección actual.
+     *
+     * @param event evento de ejecución
+     * @return proyecto seleccionado o {@code null}
+     */
     private IProject resolveSelectedProject(
             ExecutionEvent event) {
 
@@ -534,6 +574,9 @@ public final class BuildSiwaElfHandler
             return null;
         }
 
+        /*
+         * Primer elemento seleccionado en Project Explorer.
+         */
         Object selected =
                 selection.getFirstElement();
 
@@ -556,6 +599,12 @@ public final class BuildSiwaElfHandler
     // ENCABEZADO
     // =========================================================
 
+    /**
+     * Escribe el encabezado de la construcción en la consola SIWA GCC.
+     *
+     * @param stream flujo de consola
+     * @param project proyecto que se construirá
+     */
     private void writeHeader(
             MessageConsoleStream stream,
             IProject project) {
@@ -612,6 +661,17 @@ public final class BuildSiwaElfHandler
     // RESULTADO GENERAL
     // =========================================================
 
+    /**
+     * Presenta el resultado completo del flujo de construcción y análisis.
+     *
+     * @param stream consola de salida
+     * @param result resultado del enlace ELF
+     * @param artifactGeneration generación de artefactos derivados
+     * @param instructionValidation validación de instrucciones
+     * @param memoryValidation validación del mapa de memoria
+     * @param dwarfMapping mapeo fuente-PC
+     * @param breakpointResolution resolución de breakpoints lógicos
+     */
     private void writeResult(
             MessageConsoleStream stream,
             ProjectElfBuildResult result,
@@ -644,6 +704,10 @@ public final class BuildSiwaElfHandler
                                 ? "no disponible"
                                 : result.compiler()));
 
+        /*
+         * Cuando GCC no pudo ejecutarse, las fases posteriores se muestran
+         * igualmente para dejar explícito que no fueron ejecutadas.
+         */
         if (!result.executed()) {
 
             writeLine(
@@ -687,6 +751,9 @@ public final class BuildSiwaElfHandler
             return;
         }
 
+        /*
+         * Archivos generados para el runtime bare-metal.
+         */
         RuntimeFiles runtime =
                 result.runtimeFiles();
 
@@ -745,6 +812,9 @@ public final class BuildSiwaElfHandler
         // OBJETO DE STARTUP
         // -----------------------------------------------------
 
+        /*
+         * Resultado específico de compilar startup.S.
+         */
         StartupBuildResult startup =
                 result.startupBuild();
 
@@ -880,7 +950,7 @@ public final class BuildSiwaElfHandler
         }
 
         // -----------------------------------------------------
-        // ETAPA 20.14-B
+        // ARTEFACTOS EJECUTABLES
         // -----------------------------------------------------
 
         writeExecutableArtifacts(
@@ -888,7 +958,7 @@ public final class BuildSiwaElfHandler
                 artifactGeneration);
 
         // -----------------------------------------------------
-        // ETAPA 20.11
+        // VALIDACIÓN DE INSTRUCCIONES
         // -----------------------------------------------------
 
         writeInstructionValidation(
@@ -896,7 +966,7 @@ public final class BuildSiwaElfHandler
                 instructionValidation);
 
         // -----------------------------------------------------
-        // ETAPA 20.12
+        // VALIDACIÓN DEL MAPA DE MEMORIA
         // -----------------------------------------------------
 
         writeMemoryValidation(
@@ -904,7 +974,7 @@ public final class BuildSiwaElfHandler
                 memoryValidation);
 
         // -----------------------------------------------------
-        // ETAPA 20.13-C
+        // MAPEO DWARF
         // -----------------------------------------------------
 
         writeDwarfMapping(
@@ -912,7 +982,7 @@ public final class BuildSiwaElfHandler
                 dwarfMapping);
 
         // -----------------------------------------------------
-        // ETAPA 20.13-D
+        // RESOLUCIÓN DE BREAKPOINTS
         // -----------------------------------------------------
 
         writeBreakpointResolution(
@@ -934,10 +1004,15 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
-    // ETAPA 20.14-B
     // ARTEFACTOS EJECUTABLES
     // =========================================================
 
+    /**
+     * Escribe el resultado de la generación de artefactos derivados.
+     *
+     * @param stream consola de salida
+     * @param result resultado de generación de artefactos
+     */
     private void writeExecutableArtifacts(
             MessageConsoleStream stream,
             ArtifactGenerationResult result) {
@@ -1011,6 +1086,9 @@ public final class BuildSiwaElfHandler
                 "LISTADO / DISASSEMBLY",
                 result.listingResult());
 
+        /*
+         * Representación central de los artefactos producidos.
+         */
         SiwaExecutableArtifacts artifacts =
                 result.artifacts();
 
@@ -1101,6 +1179,14 @@ public final class BuildSiwaElfHandler
                         + result.message());
     }
 
+    /**
+     * Escribe el resultado de una herramienta utilizada para producir
+     * un artefacto derivado.
+     *
+     * @param stream consola de salida
+     * @param title nombre visible del artefacto
+     * @param result resultado de la herramienta
+     */
     private void writeArtifactToolResult(
             MessageConsoleStream stream,
             String title,
@@ -1173,10 +1259,15 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
-    // ETAPA 20.11
     // VALIDACIÓN DE INSTRUCCIONES
     // =========================================================
 
+    /**
+     * Escribe el resultado de validar las instrucciones presentes en el ELF.
+     *
+     * @param stream consola de salida
+     * @param result resultado de la validación
+     */
     private void writeInstructionValidation(
             MessageConsoleStream stream,
             ValidationResult result) {
@@ -1331,10 +1422,16 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
-    // ETAPA 20.12
     // VALIDACIÓN DEL MAPA DE MEMORIA
     // =========================================================
 
+    /**
+     * Escribe el resultado de validar la ubicación real del ELF
+     * contra el mapa arquitectónico de memoria SIWA.
+     *
+     * @param stream consola de salida
+     * @param result resultado de la validación
+     */
     private void writeMemoryValidation(
             MessageConsoleStream stream,
             SiwaElfMemoryValidator.ValidationResult result) {
@@ -1588,11 +1685,21 @@ public final class BuildSiwaElfHandler
                         + result.message());
     }
 
+    /**
+     * Escribe la dirección obtenida para un símbolo crítico del ELF.
+     *
+     * @param stream consola de salida
+     * @param result resultado del análisis de memoria
+     * @param symbolName nombre del símbolo
+     */
     private void writeCriticalSymbol(
             MessageConsoleStream stream,
             SiwaElfMemoryValidator.ValidationResult result,
             String symbolName) {
 
+        /*
+         * Símbolo encontrado en la tabla del ELF.
+         */
         SiwaElfMemoryValidator.ElfSymbol symbol =
                 result.symbols() == null
                         ? null
@@ -1621,10 +1728,16 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
-    // ETAPA 20.13-C
     // MAPEO DWARF FUENTE -> PC
     // =========================================================
 
+    /**
+     * Escribe el mapeo obtenido entre las líneas fuente del proyecto
+     * y las direcciones ejecutables del ELF.
+     *
+     * @param stream consola de salida
+     * @param result resultado del mapeo DWARF
+     */
     private void writeDwarfMapping(
             MessageConsoleStream stream,
             ProjectMappingResult result) {
@@ -1780,12 +1893,22 @@ public final class BuildSiwaElfHandler
                                 .lineMappings()
                                 .entrySet()) {
 
+                    /*
+                     * Línea fuente del proyecto.
+                     */
                     int lineNumber =
                             entry.getKey();
 
+                    /*
+                     * Direcciones PC asociadas con esa línea.
+                     */
                     List<Long> addresses =
                             entry.getValue();
 
+                    /*
+                     * Representación hexadecimal legible de todas
+                     * las direcciones relacionadas con la línea.
+                     */
                     String formattedAddresses =
                             addresses
                                     .stream()
@@ -1817,10 +1940,16 @@ public final class BuildSiwaElfHandler
     }
 
     // =========================================================
-    // ETAPA 20.13-D
     // RESOLUCIÓN DWARF DE BREAKPOINTS LÓGICOS
     // =========================================================
 
+    /**
+     * Escribe el resultado de resolver los breakpoints lógicos persistentes
+     * contra el ELF y el mapeo DWARF actuales.
+     *
+     * @param stream consola de salida
+     * @param result resultado de resolución de breakpoints
+     */
     private void writeBreakpointResolution(
             MessageConsoleStream stream,
             ProjectResolutionResult result) {
@@ -1962,6 +2091,23 @@ public final class BuildSiwaElfHandler
     // RESUMEN FINAL
     // =========================================================
 
+    /**
+     * Resume el estado de la construcción completa.
+     *
+     * <p>La validez general requiere un ELF correcto, los artefactos
+     * ejecutables derivados y las validaciones de instrucciones, memoria
+     * y DWARF. La resolución de breakpoints permanece informativa y no
+     * invalida el ELF cuando una línea fuente no tiene una instrucción
+     * ejecutable asociada.
+     *
+     * @param stream consola de salida
+     * @param result resultado de construcción ELF
+     * @param artifactGeneration resultado de los artefactos derivados
+     * @param instructionValidation validación de instrucciones
+     * @param memoryValidation validación del mapa de memoria
+     * @param dwarfMapping mapeo DWARF
+     * @param breakpointResolution resolución de breakpoints
+     */
     private void writeSummary(
             MessageConsoleStream stream,
             ProjectElfBuildResult result,
@@ -1972,15 +2118,12 @@ public final class BuildSiwaElfHandler
             ProjectResolutionResult breakpointResolution) {
 
         /*
-         * The complete pipeline now includes executable
-         * artifact generation because these files are the
-         * input contract for the execution backends.
+         * El flujo completo incluye la generación de artefactos ejecutables
+         * porque estos archivos forman el contrato de entrada de los backends.
          *
-         * Breakpoint resolution remains informative only.
-         *
-         * A source line may legitimately have no executable
-         * instruction and therefore remain UNRESOLVED without
-         * making the program invalid.
+         * La resolución de breakpoints permanece informativa. Una línea fuente
+         * puede no contener una instrucción ejecutable y permanecer UNRESOLVED
+         * sin invalidar el programa.
          */
         boolean overallSuccess =
                 result.success()
@@ -2082,8 +2225,8 @@ public final class BuildSiwaElfHandler
         }
 
         /*
-         * Breakpoint resolution does not determine ELF
-         * validity.
+         * La resolución de breakpoints no determina por sí sola
+         * la validez del ELF.
          */
         if (breakpointResolution == null
                 || !breakpointResolution.executed()) {
@@ -2227,6 +2370,9 @@ public final class BuildSiwaElfHandler
         if (artifactGeneration != null
                 && artifactGeneration.artifacts() != null) {
 
+            /*
+             * Artefactos disponibles tras completar la generación.
+             */
             SiwaExecutableArtifacts artifacts =
                     artifactGeneration.artifacts();
 
@@ -2277,6 +2423,13 @@ public final class BuildSiwaElfHandler
     // FORMATO DE COMANDOS
     // =========================================================
 
+    /**
+     * Convierte la lista de argumentos utilizada por ProcessBuilder
+     * en una representación legible.
+     *
+     * @param command argumentos del comando
+     * @return comando formateado
+     */
     private String formatCommand(
             List<String> command) {
 
@@ -2289,6 +2442,12 @@ public final class BuildSiwaElfHandler
                                 " "));
     }
 
+    /**
+     * Agrega comillas a argumentos que contienen espacios o tabulaciones.
+     *
+     * @param argument argumento individual
+     * @return argumento preparado para presentación
+     */
     private String quoteIfRequired(
             String argument) {
 
@@ -2314,6 +2473,12 @@ public final class BuildSiwaElfHandler
     // FORMATO
     // =========================================================
 
+    /**
+     * Formatea un valor numérico como hexadecimal.
+     *
+     * @param value valor que se representará
+     * @return representación hexadecimal
+     */
     private String formatHex(
             long value) {
 
@@ -2326,6 +2491,12 @@ public final class BuildSiwaElfHandler
     // SALIDA
     // =========================================================
 
+    /**
+     * Escribe una salida de varias líneas aplicando sangría.
+     *
+     * @param stream consola de salida
+     * @param output texto que se mostrará
+     */
     private void writeIndentedOutput(
             MessageConsoleStream stream,
             String output) {
@@ -2352,6 +2523,12 @@ public final class BuildSiwaElfHandler
         }
     }
 
+    /**
+     * Escribe una línea en la consola SIWA.
+     *
+     * @param stream flujo de consola
+     * @param text texto que se escribirá
+     */
     private void writeLine(
             MessageConsoleStream stream,
             String text) {
@@ -2365,6 +2542,12 @@ public final class BuildSiwaElfHandler
         }
     }
 
+    /**
+     * Cierra el flujo de consola sin alterar el resultado de la construcción
+     * si se produce un error durante el cierre.
+     *
+     * @param stream flujo que se cerrará
+     */
     private void closeStream(
             MessageConsoleStream stream) {
 
@@ -2380,8 +2563,8 @@ public final class BuildSiwaElfHandler
         } catch (IOException exception) {
 
             /*
-             * Closing the console must not change the
-             * build result.
+             * Un fallo al cerrar la consola no modifica
+             * el resultado de la construcción.
              */
         }
     }
@@ -2390,6 +2573,12 @@ public final class BuildSiwaElfHandler
     // ERRORES INTERNOS
     // =========================================================
 
+    /**
+     * Muestra un error interno de construcción en el hilo de interfaz SWT.
+     *
+     * @param shell ventana activa
+     * @param message mensaje que se mostrará
+     */
     private void showFatalError(
             Shell shell,
             String message) {
@@ -2411,6 +2600,12 @@ public final class BuildSiwaElfHandler
                         });
     }
 
+    /**
+     * Obtiene un mensaje utilizable a partir de una excepción.
+     *
+     * @param throwable excepción recibida
+     * @return mensaje disponible o nombre del tipo de excepción
+     */
     private String safeMessage(
             Throwable throwable) {
 

@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.assembly;
 
@@ -12,25 +12,38 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.Status;
 
 /**
- * Servicio encargado de generar código Assembly para SIWA.
+ * Servicio responsable de generar y crear código Assembly asociado
+ * a proyectos SIWA.
  *
- * <p>Permite:
+ * <p>Centraliza las operaciones utilizadas por el asistente de Eclipse
+ * para transformar instrucciones Assembly introducidas por el usuario
+ * en representaciones compatibles con el flujo de construcción SIWA.
+ *
+ * <p>Responsabilidades principales:
  * <ul>
- *   <li>Generar bloques Assembly inline para archivos C.</li>
- *   <li>Crear archivos Assembly independientes.</li>
- *   <li>Generar funciones Assembly invocables desde C.</li>
+ *   <li>Generar bloques de Assembly inline para insertarlos en código C.</li>
+ *   <li>Crear archivos Assembly con extensión {@code .S} dentro del proyecto.</li>
+ *   <li>Generar funciones Assembly externas que puedan enlazarse desde C.</li>
+ *   <li>Conservar compatibilidad con el generador histórico que define
+ *       un punto de entrada {@code _start}.</li>
+ *   <li>Impedir que una función Assembly externa redefina el punto de
+ *       entrada reservado del runtime SIWA.</li>
  * </ul>
  *
- * <p>OE6-H02:
- * El punto de entrada _start pertenece al startup.S
- * generado por SIWA. Las funciones externas creadas
- * desde el asistente no deben redefinirlo.
+ * <p>El punto de entrada {@code _start} pertenece al archivo
+ * {@code startup.S} generado automáticamente por SIWA. Por esta razón,
+ * las funciones Assembly externas creadas mediante el asistente deben
+ * exportar únicamente el símbolo solicitado por el usuario.
  */
 public final class SiwaAssemblyCodeService {
 
     /**
-     * Patrón para detectar intentos de definir o exportar
-     * el punto de entrada reservado _start.
+     * Patrón utilizado para detectar intentos de definir o exportar
+     * el símbolo reservado {@code _start}.
+     *
+     * <p>La búsqueda contempla tanto una etiqueta {@code _start:}
+     * como las directivas {@code .globl _start} y
+     * {@code .global _start}.
      */
     private static final Pattern START_PATTERN =
             Pattern.compile(
@@ -39,30 +52,31 @@ public final class SiwaAssemblyCodeService {
                     + "\\.global\\s+_start\\b)");
 
     /**
-     * Constructor privado.
+     * Impide la creación de instancias del servicio.
      *
-     * Esta clase ofrece únicamente métodos estáticos.
+     * <p>La clase expone únicamente operaciones estáticas y no mantiene
+     * estado asociado a una instancia.
      */
     private SiwaAssemblyCodeService() {
         // No se permite crear instancias.
     }
 
     /**
-     * Crea un archivo Assembly usando el comportamiento
-     * histórico de SIWA.
+     * Crea un archivo Assembly utilizando el comportamiento histórico
+     * del servicio SIWA.
      *
-     * <p>Se conserva para mantener compatibilidad con
-     * posibles consumidores anteriores del servicio.
+     * <p>Este método se conserva únicamente por compatibilidad con
+     * consumidores anteriores. El contenido generado declara
+     * explícitamente el símbolo {@code _start}, por lo que no debe
+     * utilizarse para crear funciones Assembly externas enlazadas con
+     * el {@code startup.S} generado automáticamente por SIWA.
      *
-     * <p>IMPORTANTE: este método genera _start y NO debe
-     * utilizarse para crear funciones externas enlazadas
-     * con el runtime automático de SIWA.
-     *
-     * @param project proyecto Eclipse de destino
-     * @param fileName nombre solicitado para el archivo
-     * @param assemblyCode instrucciones Assembly
-     * @return archivo Assembly creado
-     * @throws CoreException si ocurre un problema
+     * @param project proyecto Eclipse donde se creará el archivo
+     * @param fileName nombre solicitado para el archivo Assembly
+     * @param assemblyCode instrucciones que formarán el cuerpo del programa
+     * @return recurso Eclipse correspondiente al archivo creado
+     * @throws CoreException si el proyecto no es accesible, el archivo ya
+     *         existe o Eclipse no puede crear el recurso
      */
     @Deprecated
     public static IFile createAssemblyFile(
@@ -78,18 +92,20 @@ public final class SiwaAssemblyCodeService {
     }
 
     /**
-     * Crea un archivo Assembly que implementa una función
-     * externa invocable desde código C.
+     * Crea un archivo Assembly que implementa una función externa
+     * invocable desde código C.
      *
-     * <p>El nombre de la función es independiente del
-     * nombre del archivo .S.
+     * <p>El nombre del símbolo exportado es independiente del nombre
+     * físico del archivo {@code .S}. Antes de crear el recurso se genera
+     * y valida el contenido completo de la función.
      *
-     * @param project proyecto Eclipse de destino
-     * @param fileName nombre del archivo Assembly
-     * @param assemblyCode cuerpo de la función
-     * @param functionName símbolo global de la función
-     * @return archivo Assembly creado
-     * @throws CoreException si la creación falla
+     * @param project proyecto Eclipse donde se creará el archivo
+     * @param fileName nombre solicitado para el archivo Assembly
+     * @param assemblyCode cuerpo Assembly de la función
+     * @param functionName símbolo global que podrá resolver el linker
+     * @return recurso Eclipse correspondiente al archivo creado
+     * @throws CoreException si el contenido no es válido o el archivo
+     *         no puede crearse dentro del proyecto
      */
     public static IFile createAssemblyFile(
             IProject project,
@@ -118,16 +134,18 @@ public final class SiwaAssemblyCodeService {
     }
 
     /**
-     * Crea físicamente un archivo dentro del proyecto.
+     * Crea físicamente un archivo Assembly dentro del proyecto Eclipse.
      *
-     * <p>Centraliza la validación del proyecto, el nombre
-     * del archivo y la protección contra sobrescritura.
+     * <p>El método centraliza la validación de accesibilidad del proyecto,
+     * la normalización del nombre del archivo, la protección contra
+     * sobrescritura y la escritura del contenido utilizando UTF-8.
      *
-     * @param project proyecto de destino
-     * @param fileName nombre solicitado
-     * @param content contenido final del archivo
-     * @return archivo creado
-     * @throws CoreException si no puede crearse
+     * @param project proyecto Eclipse de destino
+     * @param fileName nombre solicitado para el archivo
+     * @param content contenido completo que se escribirá en el recurso
+     * @return recurso Eclipse correspondiente al archivo creado
+     * @throws CoreException si el proyecto no es accesible, el recurso
+     *         ya existe o Eclipse no puede escribir el archivo
      */
     private static IFile createFileWithContent(
             IProject project,
@@ -181,15 +199,18 @@ public final class SiwaAssemblyCodeService {
     }
 
     /**
-     * Genera el contenido histórico de un programa
-     * Assembly independiente con punto de entrada.
+     * Genera el contenido histórico de un programa Assembly
+     * independiente con punto de entrada propio.
      *
-     * <p>Se mantiene por compatibilidad. El asistente
-     * actualizado debe utilizar
-     * buildExternalFunctionContent().
+     * <p>El resultado declara la sección {@code .text}, exporta
+     * {@code _start} y utiliza ese símbolo como etiqueta inicial.
+     * Se mantiene por compatibilidad con el comportamiento anterior;
+     * el asistente actualizado debe utilizar
+     * {@link #buildExternalFunctionContent(String, String)} para crear
+     * funciones que convivan con el runtime automático de SIWA.
      *
-     * @param assemblyCode instrucciones del programa
-     * @return contenido Assembly generado
+     * @param assemblyCode instrucciones que formarán el cuerpo del programa
+     * @return contenido Assembly completo generado por el servicio
      */
     @Deprecated
     public static String buildAssemblyFileContent(
@@ -208,21 +229,26 @@ public final class SiwaAssemblyCodeService {
     }
 
     /**
-     * Genera una función Assembly externa compatible
-     * con una llamada ordinaria desde C.
+     * Genera una función Assembly externa compatible con una llamada
+     * ordinaria desde código C.
      *
-     * <p>La función recibe sus argumentos y devuelve
-     * sus resultados de acuerdo con el ABI del programa.
-     * Este método no modifica registros automáticamente.
+     * <p>El servicio genera la sección de texto, el alineamiento, la
+     * directiva de exportación y la etiqueta correspondiente al símbolo
+     * solicitado. El cuerpo Assembly se conserva bajo responsabilidad
+     * del usuario.
      *
-     * <p>El usuario debe proporcionar el cuerpo Assembly,
-     * incluida la instrucción ret cuando corresponda.
+     * <p>La función recibe argumentos y devuelve resultados de acuerdo
+     * con el ABI utilizado por el programa. Este método no preserva
+     * registros ni agrega automáticamente una instrucción {@code ret}.
      *
-     * @param functionName nombre global de la función
-     * @param assemblyCode instrucciones de la función
-     * @return código Assembly completo
-     * @throws IllegalArgumentException si los datos
-     *         introducidos no son válidos
+     * <p>También impide definir o exportar {@code _start}, ya que ese
+     * símbolo pertenece al {@code startup.S} administrado por SIWA.
+     *
+     * @param functionName nombre del símbolo global de la función
+     * @param assemblyCode instrucciones que compondrán el cuerpo
+     * @return código Assembly completo de la función externa
+     * @throws IllegalArgumentException si el símbolo no es válido, el
+     *         cuerpo está vacío o intenta redefinir {@code _start}
      */
     public static String buildExternalFunctionContent(
             String functionName,
@@ -289,11 +315,16 @@ public final class SiwaAssemblyCodeService {
     }
 
     /**
-     * Valida el identificador de una función Assembly
-     * que será invocada desde código C.
+     * Valida el nombre de una función Assembly que será exportada
+     * para poder invocarse desde código C.
+     *
+     * <p>El identificador debe comenzar con una letra o guion bajo,
+     * puede contener letras, dígitos y guiones bajos, y no puede
+     * utilizar el símbolo reservado {@code _start}.
      *
      * @param functionName nombre que se desea exportar
-     * @return true si es un identificador permitido
+     * @return {@code true} si el identificador cumple las reglas del servicio;
+     *         {@code false} en caso contrario
      */
     public static boolean isValidExternalFunctionName(
             String functionName) {
@@ -305,13 +336,16 @@ public final class SiwaAssemblyCodeService {
     }
 
     /**
-     * Genera un bloque Assembly inline para código C.
+     * Genera un bloque de Assembly inline listo para insertarse
+     * dentro de un archivo C.
      *
-     * <p>Se conserva el formato utilizado anteriormente
-     * por el asistente SIWA.
+     * <p>Cada instrucción se convierte en una cadena C y se escapan
+     * los caracteres especiales necesarios. El resultado conserva
+     * el formato {@code __asm__ volatile(...)} utilizado por el
+     * asistente SIWA.
      *
-     * @param assemblyCode instrucciones Assembly
-     * @return bloque __asm__ volatile(...)
+     * @param assemblyCode instrucciones Assembly proporcionadas por el usuario
+     * @return bloque {@code __asm__ volatile(...)} listo para insertarse
      */
     public static String buildInlineAssemblyBlock(
             String assemblyCode) {
@@ -357,13 +391,16 @@ public final class SiwaAssemblyCodeService {
     }
 
     /**
-     * Normaliza el nombre de un archivo Assembly.
+     * Normaliza el nombre de un archivo Assembly según la convención
+     * utilizada por SIWA.
      *
-     * <p>Conserva la convención .S del asistente,
-     * sin modificar el comportamiento existente.
+     * <p>Si no se proporciona un nombre se utiliza
+     * {@code siwa_assembly.S}. Cuando el usuario proporciona una
+     * extensión {@code .s} o {@code .S}, se normaliza a {@code .S};
+     * en caso contrario, la extensión se agrega automáticamente.
      *
-     * @param fileName nombre recibido del asistente
-     * @return nombre con extensión .S
+     * @param fileName nombre recibido desde el asistente
+     * @return nombre normalizado con extensión {@code .S}
      */
     private static String normalizeAssemblyFileName(
             String fileName) {
@@ -389,10 +426,14 @@ public final class SiwaAssemblyCodeService {
     }
 
     /**
-     * Añade las instrucciones Assembly con indentación.
+     * Añade al generador las instrucciones Assembly normalizadas
+     * utilizando la indentación empleada por los archivos SIWA.
      *
-     * @param builder destino del contenido generado
-     * @param assemblyCode instrucciones proporcionadas
+     * <p>Las líneas vacías se omiten y cada instrucción no vacía se
+     * escribe en una línea independiente.
+     *
+     * @param builder destino donde se acumula el contenido generado
+     * @param assemblyCode instrucciones proporcionadas por el usuario
      */
     private static void appendIndentedAssembly(
             StringBuilder builder,
@@ -418,12 +459,13 @@ public final class SiwaAssemblyCodeService {
     }
 
     /**
-     * Normaliza el texto Assembly.
+     * Normaliza el texto Assembly recibido por el servicio.
      *
-     * <p>Conserva el comportamiento anterior que utiliza
-     * nop cuando recibe un bloque vacío.
+     * <p>Cuando el contenido es nulo o está vacío se conserva el
+     * comportamiento histórico de utilizar {@code nop}. En cualquier
+     * otro caso únicamente se eliminan los espacios exteriores.
      *
-     * @param assemblyCode texto original
+     * @param assemblyCode texto Assembly original
      * @return instrucciones normalizadas
      */
     private static String normalizeAssemblyCode(
@@ -438,11 +480,14 @@ public final class SiwaAssemblyCodeService {
     }
 
     /**
-     * Escapa caracteres especiales para insertar
-     * una instrucción dentro de una cadena C.
+     * Escapa los caracteres especiales necesarios para insertar
+     * una instrucción Assembly dentro de una cadena literal de C.
      *
-     * @param text instrucción original
-     * @return instrucción escapada
+     * <p>Se escapan barras invertidas y comillas dobles para evitar
+     * alterar la sintaxis del bloque {@code __asm__}.
+     *
+     * @param text instrucción Assembly original
+     * @return texto escapado para utilizarlo dentro de una cadena C
      */
     private static String escapeCString(String text) {
 

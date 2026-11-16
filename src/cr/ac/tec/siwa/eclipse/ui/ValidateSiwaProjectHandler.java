@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.ui;
 
@@ -19,21 +19,33 @@ import cr.ac.tec.siwa.eclipse.validation.SiwaProjectValidationService;
 import cr.ac.tec.siwa.eclipse.validation.SiwaProjectValidationService.ValidationResult;
 
 /**
- * Executes an explicit SIWA project validation
- * from the Eclipse user interface.
+ * Gestiona la validación explícita de proyectos SIWA desde Eclipse.
+ *
+ * Comprueba que el proyecto tenga soporte SIWA habilitado,
+ * ejecuta el servicio de validación y presenta un resumen
+ * de los diagnósticos encontrados.
  */
 public final class ValidateSiwaProjectHandler
         extends AbstractHandler {
 
+    /**
+     * Ejecuta la validación del proyecto SIWA seleccionado.
+     *
+     * @param event evento que contiene el contexto de la interfaz.
+     * @return {@code null} al finalizar o cancelar la validación.
+     * @throws ExecutionException si ocurre un error en la validación.
+     */
     @Override
     public Object execute(
             ExecutionEvent event)
             throws ExecutionException {
 
+        // Selección actual realizada en el entorno Eclipse.
         ISelection selection =
                 HandlerUtil.getCurrentSelection(
                         event);
 
+        // Proyecto obtenido a partir de la selección activa.
         IProject project =
                 resolveProject(selection);
 
@@ -50,8 +62,8 @@ public final class ValidateSiwaProjectHandler
         try {
 
             /*
-             * The project must have SIWA support
-             * before validation can be executed.
+             * El proyecto debe tener habilitado el soporte SIWA
+             * antes de ejecutar el servicio de validación.
              */
             if (!SiwaProjectService
                     .isSiwaProject(project)) {
@@ -67,6 +79,7 @@ public final class ValidateSiwaProjectHandler
                 return null;
             }
 
+            // Resultado de la validación realizada sobre el proyecto.
             ValidationResult result =
                     SiwaProjectValidationService
                             .validateProject(
@@ -89,13 +102,21 @@ public final class ValidateSiwaProjectHandler
     }
 
     /**
-     * Displays the result of a SIWA validation.
+     * Presenta el resumen de diagnósticos obtenidos en la validación.
+     *
+     * Utiliza un diálogo de advertencia cuando existen errores
+     * y uno informativo cuando no se detectan errores.
+     *
+     * @param event evento del comando Eclipse.
+     * @param project proyecto que fue validado.
+     * @param result resultado del servicio de validación.
      */
     private static void showValidationResult(
             ExecutionEvent event,
             IProject project,
             ValidationResult result) {
 
+        // Mensaje que resume los diagnósticos del proyecto validado.
         String message =
                 "Project: "
                 + project.getName()
@@ -113,7 +134,7 @@ public final class ValidateSiwaProjectHandler
                 + result.total();
 
         /*
-         * No SIWA diagnostics were found.
+         * No se encontraron diagnósticos durante la validación.
          */
         if (result.total() == 0) {
 
@@ -127,7 +148,7 @@ public final class ValidateSiwaProjectHandler
         }
 
         /*
-         * At least one error was found.
+         * Se encontró al menos un diagnóstico de tipo error.
          */
         if (result.errors() > 0) {
 
@@ -143,7 +164,7 @@ public final class ValidateSiwaProjectHandler
         }
 
         /*
-         * Only warnings or informational diagnostics.
+         * Solamente existen advertencias o diagnósticos informativos.
          */
         MessageDialog.openInformation(
                 HandlerUtil.getActiveShell(event),
@@ -155,8 +176,13 @@ public final class ValidateSiwaProjectHandler
     }
 
     /**
-     * Resolves the project associated with
-     * the current Eclipse selection.
+     * Resuelve el proyecto asociado a la selección actual de Eclipse.
+     *
+     * Admite selecciones de proyectos, recursos y elementos
+     * que puedan adaptarse a recursos de Eclipse.
+     *
+     * @param selection selección actual del usuario.
+     * @return proyecto identificado o {@code null} si no existe.
      */
     private static IProject resolveProject(
             ISelection selection) {
@@ -168,6 +194,7 @@ public final class ValidateSiwaProjectHandler
             return null;
         }
 
+        // Primer elemento seleccionado por el usuario.
         Object element =
                 structuredSelection
                         .getFirstElement();
@@ -182,6 +209,7 @@ public final class ValidateSiwaProjectHandler
 
         if (element instanceof IAdaptable adaptable) {
 
+            // Recurso obtenido mediante la adaptación del elemento.
             IResource resource =
                     adaptable.getAdapter(
                             IResource.class);

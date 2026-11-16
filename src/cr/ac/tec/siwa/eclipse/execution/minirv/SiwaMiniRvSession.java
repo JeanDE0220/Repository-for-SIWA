@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.minirv;
 
@@ -20,26 +20,34 @@ import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionSession;
 import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionState;
 
 /**
- * Persistent SIWA MiniRV execution/debug session.
+ * Sesión persistente de ejecución y depuración para SIWA MiniRV.
  *
- * Breakpoints, Pause and Continue are intentionally orchestrated in Java
- * over the already validated protocol-v1 step/state operations.
+ * <p>Los breakpoints, Pause y Continue se orquestan intencionalmente en Java
+ * sobre las operaciones {@code step/state} del protocolo versión 1.
  *
- * EBREAK remains an architectural SIWA trap and is not converted into a
- * debugger breakpoint.
+ * <p>{@code EBREAK} permanece como una trampa arquitectónica de SIWA y no se
+ * transforma en un breakpoint del depurador.
+ *
+ * <p>La sesión conserva el último estado nativo, administra solicitudes
+ * locales de pausa y detención y reconoce de forma controlada el lazo
+ * terminal utilizado por los programas SIWA.
  */
 public final class SiwaMiniRvSession
         implements SiwaExecutionSession {
 
+    /** Límite predeterminado para una ejecución controlada. */
     public static final long DEFAULT_RUN_INSTRUCTIONS =
             10000L;
 
+    /** Clave de opción utilizada para sobrescribir el límite de ejecución. */
     public static final String OPTION_MAX_INSTRUCTIONS =
             "minirv.maxInstructions";
 
+    /** Codificación de la instrucción utilizada por el lazo terminal SIWA. */
     private static final long TERMINAL_LOOP_INSTRUCTION =
             0x0000006FL;
 
+    /** Razón normalizada asignada cuando se reconoce el lazo terminal. */
     private static final String TERMINAL_LOOP_REASON =
             "TERMINAL_LOOP";
 
@@ -179,6 +187,10 @@ public final class SiwaMiniRvSession
                 breakpointAddresses);
     }
 
+    /**
+     * Ejecuta de forma controlada hasta el límite configurado o hasta una
+     * condición de parada.
+     */
     @Override
     public SiwaExecutionResult run()
             throws SiwaExecutionException,
@@ -194,6 +206,10 @@ public final class SiwaMiniRvSession
                 runInstructionLimit);
     }
 
+    /**
+     * Ejecuta mediante pasos individuales, respetando pausa, detención,
+     * breakpoints y reconocimiento del lazo terminal.
+     */
     private SiwaExecutionResult runControlledBounded(
             long maxInstructions)
             throws SiwaExecutionException,
@@ -337,6 +353,7 @@ public final class SiwaMiniRvSession
                 Map.of());
     }
 
+    /** Restablece la imagen cargada y actualiza el último estado nativo. */
     @Override
     public void reset()
             throws SiwaExecutionException,
@@ -359,6 +376,7 @@ public final class SiwaMiniRvSession
                 SiwaExecutionState.PAUSED;
     }
 
+    /** Solicita la detención de la ejecución actual. */
     @Override
     public void stop()
             throws SiwaExecutionException,
@@ -383,6 +401,7 @@ public final class SiwaMiniRvSession
         }
     }
 
+    /** Solicita una pausa al finalizar el paso arquitectónico en curso. */
     @Override
     public void pause()
             throws SiwaExecutionException,
@@ -404,6 +423,10 @@ public final class SiwaMiniRvSession
         }
     }
 
+    /**
+     * Continúa la ejecución mediante pasos controlados hasta una condición
+     * de parada, pausa, breakpoint o solicitud de detención.
+     */
     @Override
     public void continueExecution()
             throws SiwaExecutionException,
@@ -530,6 +553,7 @@ public final class SiwaMiniRvSession
         }
     }
 
+    /** Ejecuta exactamente un paso arquitectónico controlado. */
     @Override
     public void step()
             throws SiwaExecutionException,
@@ -583,6 +607,7 @@ public final class SiwaMiniRvSession
                         lastNativeState.reason());
     }
 
+    /** Lee y normaliza los registros enteros de la sesión. */
     @Override
     public Map<Integer, Long> readRegisters()
             throws SiwaExecutionException,
@@ -609,6 +634,7 @@ public final class SiwaMiniRvSession
                 registers);
     }
 
+    /** Agrega un breakpoint de PC validado al conjunto local. */
     @Override
     public synchronized void setBreakpoint(
             long address)
@@ -624,6 +650,7 @@ public final class SiwaMiniRvSession
                 address);
     }
 
+    /** Elimina un breakpoint de PC del conjunto local. */
     @Override
     public synchronized void removeBreakpoint(
             long address)
@@ -644,6 +671,12 @@ public final class SiwaMiniRvSession
         }
     }
 
+    /**
+     * Lee directamente un CSR mediante el cliente de protocolo.
+     *
+     * @param address dirección arquitectónica del CSR
+     * @return valor leído
+     */
     public long readCsr(
             int address)
             throws SiwaExecutionException {
@@ -654,6 +687,7 @@ public final class SiwaMiniRvSession
                 address);
     }
 
+    /** Cierra la sesión y libera el proceso nativo asociado. */
     @Override
     public void close()
             throws SiwaExecutionException {
@@ -761,6 +795,7 @@ public final class SiwaMiniRvSession
         }
     }
 
+    /** Resuelve y valida el límite de instrucciones solicitado. */
     private static long resolveRunInstructionLimit(
             SiwaExecutionRequest request)
             throws SiwaExecutionException {
@@ -802,6 +837,7 @@ public final class SiwaMiniRvSession
         }
     }
 
+    /** Convierte el objeto JSON de estado al registro {@link NativeState}. */
     private static NativeState parseState(
             JsonObject response)
             throws SiwaExecutionException {
@@ -855,6 +891,15 @@ public final class SiwaMiniRvSession
                         "mtimecmp"));
     }
 
+    /**
+     * Reconoce el lazo terminal únicamente cuando la ejecución avanzó, no
+     * existe trampa pendiente, la razón nativa sigue siendo {@code NONE},
+     * el PC permanece en la misma dirección y la última instrucción es
+     * {@code 0x0000006F}.
+     *
+     * <p>No basta con observar una instrucción JAL: deben cumplirse todas las
+     * condiciones anteriores para asignar {@code TERMINAL_LOOP}.
+     */
     private static NativeState normalizeTerminalLoop(
             long previousPc,
             boolean advanced,
@@ -894,6 +939,10 @@ public final class SiwaMiniRvSession
         return currentState;
     }
 
+    /**
+     * Convierte una razón de parada nativa o local al estado de sesión
+     * correspondiente.
+     */
     private static SiwaExecutionState
             stateForStopReason(
                     String reason) {
@@ -920,6 +969,7 @@ public final class SiwaMiniRvSession
         return SiwaExecutionState.STOPPED;
     }
 
+    /** Indica si una razón de parada se considera terminación no fallida. */
     private static boolean isNonFailureStopReason(
             String reason) {
 
@@ -1010,6 +1060,9 @@ public final class SiwaMiniRvSession
                         : element.getAsBoolean();
     }
 
+    /**
+     * Estado arquitectónico normalizado recibido del proceso nativo.
+     */
     public record NativeState(
             String reason,
             long retiredInstructions,

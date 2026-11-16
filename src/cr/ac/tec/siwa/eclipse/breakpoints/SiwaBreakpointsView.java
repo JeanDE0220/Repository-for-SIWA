@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.breakpoints;
 
@@ -42,41 +42,77 @@ import org.eclipse.ui.texteditor.ITextEditor;
 import cr.ac.tec.siwa.eclipse.core.SiwaProjectService;
 
 /**
- * Eclipse View used to manage SIWA logical
- * breakpoints / test points.
+ * Vista de Eclipse utilizada para administrar breakpoints lógicos
+ * o puntos de prueba de SIWA.
  *
- * Stage 20.13-D:
+ * <p>La vista permite crear, habilitar, deshabilitar, eliminar y
+ * consultar puntos asociados con líneas de código fuente. También
+ * presenta el estado de resolución ELF/DWARF y las direcciones PC
+ * asociadas cuando se dispone de esa información.
  *
- * The View also presents the ELF/DWARF resolution
- * state of each logical point.
- *
- * A resolved PC is still NOT a hardware breakpoint.
+ * <p>Una dirección PC resuelta continúa representando un punto lógico
+ * de ejecución y no equivale por sí misma a un breakpoint de hardware.
  */
 public final class SiwaBreakpointsView
         extends ViewPart {
 
+    /**
+     * Identificador con el que la vista se registra en Eclipse.
+     */
     public static final String VIEW_ID =
             "cr.ac.tec.siwa.eclipse.views.breakpoints";
 
+    /**
+     * Etiqueta que resume la cantidad y el estado de los breakpoints.
+     */
     private Label summaryLabel;
 
+    /**
+     * Tabla principal que presenta los breakpoints persistentes.
+     */
     private TableViewer viewer;
 
+    /**
+     * Etiqueta que muestra el detalle ELF/DWARF del punto seleccionado.
+     */
     private Label resolutionDetailsLabel;
 
+    /**
+     * Botón para crear un breakpoint sobre la línea actual.
+     */
     private Button addButton;
+
+    /**
+     * Botón para habilitar o deshabilitar el breakpoint seleccionado.
+     */
     private Button toggleButton;
+
+    /**
+     * Botón para eliminar el breakpoint seleccionado.
+     */
     private Button removeButton;
 
+    /**
+     * Breakpoints actualmente presentados por la vista.
+     */
     private List<SiwaBreakpoint> breakpoints =
             new ArrayList<>();
 
+    /**
+     * Listener utilizado para actualizar la vista ante cambios
+     * en los recursos del workspace.
+     */
     private IResourceChangeListener resourceListener;
 
     // =========================================================
-    // VIEW CREATION
+    // CREACIÓN DE LA VISTA
     // =========================================================
 
+    /**
+     * Construye los controles SWT que componen la vista.
+     *
+     * @param parent contenedor proporcionado por Eclipse
+     */
     @Override
     public void createPartControl(
             Composite parent) {
@@ -119,9 +155,14 @@ public final class SiwaBreakpointsView
     }
 
     // =========================================================
-    // SEMANTICS
+    // SEMÁNTICA
     // =========================================================
 
+    /**
+     * Crea la sección que presenta la semántica de los puntos lógicos.
+     *
+     * @param parent contenedor de la sección
+     */
     private void createSemanticsSection(
             Composite parent) {
 
@@ -171,6 +212,13 @@ public final class SiwaBreakpointsView
                 SiwaBreakpoint.FUTURE_BACKEND);
     }
 
+    /**
+     * Añade una fila de nombre y valor a la sección de semántica.
+     *
+     * @param parent contenedor
+     * @param name nombre del atributo
+     * @param value valor mostrado
+     */
     private static void createSemanticsRow(
             Composite parent,
             String name,
@@ -214,9 +262,14 @@ public final class SiwaBreakpointsView
     }
 
     // =========================================================
-    // TABLE
+    // TABLA
     // =========================================================
 
+    /**
+     * Construye la tabla principal y sus columnas.
+     *
+     * @param parent contenedor de la tabla
+     */
     private void createTable(
             Composite parent) {
 
@@ -259,7 +312,8 @@ public final class SiwaBreakpointsView
         createStatusColumn();
 
         /*
-         * Stage 20.13-D.
+         * Columnas que presentan la resolución DWARF
+         * y las direcciones PC asociadas.
          */
         createResolutionColumn();
         createPcColumn();
@@ -275,6 +329,9 @@ public final class SiwaBreakpointsView
                 });
     }
 
+    /**
+     * Crea la columna que muestra el proyecto.
+     */
     private void createProjectColumn() {
 
         TableViewerColumn column =
@@ -313,6 +370,9 @@ public final class SiwaBreakpointsView
                 });
     }
 
+    /**
+     * Crea la columna que muestra el archivo fuente.
+     */
     private void createFileColumn() {
 
         TableViewerColumn column =
@@ -351,6 +411,9 @@ public final class SiwaBreakpointsView
                 });
     }
 
+    /**
+     * Crea la columna que muestra el número de línea.
+     */
     private void createLineColumn() {
 
         TableViewerColumn column =
@@ -388,6 +451,9 @@ public final class SiwaBreakpointsView
                 });
     }
 
+    /**
+     * Crea la columna que muestra el tipo de breakpoint.
+     */
     private void createTypeColumn() {
 
         TableViewerColumn column =
@@ -424,6 +490,10 @@ public final class SiwaBreakpointsView
                 });
     }
 
+    /**
+     * Crea la columna que indica si el breakpoint se encuentra
+     * habilitado o deshabilitado.
+     */
     private void createStatusColumn() {
 
         TableViewerColumn column =
@@ -462,7 +532,7 @@ public final class SiwaBreakpointsView
     }
 
     /**
-     * Stage 20.13-D.
+     * Crea la columna que muestra el estado de resolución DWARF.
      */
     private void createResolutionColumn() {
 
@@ -501,7 +571,7 @@ public final class SiwaBreakpointsView
     }
 
     /**
-     * Stage 20.13-D.
+     * Crea la columna que muestra las direcciones PC resueltas.
      */
     private void createPcColumn() {
 
@@ -540,9 +610,15 @@ public final class SiwaBreakpointsView
     }
 
     // =========================================================
-    // RESOLUTION DETAILS
+    // DETALLES DE RESOLUCIÓN
     // =========================================================
 
+    /**
+     * Crea el panel que presenta el detalle de resolución
+     * del breakpoint seleccionado.
+     *
+     * @param parent contenedor de la sección
+     */
     private void createResolutionDetailsSection(
             Composite parent) {
 
@@ -589,6 +665,9 @@ public final class SiwaBreakpointsView
                         + "to inspect its DWARF resolution.");
     }
 
+    /**
+     * Actualiza el detalle ELF/DWARF del breakpoint seleccionado.
+     */
     private void updateResolutionDetails() {
 
         if (resolutionDetailsLabel == null
@@ -660,9 +739,14 @@ public final class SiwaBreakpointsView
     }
 
     // =========================================================
-    // BUTTONS
+    // BOTONES
     // =========================================================
 
+    /**
+     * Crea la barra de acciones de la vista.
+     *
+     * @param parent contenedor de los botones
+     */
     private void createButtons(
             Composite parent) {
 
@@ -743,9 +827,13 @@ public final class SiwaBreakpointsView
     }
 
     // =========================================================
-    // ADD
+    // AGREGAR
     // =========================================================
 
+    /**
+     * Agrega un breakpoint sobre la línea actualmente seleccionada
+     * en el editor activo.
+     */
     private void addCurrentLine() {
 
         IWorkbenchPart part =
@@ -825,9 +913,12 @@ public final class SiwaBreakpointsView
     }
 
     // =========================================================
-    // TOGGLE
+    // HABILITAR / DESHABILITAR
     // =========================================================
 
+    /**
+     * Alterna el estado del breakpoint seleccionado.
+     */
     private void toggleSelected() {
 
         SiwaBreakpoint breakpoint =
@@ -854,9 +945,12 @@ public final class SiwaBreakpointsView
     }
 
     // =========================================================
-    // REMOVE
+    // ELIMINAR
     // =========================================================
 
+    /**
+     * Solicita confirmación y elimina el breakpoint seleccionado.
+     */
     private void removeSelected() {
 
         SiwaBreakpoint breakpoint =
@@ -901,9 +995,14 @@ public final class SiwaBreakpointsView
     }
 
     // =========================================================
-    // SELECTION
+    // SELECCIÓN
     // =========================================================
 
+    /**
+     * Obtiene el breakpoint actualmente seleccionado en la tabla.
+     *
+     * @return breakpoint seleccionado o {@code null}
+     */
     private SiwaBreakpoint getSelectedBreakpoint() {
 
         IStructuredSelection selection =
@@ -921,6 +1020,10 @@ public final class SiwaBreakpointsView
         return null;
     }
 
+    /**
+     * Actualiza la disponibilidad de las acciones que requieren
+     * un breakpoint seleccionado.
+     */
     private void updateButtons() {
 
         boolean selected =
@@ -935,9 +1038,13 @@ public final class SiwaBreakpointsView
     }
 
     // =========================================================
-    // REFRESH
+    // ACTUALIZACIÓN
     // =========================================================
 
+    /**
+     * Recarga desde el workspace los breakpoints de todos los proyectos
+     * SIWA accesibles y actualiza la tabla, el resumen y los detalles.
+     */
     public void refresh() {
 
         if (viewer == null
@@ -1021,9 +1128,13 @@ public final class SiwaBreakpointsView
     }
 
     // =========================================================
-    // RESOURCE LISTENER
+    // ESCUCHA DE CAMBIOS DE RECURSOS
     // =========================================================
 
+    /**
+     * Registra un listener del workspace para actualizar la vista
+     * cuando se producen cambios posteriores sobre los recursos.
+     */
     private void createResourceListener() {
 
         resourceListener =
@@ -1058,9 +1169,15 @@ public final class SiwaBreakpointsView
     }
 
     // =========================================================
-    // ERROR
+    // MANEJO DE ERRORES
     // =========================================================
 
+    /**
+     * Presenta mediante un diálogo un error ocurrido al administrar
+     * los breakpoints.
+     *
+     * @param exception excepción recibida
+     */
     private void showError(
             Exception exception) {
 
@@ -1074,9 +1191,13 @@ public final class SiwaBreakpointsView
     }
 
     // =========================================================
-    // LIFECYCLE
+    // CICLO DE VIDA
     // =========================================================
 
+    /**
+     * Entrega el foco a la tabla principal cuando la vista
+     * se encuentra disponible.
+     */
     @Override
     public void setFocus() {
 
@@ -1091,6 +1212,9 @@ public final class SiwaBreakpointsView
         }
     }
 
+    /**
+     * Libera el listener del workspace antes de destruir la vista.
+     */
     @Override
     public void dispose() {
 

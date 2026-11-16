@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.differential;
 
@@ -24,14 +24,22 @@ import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialComparator.
 import cr.ac.tec.siwa.eclipse.execution.differential.SiwaDifferentialComparator.DifferentialReport;
 
 /**
- * Persists backend differential-comparison reports.
+ * Persiste en disco los informes de comparación diferencial entre backends
+ * SIWA.
+ *
+ * <p>Cada ejecución crea un directorio único dentro de
+ * {@code .siwa/differential} y escribe un archivo
+ * {@code siwa-differential-report.json} con el resumen y las entradas del
+ * informe.
  */
 public final class SiwaDifferentialReportWriter {
 
+    /** Formato base utilizado para nombrar directorios de resultados. */
     private static final DateTimeFormatter DIRECTORY_FORMAT =
             DateTimeFormatter.ofPattern(
                     "yyyyMMdd-HHmmss");
 
+    /** Serializador JSON utilizado para escribir los informes. */
     private static final Gson GSON =
             new GsonBuilder()
                     .setPrettyPrinting()
@@ -41,6 +49,15 @@ public final class SiwaDifferentialReportWriter {
     private SiwaDifferentialReportWriter() {
     }
 
+    /**
+     * Escribe un informe diferencial asociado con un proyecto Eclipse.
+     *
+     * @param project proyecto propietario del resultado
+     * @param report informe que se desea persistir
+     * @return ruta del archivo JSON generado
+     * @throws IOException si no puede resolverse el proyecto o escribirse el
+     *         informe
+     */
     public static Path write(
             IProject project,
             DifferentialReport report)
@@ -116,7 +133,7 @@ public final class SiwaDifferentialReportWriter {
                         .name());
 
         /*
-         * DifferentialReport uses long counters.
+         * DifferentialReport utiliza contadores de tipo long.
          */
         Map<String, Long> summary =
                 new LinkedHashMap<>();
@@ -155,6 +172,10 @@ public final class SiwaDifferentialReportWriter {
         return output;
     }
 
+    /**
+     * Convierte una entrada del informe al modelo utilizado para serializar
+     * el JSON.
+     */
     private static Map<String, Object> toJsonEntry(
             ComparisonEntry entry) {
 
@@ -186,6 +207,10 @@ public final class SiwaDifferentialReportWriter {
         return value;
     }
 
+    /**
+     * Crea un directorio de resultado evitando colisiones de nombre mediante
+     * sufijos numéricos.
+     */
     private static Path createUniqueDirectory(
             Path parent,
             String preferredName)

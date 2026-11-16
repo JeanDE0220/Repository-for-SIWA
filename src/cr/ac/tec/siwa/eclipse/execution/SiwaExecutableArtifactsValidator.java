@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution;
 
@@ -11,37 +11,31 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Validates the filesystem-level integrity of a
- * SIWA executable artifact bundle.
+ * Valida la integridad a nivel de sistema de archivos de un conjunto
+ * de artefactos ejecutables SIWA.
  *
- * Stage 20.14-C.
+ * <p>La clase no depende de Eclipse y se limita a comprobar disponibilidad,
+ * legibilidad y coherencia estructural de los artefactos.
  *
- * This class deliberately has no Eclipse dependency.
- *
- * It validates artifact availability and structural
- * consistency.
- *
- * SHA-256 values stored inside manifest.json are
- * generated during Stage 20.14-B. Manifest parsing
- * is intentionally not duplicated here.
+ * <p>Los valores SHA-256 almacenados en {@code manifest.json} se generan
+ * durante la construcción del paquete. El análisis del manifiesto no se
+ * duplica en esta clase.
  */
 public final class SiwaExecutableArtifactsValidator {
 
     private SiwaExecutableArtifactsValidator() {
-        // Utility class.
+        // Clase de utilidad; no requiere instancias.
     }
 
     /**
-     * Validates the current common build bundle:
+     * Valida el conjunto común de artefactos producido por la construcción.
      *
-     * ELF
-     * BIN
-     * MAP
-     * LISTING
-     * MANIFEST
+     * <p>Se requieren ELF, BIN, MAP, LISTING y MANIFEST. El archivo HEX
+     * no se exige porque su representación específica para VCS debe ser
+     * validada por el backend que la necesite.
      *
-     * HEX is deliberately not required because its
-     * VCS representation has not yet been confirmed.
+     * @param artifacts conjunto de artefactos que se desea validar
+     * @return resultado estructural de la validación
      */
     public static ValidationResult validateCommonBundle(
             SiwaExecutableArtifacts artifacts) {
@@ -57,11 +51,14 @@ public final class SiwaExecutableArtifactsValidator {
     }
 
     /**
-     * Validates an artifact bundle against a selected
-     * set of requirements.
+     * Valida un conjunto de artefactos según los requisitos seleccionados.
      *
-     * ELF is always required regardless of the
-     * supplied requirement set.
+     * <p>El ELF siempre se considera obligatorio, incluso si no aparece
+     * explícitamente en el conjunto de requisitos recibido.
+     *
+     * @param artifacts conjunto de artefactos
+     * @param requirements tipos adicionales que deben estar disponibles
+     * @return resultado detallado de la validación
      */
     public static ValidationResult validate(
             SiwaExecutableArtifacts artifacts,
@@ -131,7 +128,7 @@ public final class SiwaExecutableArtifactsValidator {
         }
 
         // =====================================================
-        // AUTHORITATIVE ELF
+        // ELF AUTORITATIVO
         // =====================================================
 
         Path authoritative =
@@ -146,7 +143,7 @@ public final class SiwaExecutableArtifactsValidator {
         }
 
         // =====================================================
-        // HEX CONSISTENCY
+        // COHERENCIA DEL ARTEFACTO HEX
         // =====================================================
 
         if (!artifacts.hasHexFile()
@@ -169,11 +166,10 @@ public final class SiwaExecutableArtifactsValidator {
         }
 
         /*
-         * UNKNOWN is valid structurally.
+         * UNKNOWN es estructuralmente válido.
          *
-         * A backend that requires a particular HEX
-         * representation must explicitly reject
-         * UNKNOWN itself.
+         * Un backend que requiera una representación HEX concreta debe
+         * rechazar explícitamente UNKNOWN según sus propias capacidades.
          */
 
         boolean success =
@@ -242,6 +238,18 @@ public final class SiwaExecutableArtifactsValidator {
                 message);
     }
 
+    /**
+     * Construye un resultado inmutable a partir de las colecciones
+     * acumuladas durante la validación.
+     *
+     * @param success estado general
+     * @param required artefactos requeridos
+     * @param missing artefactos ausentes
+     * @param unreadable artefactos no legibles
+     * @param issues problemas estructurales
+     * @param message resumen descriptivo
+     * @return resultado normalizado
+     */
     private static ValidationResult createResult(
             boolean success,
             Set<SiwaArtifactKind> required,
@@ -267,7 +275,14 @@ public final class SiwaExecutableArtifactsValidator {
     }
 
     /**
-     * Result of one artifact bundle validation.
+     * Resultado de una validación del conjunto de artefactos.
+     *
+     * @param success indica si la validación fue satisfactoria
+     * @param requiredArtifacts artefactos requeridos
+     * @param missingArtifacts artefactos ausentes
+     * @param unreadableArtifacts artefactos existentes pero no legibles
+     * @param issues problemas estructurales adicionales
+     * @param message resumen de la validación
      */
     public record ValidationResult(
             boolean success,
@@ -277,6 +292,9 @@ public final class SiwaExecutableArtifactsValidator {
             List<String> issues,
             String message) {
 
+        /**
+         * Normaliza las colecciones y el mensaje del resultado.
+         */
         public ValidationResult {
 
             requiredArtifacts =

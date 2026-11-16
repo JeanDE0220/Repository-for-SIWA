@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.differential;
 
@@ -7,8 +7,16 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Normalized architectural state produced by an
- * SIWA execution backend.
+ * Representa un estado arquitectónico normalizado producido por un backend
+ * de ejecución SIWA.
+ *
+ * <p>El registro unifica la información necesaria para comparar resultados
+ * provenientes de SIWA MiniRV y VCS: identidad de artefactos, condición de
+ * parada, PC, última instrucción, contadores, estado de trampa, CSR y
+ * registros de propósito general.
+ *
+ * <p>Las rutas y hashes textuales se normalizan al construir el registro y
+ * los mapas se exponen como estructuras inmutables.
  */
 public record SiwaArchitecturalSnapshot(
         String schema,
@@ -29,6 +37,10 @@ public record SiwaArchitecturalSnapshot(
         Map<String, Long> csrs,
         Map<String, Long> registers) {
 
+    /**
+     * Normaliza los campos opcionales y convierte los mapas recibidos en
+     * representaciones inmutables.
+     */
     public SiwaArchitecturalSnapshot {
 
         authoritativeArtifact =
@@ -52,6 +64,12 @@ public record SiwaArchitecturalSnapshot(
                         registers);
     }
 
+    /**
+     * Normaliza un texto opcional eliminando espacios exteriores.
+     *
+     * @param value texto original
+     * @return texto normalizado o {@code null} cuando no contiene información
+     */
     private static String normalizeText(
             String value) {
 
@@ -68,6 +86,12 @@ public record SiwaArchitecturalSnapshot(
                 : normalized;
     }
 
+    /**
+     * Normaliza un hash textual y lo convierte a minúsculas.
+     *
+     * @param value hash recibido
+     * @return hash normalizado o {@code null}
+     */
     private static String normalizeHash(
             String value) {
 
@@ -80,6 +104,13 @@ public record SiwaArchitecturalSnapshot(
                 : normalized.toLowerCase();
     }
 
+    /**
+     * Copia un mapa de valores arquitectónicos ignorando entradas nulas y lo
+     * devuelve como una vista inmutable.
+     *
+     * @param source mapa original
+     * @return mapa inmutable normalizado
+     */
     private static Map<String, Long> immutableLongMap(
             Map<String, Long> source) {
 

@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.validation;
 
@@ -11,35 +11,21 @@ import cr.ac.tec.siwa.eclipse.core.SiwaArchitecture;
 import cr.ac.tec.siwa.eclipse.model.SiwaCSR;
 
 /**
- * Validates CSR accesses according to the current
- * SIWA architecture metadata.
+ * Verifica el acceso a los registros de control y estado (CSR) de SIWA.
  *
- * Stage 19.5-B:
+ * Utiliza los metadatos de la arquitectura y una lista estricta de CSR:
+ * CURRENT se acepta; LEGACY genera advertencia; NOT_IMPLEMENTED y
+ * los identificadores desconocidos generan errores.
  *
- * CSR validation uses a strict architectural whitelist.
- *
- * CURRENT
- *     Valid.
- *
- * LEGACY
- *     Accepted with warning.
- *
- * NOT_IMPLEMENTED
- *     Error.
- *
- * UNKNOWN
- *     Error.
- *
- * The validator always uses the architectural/programming
- * CSR address. Internal SIWA CSR-bank indices are not valid
- * software CSR addresses.
+ * La validación emplea direcciones arquitectónicas, no índices internos
+ * del banco de registros CSR.
  */
 public final class CSRValidator {
 
     /*
-     * Supported CSR access instructions.
+     * Patrón de reconocimiento de accesos a registros CSR.
      *
-     * Hardware instructions:
+     * Instrucciones hardware:
      *
      * csrrw
      * csrrs
@@ -48,8 +34,7 @@ public final class CSRValidator {
      * csrrsi
      * csrrci
      *
-     * GNU assembler pseudo-instructions already
-     * recognized by the existing plugin:
+     * Pseudoinstrucciones GNU assembler admitidas:
      *
      * csrr
      * csrw
@@ -72,18 +57,19 @@ public final class CSRValidator {
                     Pattern.CASE_INSENSITIVE);
 
     private CSRValidator() {
-        // Utility class.
+        // Constructor privado de clase utilitaria.
     }
 
     /**
-     * Validates CSR accesses found in source code.
+     * Examina las instrucciones CSR del código fuente y registra diagnósticos.
      *
-     * @param sourceCode source code
-     * @return CSR diagnostics
+     * @param sourceCode texto de código fuente que se analizará.
+     * @return lista de diagnósticos detectados.
      */
     public static List<SiwaDiagnostic> validate(
             String sourceCode) {
 
+        // Diagnósticos de los accesos CSR encontrados en el código.
         List<SiwaDiagnostic> diagnostics =
                 new ArrayList<>();
 
@@ -93,6 +79,7 @@ public final class CSRValidator {
             return diagnostics;
         }
 
+        // Líneas del código fuente para conservar posiciones de diagnóstico.
         String[] lines =
                 sourceCode.split(
                         "\\R",
@@ -102,6 +89,7 @@ public final class CSRValidator {
                 index < lines.length;
                 index++) {
 
+            // Coincidencias de instrucciones CSR para la línea actual.
             Matcher matcher =
                     CSR_INSTRUCTION_PATTERN.matcher(
                             lines[index]);
@@ -113,14 +101,17 @@ public final class CSRValidator {
                                 .group("instruction")
                                 .toLowerCase();
 
+                // Texto de operandos reconocido por la expresión regular.
                 String operandsText =
                         matcher.group(
                                 "operands");
 
+                // Operandos separados de la instrucción CSR.
                 String[] operands =
                         operandsText.split(
                                 ",");
 
+                // Operando que identifica el registro CSR que se validará.
                 String csrOperand =
                         extractCSROperand(
                                 instruction,
@@ -143,18 +134,22 @@ public final class CSRValidator {
     }
 
     // =========================================================
-    // CSR OPERAND LOCATION
+    // IDENTIFICACIÓN DEL OPERANDO CSR
     // =========================================================
 
     /**
-     * Determines which operand contains the CSR.
+     * Identifica la posición del operando CSR según la instrucción.
+     *
+     * @param instruction nombre de la instrucción reconocida.
+     * @param operands lista de operandos extraídos del texto.
+     * @return operando CSR o {@code null} si faltan operandos.
      */
     private static String extractCSROperand(
             String instruction,
             String[] operands) {
 
         /*
-         * Instructions such as:
+         * Instrucciones como:
          *
          * csrrw rd, csr, rs1
          * csrrs rd, csr, rs1
@@ -166,7 +161,7 @@ public final class CSRValidator {
          *
          * csrr rd, csr
          *
-         * have the CSR as the second operand.
+         * utilizan el segundo operando como CSR.
          */
         if (instruction.equals("csrrw")
                 || instruction.equals("csrrs")
@@ -186,7 +181,7 @@ public final class CSRValidator {
         }
 
         /*
-         * Pseudo-instructions such as:
+         * Pseudoinstrucciones como:
          *
          * csrw csr, rs1
          * csrs csr, rs1
@@ -196,7 +191,7 @@ public final class CSRValidator {
          * csrsi csr, imm
          * csrci csr, imm
          *
-         * have the CSR as the first operand.
+         * utilizan el primer operando como CSR.
          */
         if (operands.length >= 1) {
 
@@ -208,8 +203,10 @@ public final class CSRValidator {
     }
 
     /**
-     * Removes syntax characters that may remain
-     * around an inline-assembly operand.
+     * Retira caracteres sintácticos residuales de un operando assembly.
+     *
+     * @param operand texto del operando.
+     * @return operando normalizado.
      */
     private static String cleanOperand(
             String operand) {
@@ -225,12 +222,15 @@ public final class CSRValidator {
     }
 
     // =========================================================
-    // CSR VALIDATION
+    // VALIDACIÓN DE REGISTROS CSR
     // =========================================================
 
     /**
-     * Validates either a hexadecimal architectural
-     * CSR address or a symbolic CSR name.
+     * Selecciona la validación por dirección hexadecimal o nombre simbólico.
+     *
+     * @param csrOperand identificador CSR encontrado.
+     * @param line número de línea del acceso.
+     * @param diagnostics lista acumulada de diagnósticos.
      */
     private static void validateCSR(
             String csrOperand,
@@ -238,7 +238,7 @@ public final class CSRValidator {
             List<SiwaDiagnostic> diagnostics) {
 
         /*
-         * Numeric hexadecimal CSR address.
+         * Dirección arquitectónica hexadecimal.
          */
         if (csrOperand.matches(
                 "0[xX][0-9a-fA-F]+")) {
@@ -252,7 +252,7 @@ public final class CSRValidator {
         }
 
         /*
-         * Symbolic CSR name.
+         * Nombre simbólico de CSR.
          */
         validateSymbolicCSR(
                 csrOperand,
@@ -261,8 +261,11 @@ public final class CSRValidator {
     }
 
     /**
-     * Validates a hexadecimal architectural
-     * CSR address.
+     * Comprueba una dirección arquitectónica CSR expresada en hexadecimal.
+     *
+     * @param csrOperand dirección encontrada en el texto.
+     * @param line línea de la instrucción.
+     * @param diagnostics lista donde se registran errores o advertencias.
      */
     private static void validateNumericCSR(
             String csrOperand,
@@ -291,16 +294,15 @@ public final class CSRValidator {
             return;
         }
 
+        // Catálogo de metadatos arquitectónicos del complemento SIWA.
         SiwaArchitecture architecture =
                 SiwaArchitecture.getInstance();
 
         /*
-         * Use complete CSR metadata.
-         *
-         * This is intentionally NOT getCSRByAddress(),
-         * because that compatibility method hides
-         * NOT_IMPLEMENTED CSR entries.
+         * Consulta todos los metadatos CSR. El método getCSRByAddress()
+         * oculta los registros NOT_IMPLEMENTED y no sirve en este caso.
          */
+        // Metadatos del CSR identificado por la dirección.
         SiwaCSR csr =
                 architecture
                         .getCSRMetadataByAddress(
@@ -319,11 +321,8 @@ public final class CSRValidator {
         }
 
         /*
-         * The supplied value is not an architectural
-         * CSR address.
-         *
-         * Check whether the user accidentally supplied
-         * an internal SIWA CSR-bank index.
+         * Comprueba si se introdujo un índice interno del banco de CSR
+         * en lugar de una dirección arquitectónica.
          */
         SiwaCSR internalIndexMatch =
                 findCSRByInternalIndex(
@@ -354,12 +353,8 @@ public final class CSRValidator {
         }
 
         /*
-         * Strict whitelist:
-         *
-         * Unknown CSR addresses are rejected.
-         *
-         * The plugin intentionally does not reproduce
-         * possible RTL truncation/aliasing behavior.
+         * Rechaza direcciones desconocidas sin reproducir posibles
+         * efectos de truncamiento ni alias internos de RTL.
          */
         diagnostics.add(
                 new SiwaDiagnostic(
@@ -373,7 +368,11 @@ public final class CSRValidator {
     }
 
     /**
-     * Validates a symbolic CSR name.
+     * Verifica un CSR identificado por su nombre simbólico.
+     *
+     * @param csrName nombre indicado por el código fuente.
+     * @param line línea del acceso.
+     * @param diagnostics diagnósticos acumulados.
      */
     private static void validateSymbolicCSR(
             String csrName,
@@ -384,9 +383,8 @@ public final class CSRValidator {
                 SiwaArchitecture.getInstance();
 
         /*
-         * Use the complete metadata list so
-         * NOT_IMPLEMENTED names can be distinguished
-         * from completely unknown names.
+         * Consulta los metadatos completos para distinguir un CSR
+         * no implementado de un identificador desconocido.
          */
         SiwaCSR csr =
                 architecture
@@ -417,20 +415,18 @@ public final class CSRValidator {
     }
 
     // =========================================================
-    // STATUS POLICY
+    // POLÍTICA DE ESTADOS CSR
     // =========================================================
 
     /**
-     * Applies the SIWA CSR status policy.
+     * Aplica la política de estados CSR.
+     * CURRENT no genera diagnóstico; LEGACY genera advertencia;
+     * NOT_IMPLEMENTED y estados inválidos generan error.
      *
-     * CURRENT
-     *     No diagnostic.
-     *
-     * LEGACY
-     *     Warning.
-     *
-     * NOT_IMPLEMENTED
-     *     Error.
+     * @param csr metadatos arquitectónicos del registro.
+     * @param displayedOperand texto empleado en el diagnóstico.
+     * @param line línea del acceso.
+     * @param diagnostics lista acumulada de diagnósticos.
      */
     private static void validateResolvedCSR(
             SiwaCSR csr,
@@ -458,7 +454,7 @@ public final class CSRValidator {
             case CURRENT:
 
                 /*
-                 * Valid current CSR.
+                 * CSR actual admitido, sin diagnóstico.
                  */
                 return;
 
@@ -512,17 +508,16 @@ public final class CSRValidator {
     }
 
     // =========================================================
-    // INTERNAL INDEX CHECK
+    // COMPROBACIÓN DE ÍNDICES INTERNOS
     // =========================================================
 
     /**
-     * Finds a CSR whose SIWA internal bank index
-     * matches the supplied value.
+     * Busca un CSR cuyo índice interno coincida con el valor recibido.
+     * Se utiliza únicamente para generar un diagnóstico más preciso.
      *
-     * This method is used only to provide a better
-     * diagnostic when a programmer accidentally uses
-     * the internal index as the software-visible
-     * CSR address.
+     * @param architecture catálogo arquitectónico SIWA.
+     * @param value índice o dirección recibida.
+     * @return CSR coincidente o {@code null} si no existe.
      */
     private static SiwaCSR findCSRByInternalIndex(
             SiwaArchitecture architecture,
@@ -545,12 +540,14 @@ public final class CSRValidator {
     }
 
     // =========================================================
-    // FORMATTING
+    // FORMATO DE DIRECCIONES
     // =========================================================
 
     /**
-     * Formats CSR addresses as the 12-bit style
-     * normally used by RISC-V CSR notation.
+     * Convierte una dirección CSR a su representación hexadecimal.
+     *
+     * @param address dirección numérica.
+     * @return texto hexadecimal con el formato correspondiente.
      */
     private static String formatAddress(
             int address) {

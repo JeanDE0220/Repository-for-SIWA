@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.assembly;
 
@@ -19,37 +19,58 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * Central GNU Assembly syntax profile used by the
- * SIWA Eclipse plugin.
+ * Mantiene el perfil central de sintaxis GNU Assembly utilizado por
+ * el complemento SIWA para reconocer elementos propios del ensamblador.
  *
- * Important:
+ * <p>Esta clase no define ni valida las instrucciones implementadas por
+ * el hardware SIWA. Las instrucciones reales de la arquitectura continúan
+ * definidas exclusivamente en {@code resources/siwa/instructions.json}.
  *
- * This class does NOT describe hardware instructions.
+ * <p>El perfil cargado por esta clase se limita a:
+ * <ul>
+ *   <li>Pseudoinstrucciones aceptadas por GNU assembler.</li>
+ *   <li>Directivas de ensamblador reconocidas por el complemento.</li>
+ * </ul>
  *
- * Hardware instructions remain exclusively in:
- *
- * resources/siwa/instructions.json
- *
- * This class loads:
- *
- * - GNU assembler pseudo-instructions
- * - GNU assembler directives
+ * <p>Los datos se obtienen desde recursos JSON internos del plugin,
+ * se normalizan a minúsculas y se validan al crear la instancia única
+ * de la clase.
  */
 public final class SiwaAssemblySyntax {
 
+    /**
+     * Ruta del recurso JSON que contiene las pseudoinstrucciones
+     * reconocidas por el perfil Assembly de SIWA.
+     */
     private static final String PSEUDO_RESOURCE =
             "resources/siwa/pseudo_instructions.json";
 
+    /**
+     * Ruta del recurso JSON que contiene las directivas GNU assembler
+     * reconocidas por el perfil Assembly de SIWA.
+     */
     private static final String DIRECTIVE_RESOURCE =
             "resources/siwa/assembly_directives.json";
 
+    /**
+     * Instancia única del perfil de sintaxis Assembly.
+     */
     private static final SiwaAssemblySyntax INSTANCE =
             new SiwaAssemblySyntax();
 
+    /**
+     * Conjunto normalizado de pseudoinstrucciones GNU disponibles.
+     */
     private final Set<String> pseudoInstructions;
 
+    /**
+     * Conjunto normalizado de directivas GNU assembler disponibles.
+     */
     private final Set<String> directives;
 
+    /**
+     * Construye y valida el perfil de sintaxis Assembly.
+     */
     private SiwaAssemblySyntax() {
 
         pseudoInstructions =
@@ -67,23 +88,44 @@ public final class SiwaAssemblySyntax {
         validateModel();
     }
 
+    /**
+     * Obtiene la instancia única del perfil de sintaxis.
+     *
+     * @return instancia compartida de {@code SiwaAssemblySyntax}
+     */
     public static SiwaAssemblySyntax getInstance() {
 
         return INSTANCE;
     }
 
+    /**
+     * Obtiene las pseudoinstrucciones reconocidas.
+     *
+     * @return vista de solo lectura del conjunto de pseudoinstrucciones
+     */
     public Set<String> getPseudoInstructions() {
 
         return Collections.unmodifiableSet(
                 pseudoInstructions);
     }
 
+    /**
+     * Obtiene las directivas GNU reconocidas.
+     *
+     * @return vista de solo lectura del conjunto de directivas
+     */
     public Set<String> getDirectives() {
 
         return Collections.unmodifiableSet(
                 directives);
     }
 
+    /**
+     * Comprueba si un mnemónico corresponde a una pseudoinstrucción.
+     *
+     * @param mnemonic mnemónico que se desea consultar
+     * @return {@code true} si pertenece al perfil de pseudoinstrucciones
+     */
     public boolean isPseudoInstruction(
             String mnemonic) {
 
@@ -98,6 +140,12 @@ public final class SiwaAssemblySyntax {
                         mnemonic));
     }
 
+    /**
+     * Comprueba si un texto corresponde a una directiva GNU registrada.
+     *
+     * @param directive directiva que se desea consultar
+     * @return {@code true} si pertenece al perfil de directivas
+     */
     public boolean isDirective(
             String directive) {
 
@@ -112,6 +160,14 @@ public final class SiwaAssemblySyntax {
                         directive));
     }
 
+    /**
+     * Carga un conjunto de nombres desde un arreglo de un recurso JSON.
+     *
+     * @param resourcePath ruta del recurso JSON
+     * @param arrayName nombre del arreglo
+     * @param requireLeadingDot indica si las entradas deben comenzar con punto
+     * @return conjunto de entradas normalizadas
+     */
     private static Set<String> loadNameSet(
             String resourcePath,
             String arrayName,
@@ -149,6 +205,10 @@ public final class SiwaAssemblySyntax {
         JsonArray array =
                 member.getAsJsonArray();
 
+        /*
+         * Conserva el orden definido en el recurso y permite
+         * detectar entradas duplicadas.
+         */
         Set<String> values =
                 new LinkedHashSet<>();
 
@@ -174,6 +234,9 @@ public final class SiwaAssemblySyntax {
                                 + ".");
             }
 
+            /*
+             * Las directivas GNU deben comenzar con punto.
+             */
             if (requireLeadingDot
                     && !value.startsWith(".")) {
 
@@ -183,6 +246,9 @@ public final class SiwaAssemblySyntax {
                                 + value);
             }
 
+            /*
+             * Una inserción fallida indica una entrada duplicada.
+             */
             if (!values.add(
                     value)) {
 
@@ -195,11 +261,14 @@ public final class SiwaAssemblySyntax {
         return values;
     }
 
+    /**
+     * Verifica la coherencia del perfil cargado.
+     */
     private void validateModel() {
 
         /*
-         * Pseudo-instructions must never be confused
-         * with assembler directives.
+         * Una pseudoinstrucción nunca debe confundirse
+         * con una directiva del ensamblador.
          */
         for (String pseudo
                 : pseudoInstructions) {
@@ -214,6 +283,12 @@ public final class SiwaAssemblySyntax {
         }
     }
 
+    /**
+     * Lee un recurso JSON incluido dentro del complemento.
+     *
+     * @param resourcePath ruta del recurso
+     * @return elemento raíz del JSON
+     */
     private static JsonElement loadJsonResource(
             String resourcePath) {
 
@@ -256,6 +331,12 @@ public final class SiwaAssemblySyntax {
         }
     }
 
+    /**
+     * Normaliza nombres de sintaxis para realizar comparaciones consistentes.
+     *
+     * @param value valor original
+     * @return valor sin espacios exteriores y convertido a minúsculas
+     */
     private static String normalize(
             String value) {
 

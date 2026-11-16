@@ -1,58 +1,54 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution;
 
 /**
- * Lifecycle state of one SIWA execution session.
- *
- * Stage 20.14-A.
+ * Define los estados del ciclo de vida de una sesión de ejecución SIWA.
  */
 public enum SiwaExecutionState {
 
     /**
-     * Session was created but has not yet been
-     * prepared.
+     * La sesión fue creada, pero todavía no se ha preparado.
      */
     CREATED,
 
     /**
-     * Backend is preparing execution resources.
+     * El backend está preparando los recursos de ejecución.
      */
     PREPARING,
 
     /**
-     * Backend is prepared and ready.
+     * El backend está preparado y listo para ejecutar.
      */
     READY,
 
     /**
-     * Program is currently running.
+     * El programa se encuentra actualmente en ejecución.
      */
     RUNNING,
 
     /**
-     * Execution is currently paused.
+     * La ejecución se encuentra temporalmente pausada.
      */
     PAUSED,
 
     /**
-     * Execution completed normally.
+     * La ejecución finalizó normalmente.
      */
     FINISHED,
 
     /**
-     * Execution was explicitly stopped.
+     * La ejecución fue detenida explícitamente.
      */
     STOPPED,
 
     /**
-     * Execution or preparation failed.
+     * La preparación o la ejecución produjo un fallo.
      */
     FAILED,
 
     /**
-     * Session has been closed and can no longer be
-     * used.
+     * La sesión fue cerrada y ya no puede utilizarse.
      */
     CLOSED
 }

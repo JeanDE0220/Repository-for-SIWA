@@ -1,4 +1,4 @@
-//* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.core;
 
@@ -16,23 +16,29 @@ import org.eclipse.core.runtime.NullProgressMonitor;
 import cr.ac.tec.siwa.eclipse.markers.SiwaMarkerManager;
 
 /**
- * Provides operations for enabling and disabling
- * SIWA support in Eclipse projects.
+ * Proporciona operaciones para habilitar y deshabilitar el soporte
+ * SIWA en proyectos Eclipse.
+ *
+ * <p>El servicio administra la naturaleza SIWA y garantiza que los
+ * proyectos habilitados cuenten también con la naturaleza C de CDT,
+ * necesaria para utilizar el editor C/C++, el indexado y Content Assist.
+ *
+ * <p>Al deshabilitar SIWA se conserva el soporte CDT y la configuración
+ * específica almacenada bajo {@code .siwa}, mientras que se eliminan
+ * los marcadores de diagnóstico propios de SIWA.
  */
 public final class SiwaProjectService {
 
     private SiwaProjectService() {
-        // Utility class.
+        // Clase de utilidad; no requiere instancias.
     }
 
     /**
-     * Checks whether a project already has
-     * SIWA support enabled.
+     * Comprueba si un proyecto tiene habilitado el soporte SIWA.
      *
-     * @param project Eclipse project
-     * @return true if the SIWA nature is installed
-     * @throws CoreException if the project description
-     *         cannot be accessed
+     * @param project proyecto Eclipse que se desea consultar
+     * @return {@code true} si la naturaleza SIWA está instalada
+     * @throws CoreException si no puede consultarse la descripción del proyecto
      */
     public static boolean isSiwaProject(
             IProject project)
@@ -45,13 +51,11 @@ public final class SiwaProjectService {
     }
 
     /**
-     * Checks whether CDT C support is already
-     * enabled for the project.
+     * Comprueba si el proyecto tiene habilitado el soporte C de CDT.
      *
-     * @param project Eclipse project
-     * @return true if the CDT C nature is installed
-     * @throws CoreException if the project description
-     *         cannot be accessed
+     * @param project proyecto Eclipse que se desea consultar
+     * @return {@code true} si la naturaleza C de CDT está instalada
+     * @throws CoreException si no puede consultarse la descripción del proyecto
      */
     public static boolean hasCdtSupport(
             IProject project)
@@ -64,19 +68,17 @@ public final class SiwaProjectService {
     }
 
     /**
-     * Enables SIWA support for a project.
+     * Habilita el soporte SIWA para un proyecto Eclipse.
      *
-     * SIWA projects also require the CDT C nature
-     * so that Eclipse can use the C/C++ editor,
-     * indexing and Content Assist infrastructure.
+     * <p>Los proyectos SIWA también requieren la naturaleza C de CDT
+     * para utilizar el editor C/C++, el indexado y la infraestructura
+     * de Content Assist.
      *
-     * Adding the SIWA nature automatically causes
-     * SiwaProjectNature.configure() to install the
-     * SIWA Builder.
+     * <p>Al agregar la naturaleza SIWA, Eclipse invoca automáticamente
+     * {@link SiwaProjectNature#configure()}, que instala el constructor SIWA.
      *
-     * @param project Eclipse project
-     * @throws CoreException if the project cannot
-     *         be modified
+     * @param project proyecto Eclipse que se desea habilitar
+     * @throws CoreException si el proyecto no puede modificarse
      */
     public static void enableSiwaSupport(
             IProject project)
@@ -89,21 +91,20 @@ public final class SiwaProjectService {
         }
 
         /*
-         * Ensure that the project is also recognized
-         * as a C project by Eclipse CDT.
+         * Garantizar que Eclipse CDT también reconozca el proyecto
+         * como un proyecto C.
          *
-         * This does NOT configure the SIWA GCC
-         * toolchain.
+         * Esta operación NO configura el toolchain GCC de SIWA.
          */
         ensureCdtSupport(
                 project);
 
         /*
-         * SIWA nature may already exist.
+         * La naturaleza SIWA puede existir previamente.
          *
-         * CDT support is checked before this return
-         * so projects created before Stage 15 can
-         * also be upgraded automatically.
+         * El soporte CDT se comprueba antes de este retorno para que
+         * proyectos creados con configuraciones anteriores también
+         * puedan actualizarse automáticamente.
          */
         if (isSiwaProject(
                 project)) {
@@ -134,8 +135,10 @@ public final class SiwaProjectService {
     }
 
     /**
-     * Ensures that Eclipse CDT recognizes
-     * the project as a C project.
+     * Garantiza que Eclipse CDT reconozca el proyecto como un proyecto C.
+     *
+     * @param project proyecto que se desea comprobar o actualizar
+     * @throws CoreException si Eclipse no puede agregar la naturaleza C
      */
     private static void ensureCdtSupport(
             IProject project)
@@ -153,23 +156,20 @@ public final class SiwaProjectService {
     }
 
     /**
-     * Disables SIWA support for a project.
+     * Deshabilita el soporte SIWA de un proyecto.
      *
-     * Removing the SIWA nature causes
-     * SiwaProjectNature.deconfigure() to remove
-     * the SIWA Builder.
+     * <p>La eliminación de la naturaleza SIWA provoca que
+     * {@link SiwaProjectNature#deconfigure()} retire el constructor SIWA.
      *
-     * CDT C support is intentionally preserved.
-     * Project-specific compatibility files under
-     * .siwa/ are also preserved.
+     * <p>La naturaleza C de CDT se conserva intencionalmente. También se
+     * mantienen los archivos de compatibilidad específicos del proyecto
+     * almacenados bajo {@code .siwa/}.
      *
-     * Existing SIWA problem markers are removed
-     * because they are no longer relevant once
-     * SIWA support is disabled.
+     * <p>Los marcadores de problemas SIWA existentes se eliminan porque
+     * dejan de ser relevantes una vez deshabilitado el soporte SIWA.
      *
-     * @param project Eclipse project
-     * @throws CoreException if the project cannot
-     *         be modified
+     * @param project proyecto Eclipse que se desea modificar
+     * @throws CoreException si el proyecto no puede modificarse
      */
     public static void disableSiwaSupport(
             IProject project)
@@ -200,12 +200,12 @@ public final class SiwaProjectService {
                 null);
 
         /*
-         * Clear SIWA diagnostics that were generated
-         * while SIWA support was enabled.
+         * Eliminar los diagnósticos SIWA generados mientras el soporte
+         * se encontraba habilitado.
          *
-         * This does NOT remove:
+         * Esta operación NO elimina:
          *
-         * - CDT C nature
+         * - la naturaleza C de CDT
          * - .siwa/functions.json
          * - .siwa/libraries.json
          */

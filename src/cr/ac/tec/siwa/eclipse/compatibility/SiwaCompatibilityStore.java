@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.compatibility;
 
@@ -29,40 +29,54 @@ import cr.ac.tec.siwa.eclipse.validation.SiwaUnsupportedElement;
 import cr.ac.tec.siwa.eclipse.validation.SiwaUnsupportedElementType;
 
 /**
- * Stores SIWA-compatible functions and libraries
- * registered by the user for a specific project.
+ * Administra la persistencia de funciones y bibliotecas registradas
+ * por el usuario como compatibles con SIWA para un proyecto específico.
  *
- * Project-specific compatibility is stored in:
+ * <p>La compatibilidad definida por el proyecto se almacena dentro
+ * de la carpeta {@code .siwa} mediante los archivos:
+ * <ul>
+ *   <li>{@code .siwa/functions.json}</li>
+ *   <li>{@code .siwa/libraries.json}</li>
+ * </ul>
  *
- * .siwa/functions.json
- * .siwa/libraries.json
+ * <p>La clase permite registrar, consultar, editar y eliminar elementos
+ * sin modificar la configuración base incluida en los recursos de SIWA.
  */
 public final class SiwaCompatibilityStore {
 
+    /** Carpeta del proyecto donde se almacena la configuración local. */
     private static final String CONFIG_FOLDER =
             ".siwa";
 
+    /** Archivo JSON que contiene las funciones registradas. */
     private static final String FUNCTIONS_FILE =
             "functions.json";
 
+    /** Archivo JSON que contiene las bibliotecas registradas. */
     private static final String LIBRARIES_FILE =
             "libraries.json";
 
+    /** Serializador JSON utilizado para persistir la configuración. */
     private static final Gson GSON =
             new GsonBuilder()
                     .setPrettyPrinting()
                     .create();
 
     private SiwaCompatibilityStore() {
-        // Utility class.
+        // Clase de utilidad.
     }
 
     // =========================================================
-    // REGISTER
+    // REGISTRO
     // =========================================================
 
     /**
-     * Registers an unsupported element as compatible.
+     * Registra como compatible un elemento previamente identificado
+     * como no soportado.
+     *
+     * @param project proyecto donde se almacenará el registro
+     * @param element elemento que se desea registrar
+     * @throws CoreException si no puede actualizarse la configuración
      */
     public static void register(
             IProject project,
@@ -99,7 +113,11 @@ public final class SiwaCompatibilityStore {
     }
 
     /**
-     * Registers one function.
+     * Registra una función como compatible con SIWA.
+     *
+     * @param project proyecto donde se almacenará el registro
+     * @param functionName nombre de la función
+     * @throws CoreException si no puede actualizarse el archivo JSON
      */
     public static void registerFunction(
             IProject project,
@@ -151,7 +169,11 @@ public final class SiwaCompatibilityStore {
     }
 
     /**
-     * Registers one library.
+     * Registra una biblioteca como compatible con SIWA.
+     *
+     * @param project proyecto donde se almacenará el registro
+     * @param libraryName nombre de la biblioteca
+     * @throws CoreException si no puede actualizarse el archivo JSON
      */
     public static void registerLibrary(
             IProject project,
@@ -199,15 +221,20 @@ public final class SiwaCompatibilityStore {
     }
 
     // =========================================================
-    // READ REGISTERED ELEMENTS
+    // LECTURA DE ELEMENTOS REGISTRADOS
     // =========================================================
 
     /**
-     * Returns every compatibility element explicitly
-     * registered by the current project.
+     * Obtiene todos los elementos de compatibilidad registrados
+     * explícitamente por el proyecto actual.
      *
-     * Base elements from resources/siwa are NOT returned
-     * because the project must not edit those entries.
+     * <p>Los elementos base incluidos en {@code resources/siwa} no se
+     * devuelven porque esta capa no debe modificar la configuración
+     * incorporada con el complemento.
+     *
+     * @param project proyecto que se desea consultar
+     * @return elementos registrados específicamente por el proyecto
+     * @throws CoreException si la configuración no puede leerse
      */
     public static List<SiwaRegisteredElement>
             getRegisteredElements(
@@ -233,7 +260,12 @@ public final class SiwaCompatibilityStore {
     }
 
     /**
-     * Reads project functions.
+     * Lee las funciones registradas por el proyecto y las incorpora
+     * a la lista de resultados.
+     *
+     * @param project proyecto consultado
+     * @param result lista donde se agregarán los elementos encontrados
+     * @throws CoreException si el archivo no puede leerse
      */
     private static void loadRegisteredFunctions(
             IProject project,
@@ -283,7 +315,12 @@ public final class SiwaCompatibilityStore {
     }
 
     /**
-     * Reads project libraries.
+     * Lee las bibliotecas registradas por el proyecto y las incorpora
+     * a la lista de resultados.
+     *
+     * @param project proyecto consultado
+     * @param result lista donde se agregarán los elementos encontrados
+     * @throws CoreException si el archivo no puede leerse
      */
     private static void loadRegisteredLibraries(
             IProject project,
@@ -322,11 +359,17 @@ public final class SiwaCompatibilityStore {
     }
 
     // =========================================================
-    // EDIT
+    // EDICIÓN
     // =========================================================
 
     /**
-     * Modifies a project-specific compatibility entry.
+     * Modifica un registro de compatibilidad específico del proyecto.
+     *
+     * @param project proyecto propietario del registro
+     * @param original elemento actualmente registrado
+     * @param newName nuevo nombre
+     * @param newDescription nueva descripción
+     * @throws CoreException si la configuración no puede actualizarse
      */
     public static void update(
             IProject project,
@@ -376,7 +419,17 @@ public final class SiwaCompatibilityStore {
     }
 
     /**
-     * Updates one JSON registration.
+     * Actualiza una entrada concreta dentro de un archivo JSON.
+     *
+     * @param project proyecto propietario
+     * @param fileName nombre del archivo de configuración
+     * @param arrayName nombre del arreglo JSON
+     * @param oldName nombre actual
+     * @param newName nuevo nombre
+     * @param newDescription nueva descripción
+     * @param hasDescription indica si el tipo admite descripción
+     * @throws CoreException si la entrada no existe, está duplicada
+     *         o no puede persistirse
      */
     private static void updateEntry(
             IProject project,
@@ -406,8 +459,8 @@ public final class SiwaCompatibilityStore {
                 newName.trim();
 
         /*
-         * Do not allow two project registrations
-         * with the same name.
+         * No se permiten dos registros del proyecto
+         * con el mismo nombre.
          */
         if (!oldName.equalsIgnoreCase(
                 normalizedNewName)
@@ -455,11 +508,15 @@ public final class SiwaCompatibilityStore {
     }
 
     // =========================================================
-    // REMOVE
+    // ELIMINACIÓN
     // =========================================================
 
     /**
-     * Removes a project-specific compatibility entry.
+     * Elimina un registro de compatibilidad específico del proyecto.
+     *
+     * @param project proyecto propietario del registro
+     * @param element elemento que se desea eliminar
+     * @throws CoreException si no puede actualizarse la configuración
      */
     public static void remove(
             IProject project,
@@ -500,7 +557,13 @@ public final class SiwaCompatibilityStore {
     }
 
     /**
-     * Removes one entry from a project JSON file.
+     * Elimina una entrada de uno de los archivos JSON del proyecto.
+     *
+     * @param project proyecto propietario
+     * @param fileName archivo de configuración
+     * @param arrayName arreglo JSON que contiene la entrada
+     * @param name nombre que se desea eliminar
+     * @throws CoreException si el archivo no puede leerse o escribirse
      */
     private static void removeEntry(
             IProject project,
@@ -581,9 +644,17 @@ public final class SiwaCompatibilityStore {
     }
 
     // =========================================================
-    // COMPATIBILITY LOOKUP
+    // CONSULTA DE COMPATIBILIDAD
     // =========================================================
 
+    /**
+     * Comprueba si una función está registrada como compatible
+     * en la configuración específica del proyecto.
+     *
+     * @param project proyecto que se desea consultar
+     * @param functionName nombre de la función
+     * @return {@code true} si existe el registro
+     */
     public static boolean isFunctionRegistered(
             IProject project,
             String functionName) {
@@ -595,6 +666,14 @@ public final class SiwaCompatibilityStore {
                 functionName);
     }
 
+    /**
+     * Comprueba si una biblioteca está registrada como compatible
+     * en la configuración específica del proyecto.
+     *
+     * @param project proyecto que se desea consultar
+     * @param libraryName nombre de la biblioteca
+     * @return {@code true} si existe el registro
+     */
     public static boolean isLibraryRegistered(
             IProject project,
             String libraryName) {
@@ -606,6 +685,15 @@ public final class SiwaCompatibilityStore {
                 libraryName);
     }
 
+    /**
+     * Consulta un nombre dentro de un archivo de compatibilidad.
+     *
+     * @param project proyecto que se desea consultar
+     * @param fileName archivo JSON
+     * @param arrayName arreglo que contiene los registros
+     * @param name nombre buscado
+     * @return {@code true} si el nombre está registrado
+     */
     private static boolean isRegistered(
             IProject project,
             String fileName,
@@ -660,9 +748,16 @@ public final class SiwaCompatibilityStore {
     }
 
     // =========================================================
-    // JSON HELPERS
+    // UTILIDADES JSON
     // =========================================================
 
+    /**
+     * Busca una entrada JSON por nombre ignorando mayúsculas y minúsculas.
+     *
+     * @param array arreglo que contiene los registros
+     * @param name nombre buscado
+     * @return objeto encontrado o {@code null}
+     */
     private static JsonObject findByName(
             JsonArray array,
             String name) {
@@ -691,6 +786,13 @@ public final class SiwaCompatibilityStore {
         return null;
     }
 
+    /**
+     * Determina si un arreglo contiene una entrada con el nombre indicado.
+     *
+     * @param array arreglo consultado
+     * @param name nombre buscado
+     * @return {@code true} si existe la entrada
+     */
     private static boolean containsName(
             JsonArray array,
             String name) {
@@ -700,6 +802,16 @@ public final class SiwaCompatibilityStore {
                 name) != null;
     }
 
+    /**
+     * Obtiene un arreglo de configuración cuando el archivo y el miembro
+     * existen; en caso contrario devuelve un arreglo vacío.
+     *
+     * @param project proyecto consultado
+     * @param fileName nombre del archivo
+     * @param arrayName nombre del arreglo JSON
+     * @return arreglo encontrado o arreglo vacío
+     * @throws CoreException si un archivo existente no puede leerse
+     */
     private static JsonArray readArrayIfExists(
             IProject project,
             String fileName,
@@ -737,6 +849,16 @@ public final class SiwaCompatibilityStore {
                 arrayName);
     }
 
+    /**
+     * Obtiene el archivo de configuración y crea la carpeta {@code .siwa}
+     * cuando todavía no existe.
+     *
+     * @param project proyecto propietario
+     * @param fileName nombre del archivo
+     * @return recurso Eclipse correspondiente al archivo
+     * @throws CoreException si el proyecto no es válido o no puede
+     *         crearse la carpeta
+     */
     private static IFile getConfigurationFile(
             IProject project,
             String fileName)
@@ -765,6 +887,15 @@ public final class SiwaCompatibilityStore {
                 fileName);
     }
 
+    /**
+     * Lee una configuración existente o crea el modelo JSON inicial
+     * cuando el archivo todavía no existe.
+     *
+     * @param file archivo de configuración
+     * @param arrayName nombre del arreglo principal
+     * @return objeto JSON listo para ser utilizado
+     * @throws CoreException si una configuración existente no puede leerse
+     */
     private static JsonObject readOrCreateConfiguration(
             IFile file,
             String arrayName)
@@ -802,6 +933,13 @@ public final class SiwaCompatibilityStore {
         return root;
     }
 
+    /**
+     * Lee y valida la raíz JSON de un archivo de compatibilidad.
+     *
+     * @param file archivo que se desea leer
+     * @return objeto raíz de la configuración
+     * @throws CoreException si el archivo no puede leerse o el JSON es inválido
+     */
     private static JsonObject readConfiguration(
             IFile file)
             throws CoreException {
@@ -848,6 +986,13 @@ public final class SiwaCompatibilityStore {
         }
     }
 
+    /**
+     * Serializa y escribe una configuración JSON utilizando UTF-8.
+     *
+     * @param file archivo de destino
+     * @param root objeto raíz que se desea persistir
+     * @throws CoreException si Eclipse no puede escribir el recurso
+     */
     private static void writeConfiguration(
             IFile file,
             JsonObject root)
@@ -883,9 +1028,15 @@ public final class SiwaCompatibilityStore {
     }
 
     // =========================================================
-    // GENERAL HELPERS
+    // UTILIDADES GENERALES
     // =========================================================
 
+    /**
+     * Comprueba que un proyecto exista y se encuentre abierto.
+     *
+     * @param project proyecto que se desea validar
+     * @return {@code true} si puede utilizarse para la configuración
+     */
     private static boolean isValidProject(
             IProject project) {
 
@@ -894,6 +1045,12 @@ public final class SiwaCompatibilityStore {
                 && project.isOpen();
     }
 
+    /**
+     * Comprueba que un nombre de compatibilidad tenga contenido.
+     *
+     * @param name nombre que se desea validar
+     * @return {@code true} si no es nulo ni vacío
+     */
     private static boolean isValidName(
             String name) {
 

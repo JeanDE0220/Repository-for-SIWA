@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.toolchain;
 
@@ -25,40 +25,29 @@ import java.util.regex.Pattern;
 import cr.ac.tec.siwa.eclipse.core.SiwaArchitecture;
 
 /**
- * Validates the real machine instructions contained
- * in a final SIWA ELF executable.
- *
- * Stage 20.11:
+ * Valida las instrucciones reales de máquina contenidas en el ELF final de SIWA.
  *
  * program.elf
- *      ->
+ * ->
  * objdump -d -M no-aliases
- *      ->
- * real decoded instructions
- *      ->
- * SiwaArchitecture hardware whitelist
+ * ->
+ * instrucciones reales decodificadas
+ * ->
+ * lista permitida por SiwaArchitecture
  *
- * IMPORTANT:
+ * La validación se realiza sobre el ELF final, no sobre Assembly a nivel
+ * de fuente. Así se comprueba lo que recibe el procesador después de
+ * compilar C, expandir Assembly, integrar libgcc y enlazar.
  *
- * This validator works on the FINAL ELF rather than
- * on source-level Assembly.
- *
- * Therefore it validates what the processor would
- * actually receive after:
- *
- * - C compilation
- * - Assembly expansion
- * - libgcc integration
- * - linking
- *
- * The supported instruction list is NOT hardcoded
- * here.
- *
- * SiwaArchitecture remains the single source of
- * architectural truth.
+ * La lista de instrucciones soportadas no se codifica en esta clase;
+ * SiwaArchitecture se mantiene como fuente arquitectónica central.
  */
 public final class SiwaElfInstructionValidator {
 
+    /**
+     * Límites temporales aplicados a objdump y a la lectura asíncrona
+     * de su salida.
+     */
     private static final long COMMAND_TIMEOUT_SECONDS =
             30L;
 
@@ -66,9 +55,9 @@ public final class SiwaElfInstructionValidator {
             5L;
 
     /**
-     * Matches objdump symbol headers.
+     * Reconoce encabezados de símbolos producidos por objdump.
      *
-     * Example:
+     * Ejemplo:
      *
      * 00000030 <main>:
      */
@@ -81,17 +70,17 @@ public final class SiwaElfInstructionValidator {
                             + "\\s*$");
 
     /**
-     * Matches one decoded instruction from GNU objdump.
+     * Reconoce una instrucción decodificada por GNU objdump.
      *
-     * Examples:
+     * Ejemplos:
      *
      * 30: fe010113 addi sp,sp,-32
      * 34: 00112e23 sw ra,28(sp)
      * f8: 00050... ...
      *
-     * The mnemonic group also accepts entries beginning
-     * with '.' so undecoded/raw words can never silently
-     * pass the SIWA whitelist.
+     * El grupo del mnemónico también acepta entradas que empiezan con ".",
+     * evitando que palabras sin decodificar superen silenciosamente la
+     * lista permitida de SIWA.
      */
     private static final Pattern INSTRUCTION_PATTERN =
             Pattern.compile(
@@ -105,21 +94,21 @@ public final class SiwaElfInstructionValidator {
                             + "(?:\\s+.*)?$");
 
     private SiwaElfInstructionValidator() {
-        // Utility class.
+        // Clase utilitaria; no debe instanciarse.
     }
 
     // =========================================================
-    // PUBLIC API
+    // API PÚBLICA
     // =========================================================
 
     /**
-     * Validates one final ELF against the current
-     * SIWA hardware instruction whitelist.
+     * Valida un ELF final contra la lista actual de instrucciones de hardware
+     * permitidas por SIWA.
      *
-     * @param compiler configured GCC executable
-     * @param elfFile final executable ELF
-     * @return ELF instruction validation result
-     * @throws InterruptedException if execution is interrupted
+     * @param compiler ejecutable GCC configurado
+     * @param elfFile ELF ejecutable final
+     * @return resultado de validación de instrucciones del ELF
+     * @throws InterruptedException si la ejecución es interrumpida
      */
     public static ValidationResult validate(
             Path compiler,
@@ -226,12 +215,11 @@ public final class SiwaElfInstructionValidator {
     }
 
     // =========================================================
-    // OBJDUMP ANALYSIS
+    // ANÁLISIS DE OBJDUMP
     // =========================================================
 
     /**
-     * Parses objdump output and validates every decoded
-     * instruction against SiwaArchitecture.
+     * Analiza la salida de objdump y valida cada instrucción decodificada contra SiwaArchitecture.
      */
     private static ValidationResult analyzeObjdumpOutput(
             Path objdump,
@@ -296,8 +284,7 @@ public final class SiwaElfInstructionValidator {
             } catch (NumberFormatException exception) {
 
                 /*
-                 * A malformed objdump address should not
-                 * silently become a valid instruction.
+                 * Una dirección malformada de objdump no debe convertirse silenciosamente en una instrucción válida.
                  */
                 continue;
             }
@@ -315,10 +302,7 @@ public final class SiwaElfInstructionValidator {
             totalInstructions++;
 
             /*
-             * SiwaArchitecture is the whitelist.
-             *
-             * It currently represents the 47 confirmed
-             * public SIWA hardware instructions.
+             * SiwaArchitecture constituye la lista permitida y representa las 47 instrucciones públicas de hardware confirmadas para SIWA.
              */
             boolean supported =
                     SiwaArchitecture
@@ -392,22 +376,22 @@ public final class SiwaElfInstructionValidator {
     }
 
     // =========================================================
-    // OBJDUMP RESOLUTION
+    // RESOLUCIÓN DE OBJDUMP
     // =========================================================
 
     /**
-     * Resolves objdump from the configured GCC path.
+     * Resuelve objdump a partir de la ruta del GCC configurado.
      *
-     * Example:
+     * Ejemplo:
      *
      * /usr/bin/riscv64-unknown-elf-gcc
      *
-     * becomes:
+     * se convierte en:
      *
      * /usr/bin/riscv64-unknown-elf-objdump
      *
-     * This also works with a riscv32 toolchain when
-     * that compiler is configured by the user.
+     * También funciona con una cadena riscv32 cuando ese compilador está
+     * configurado por el usuario.
      */
     private static Path resolveObjdumpExecutable(
             Path compiler) {
@@ -468,17 +452,14 @@ public final class SiwaElfInstructionValidator {
         }
 
         /*
-         * Fallback:
-         *
-         * Allow ProcessBuilder to resolve the command
-         * through the operating-system PATH.
+         * Como alternativa, permite que ProcessBuilder resuelva el comando mediante el PATH del sistema operativo.
          */
         return Path.of(
                 objdumpName);
     }
 
     // =========================================================
-    // PROCESS EXECUTION
+    // EJECUCIÓN DE PROCESOS
     // =========================================================
 
     private static ProcessExecutionResult executeCommand(
@@ -610,12 +591,11 @@ public final class SiwaElfInstructionValidator {
     }
 
     // =========================================================
-    // RESULTS
+    // RESULTADOS
     // =========================================================
 
     /**
-     * One instruction occurrence in the ELF that is
-     * not supported by the current SIWA profile.
+     * Representa una aparición de una instrucción del ELF no soportada por el perfil SIWA actual.
      */
     public record UnsupportedInstruction(
             long address,
@@ -625,7 +605,7 @@ public final class SiwaElfInstructionValidator {
             String disassemblyLine) {
 
         /**
-         * Returns a fixed-width hexadecimal address.
+         * Devuelve la dirección hexadecimal con ancho fijo.
          */
         public String formattedAddress() {
 
@@ -636,7 +616,7 @@ public final class SiwaElfInstructionValidator {
     }
 
     /**
-     * Complete post-link instruction validation result.
+     * Resultado completo de la validación de instrucciones posterior al enlazado.
      */
     public record ValidationResult(
             boolean executed,
@@ -658,7 +638,7 @@ public final class SiwaElfInstructionValidator {
     }
 
     // =========================================================
-    // INTERNAL RESULT
+    // RESULTADO INTERNO
     // =========================================================
 
     private record ProcessExecutionResult(

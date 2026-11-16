@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.ui;
 
@@ -33,17 +33,16 @@ import cr.ac.tec.siwa.eclipse.assembly.SiwaAssemblyCodeService;
 import cr.ac.tec.siwa.eclipse.core.SiwaProjectService;
 
 /**
- * Controlador del asistente para agregar Assembly a SIWA.
+ * Controlador del asistente para agregar código Assembly a SIWA.
  *
  * <p>Permite:
  * <ul>
  *   <li>Insertar Assembly inline en un archivo C.</li>
- *   <li>Crear una función Assembly en un archivo .S.</li>
+ *   <li>Crear una función Assembly externa en un archivo .S.</li>
  * </ul>
  *
- * <p>OE6-H02:
- * El nombre de la función externa se obtiene del
- * asistente y se transmite al servicio de generación.
+ * <p>El nombre de la función externa se obtiene del asistente y se transmite
+ * al servicio de generación sin modificar el punto de entrada del runtime.
  */
 public final class AddSiwaAssemblyHandler
         extends AbstractHandler {
@@ -320,12 +319,10 @@ public final class AddSiwaAssemblyHandler
     }
 
     /**
-     * Crea un archivo Assembly externo mediante
-     * el servicio de generación SIWA.
+     * Crea un archivo Assembly externo mediante el servicio de generación SIWA.
      *
-     * <p>OE6-H02:
-     * El servicio recibe el nombre de la función,
-     * por lo que no necesita generar _start.
+     * <p>El servicio recibe explícitamente el nombre de la función exportada,
+     * por lo que este flujo no genera ni sustituye el símbolo {@code _start}.
      *
      * @param event evento Eclipse
      * @param project proyecto de destino

@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution;
 
@@ -7,31 +7,42 @@ import java.nio.file.Path;
 import java.util.Map;
 
 /**
- * Represents one prepared SIWA execution session.
+ * Representa una sesión preparada de ejecución SIWA.
  *
- * Stage 20.14-A.
+ * <p>La misma abstracción permite implementar un proceso local persistente
+ * de SIWA MiniRV, un flujo manual de exportación/importación para VCS o
+ * backends adicionales sin alterar la API general.
  *
- * The same abstraction supports:
- *
- * - a persistent local SIWA MiniRV process;
- * - a manual VCS export/import workflow;
- * - a future remote execution backend.
+ * <p>Las operaciones predeterminadas verifican primero que el backend
+ * anuncie la capacidad correspondiente y luego informan explícitamente
+ * cuando la operación todavía no cuenta con implementación.
  */
 public interface SiwaExecutionSession
         extends AutoCloseable {
 
+    /** @return identificador estable de la sesión */
     String getId();
 
+    /** @return backend asociado con la sesión */
     SiwaExecutionBackend getBackend();
 
+    /** @return solicitud que originó la sesión */
     SiwaExecutionRequest getRequest();
 
+    /** @return estado actual de la sesión */
     SiwaExecutionState getState();
 
     // =========================================================
-    // DIRECT EXECUTION
+    // EJECUCIÓN DIRECTA
     // =========================================================
 
+    /**
+     * Ejecuta el programa cuando el backend soporta ejecución directa.
+     *
+     * @return resultado de ejecución
+     * @throws SiwaExecutionException si la operación no está disponible o falla
+     * @throws InterruptedException si la ejecución es interrumpida
+     */
     default SiwaExecutionResult run()
             throws SiwaExecutionException,
             InterruptedException {
@@ -43,6 +54,12 @@ public interface SiwaExecutionSession
                 "run");
     }
 
+    /**
+     * Restablece el estado arquitectónico de la sesión.
+     *
+     * @throws SiwaExecutionException si la operación no está disponible o falla
+     * @throws InterruptedException si es interrumpida
+     */
     default void reset()
             throws SiwaExecutionException,
             InterruptedException {
@@ -54,6 +71,12 @@ public interface SiwaExecutionSession
                 "reset");
     }
 
+    /**
+     * Detiene explícitamente la ejecución.
+     *
+     * @throws SiwaExecutionException si la operación no está disponible o falla
+     * @throws InterruptedException si es interrumpida
+     */
     default void stop()
             throws SiwaExecutionException,
             InterruptedException {
@@ -65,6 +88,12 @@ public interface SiwaExecutionSession
                 "stop");
     }
 
+    /**
+     * Pausa una ejecución en curso.
+     *
+     * @throws SiwaExecutionException si la operación no está disponible o falla
+     * @throws InterruptedException si es interrumpida
+     */
     default void pause()
             throws SiwaExecutionException,
             InterruptedException {
@@ -76,6 +105,12 @@ public interface SiwaExecutionSession
                 "pause");
     }
 
+    /**
+     * Continúa una ejecución previamente pausada.
+     *
+     * @throws SiwaExecutionException si la operación no está disponible o falla
+     * @throws InterruptedException si es interrumpida
+     */
     default void continueExecution()
             throws SiwaExecutionException,
             InterruptedException {
@@ -87,6 +122,12 @@ public interface SiwaExecutionSession
                 "continue");
     }
 
+    /**
+     * Ejecuta un paso arquitectónico.
+     *
+     * @throws SiwaExecutionException si la operación no está disponible o falla
+     * @throws InterruptedException si es interrumpida
+     */
     default void step()
             throws SiwaExecutionException,
             InterruptedException {
@@ -99,9 +140,16 @@ public interface SiwaExecutionSession
     }
 
     // =========================================================
-    // ARCHITECTURAL STATE
+    // ESTADO ARQUITECTÓNICO
     // =========================================================
 
+    /**
+     * Lee el banco de registros de propósito general.
+     *
+     * @return valores de los registros por índice
+     * @throws SiwaExecutionException si la operación no está disponible o falla
+     * @throws InterruptedException si es interrumpida
+     */
     default Map<Integer, Long> readRegisters()
             throws SiwaExecutionException,
             InterruptedException {
@@ -113,6 +161,15 @@ public interface SiwaExecutionSession
                 "readRegisters");
     }
 
+    /**
+     * Lee un bloque de memoria del objetivo.
+     *
+     * @param address dirección inicial
+     * @param length cantidad de bytes
+     * @return bytes leídos
+     * @throws SiwaExecutionException si la operación no está disponible o falla
+     * @throws InterruptedException si es interrumpida
+     */
     default byte[] readMemory(
             long address,
             int length)
@@ -126,6 +183,14 @@ public interface SiwaExecutionSession
                 "readMemory");
     }
 
+    /**
+     * Escribe un bloque de memoria del objetivo.
+     *
+     * @param address dirección inicial
+     * @param data bytes que se desean escribir
+     * @throws SiwaExecutionException si la operación no está disponible o falla
+     * @throws InterruptedException si es interrumpida
+     */
     default void writeMemory(
             long address,
             byte[] data)
@@ -143,6 +208,13 @@ public interface SiwaExecutionSession
     // BREAKPOINTS
     // =========================================================
 
+    /**
+     * Instala un breakpoint expresado como dirección PC.
+     *
+     * @param address dirección PC
+     * @throws SiwaExecutionException si la operación no está disponible o falla
+     * @throws InterruptedException si es interrumpida
+     */
     default void setBreakpoint(
             long address)
             throws SiwaExecutionException,
@@ -155,6 +227,13 @@ public interface SiwaExecutionSession
                 "setBreakpoint");
     }
 
+    /**
+     * Elimina un breakpoint expresado como dirección PC.
+     *
+     * @param address dirección PC
+     * @throws SiwaExecutionException si la operación no está disponible o falla
+     * @throws InterruptedException si es interrumpida
+     */
     default void removeBreakpoint(
             long address)
             throws SiwaExecutionException,
@@ -168,14 +247,20 @@ public interface SiwaExecutionSession
     }
 
     // =========================================================
-    // EXTERNAL BACKEND
+    // BACKEND EXTERNO
     // =========================================================
 
     /**
-     * Exports a prepared execution package.
+     * Exporta un paquete de ejecución preparado.
      *
-     * The first SiwaVcsBackend implementation will
-     * use this operation.
+     * <p>La operación está destinada a backends cuyo flujo se ejecuta
+     * fuera del proceso local, como una integración VCS basada en
+     * exportación manual.
+     *
+     * @param destinationDirectory directorio de destino
+     * @return ruta del paquete exportado
+     * @throws SiwaExecutionException si la operación falla
+     * @throws InterruptedException si la operación es interrumpida
      */
     default Path exportPackage(
             Path destinationDirectory)
@@ -190,8 +275,12 @@ public interface SiwaExecutionSession
     }
 
     /**
-     * Imports results produced by an external
-     * execution environment.
+     * Importa resultados producidos por un entorno de ejecución externo.
+     *
+     * @param sourceDirectory directorio que contiene los resultados
+     * @return resultado normalizado de la ejecución
+     * @throws SiwaExecutionException si la importación falla
+     * @throws InterruptedException si la operación es interrumpida
      */
     default SiwaExecutionResult importResults(
             Path sourceDirectory)
@@ -206,9 +295,14 @@ public interface SiwaExecutionSession
     }
 
     // =========================================================
-    // CAPABILITY CHECK
+    // COMPROBACIÓN DE CAPACIDADES
     // =========================================================
 
+    /**
+     * Verifica que el backend asociado anuncie una capacidad.
+     *
+     * @param capability capacidad requerida
+     */
     private void requireCapability(
             SiwaExecutionCapability capability)
             throws SiwaExecutionException {
@@ -227,6 +321,13 @@ public interface SiwaExecutionSession
                 capability);
     }
 
+    /**
+     * Construye una excepción para una operación anunciada por el backend
+     * pero no implementada por la sesión.
+     *
+     * @param operation nombre de la operación
+     * @return excepción descriptiva
+     */
     private SiwaExecutionException notImplemented(
             String operation) {
 
@@ -246,9 +347,14 @@ public interface SiwaExecutionSession
     }
 
     // =========================================================
-    // LIFECYCLE
+    // CICLO DE VIDA
     // =========================================================
 
+    /**
+     * Cierra la sesión y libera los recursos asociados.
+     *
+     * @throws SiwaExecutionException si el cierre falla
+     */
     @Override
     void close()
             throws SiwaExecutionException;

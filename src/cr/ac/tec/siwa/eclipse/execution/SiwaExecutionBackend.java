@@ -1,56 +1,58 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution;
 
 import java.util.Set;
 
 /**
- * Common contract implemented by every SIWA
- * execution backend.
+ * Contrato común implementado por todos los backends de ejecución SIWA.
  *
- * Stage 20.14-A.
+ * <p>La interfaz desacopla la API general de ejecución de implementaciones
+ * concretas como SIWA MiniRV o VCS. Un backend adicional puede implementar
+ * el mismo contrato sin modificar a los consumidores de la capa de ejecución.
  *
- * Planned implementations:
- *
- * - SiwaMiniRvBackend
- * - SiwaVcsBackend
- *
- * A future remote VCS backend can implement this
- * same interface without changing the general
- * execution API.
+ * <p>Cada backend debe anunciar únicamente las capacidades que realmente
+ * implementa.
  */
 public interface SiwaExecutionBackend {
 
     /**
-     * Stable backend identifier.
+     * Obtiene el identificador estable del backend.
      *
-     * Future examples:
+     * <p>El valor se utiliza para registro, selección y trazabilidad.
      *
-     * siwa-minirv
-     * siwa-vcs
-     * siwa-vcs-remote
+     * @return identificador único del backend
      */
     String getId();
 
     /**
-     * Human-readable backend name.
+     * Obtiene el nombre legible del backend.
+     *
+     * @return nombre mostrado al usuario
      */
     String getDisplayName();
 
     /**
-     * Returns the capabilities actually implemented
-     * by this backend.
+     * Obtiene las capacidades realmente implementadas por el backend.
+     *
+     * @return conjunto de capacidades soportadas
      */
     Set<SiwaExecutionCapability> getCapabilities();
 
     /**
-     * Checks whether this backend can currently be
-     * used.
+     * Comprueba si el backend puede utilizarse en el entorno actual.
+     *
+     * @return resultado de disponibilidad
      */
     SiwaBackendAvailability probe();
 
     /**
-     * Creates and prepares a new execution session.
+     * Crea y prepara una nueva sesión de ejecución.
+     *
+     * @param request solicitud neutral de ejecución
+     * @return sesión preparada
+     * @throws SiwaExecutionException si el backend no puede preparar la sesión
+     * @throws InterruptedException si la preparación es interrumpida
      */
     SiwaExecutionSession prepare(
             SiwaExecutionRequest request)
@@ -58,9 +60,15 @@ public interface SiwaExecutionBackend {
             InterruptedException;
 
     // =========================================================
-    // CAPABILITY HELPERS
+    // UTILIDADES DE CAPACIDADES
     // =========================================================
 
+    /**
+     * Indica si el backend anuncia una capacidad concreta.
+     *
+     * @param capability capacidad consultada
+     * @return {@code true} si está soportada
+     */
     default boolean supports(
             SiwaExecutionCapability capability) {
 
@@ -77,6 +85,12 @@ public interface SiwaExecutionBackend {
                         capability);
     }
 
+    /**
+     * Exige que el backend implemente una capacidad antes de continuar.
+     *
+     * @param capability capacidad requerida
+     * @throws SiwaExecutionException si no está soportada
+     */
     default void requireCapability(
             SiwaExecutionCapability capability)
             throws SiwaExecutionException {

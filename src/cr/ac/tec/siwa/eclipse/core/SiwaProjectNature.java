@@ -1,3 +1,5 @@
+/* Creado por: Jean Paul Dobrosky Espinoza */
+
 package cr.ac.tec.siwa.eclipse.core;
 
 import java.util.ArrayList;
@@ -14,19 +16,36 @@ import org.eclipse.core.runtime.CoreException;
 import cr.ac.tec.siwa.eclipse.build.SiwaBuilder;
 
 /**
- * Project nature used to enable SIWA-specific behavior
- * in an Eclipse project.
+ * Naturaleza de proyecto Eclipse utilizada para habilitar el
+ * comportamiento específico de SIWA.
+ *
+ * <p>La naturaleza administra la presencia del constructor
+ * {@link SiwaBuilder} dentro de la especificación de construcción
+ * del proyecto. Eclipse invoca {@link #configure()} al habilitar la
+ * naturaleza y {@link #deconfigure()} al retirarla.
  */
 public final class SiwaProjectNature implements IProjectNature {
 
+    /**
+     * Identificador de la naturaleza SIWA registrado en Eclipse.
+     */
     public static final String NATURE_ID =
             "cr.ac.tec.siwa.eclipse.siwaNature";
 
+    /**
+     * Proyecto Eclipse asociado con esta instancia de la naturaleza.
+     */
     private IProject project;
 
     /**
-     * Configures the SIWA nature by adding the SIWA builder
-     * to the project's build specification.
+     * Configura la naturaleza SIWA agregando el constructor
+     * {@link SiwaBuilder} a la especificación de construcción del proyecto.
+     *
+     * <p>Si el constructor ya se encuentra registrado, el método finaliza
+     * sin crear una entrada duplicada.
+     *
+     * @throws CoreException si Eclipse no puede leer o actualizar
+     *         la descripción del proyecto
      */
     @Override
     public void configure() throws CoreException {
@@ -70,8 +89,13 @@ public final class SiwaProjectNature implements IProjectNature {
     }
 
     /**
-     * Removes the SIWA builder when the SIWA nature
-     * is removed from the project.
+     * Elimina el constructor SIWA de la especificación de construcción
+     * cuando la naturaleza SIWA se retira del proyecto.
+     *
+     * <p>Si el constructor no está presente, no se realizan cambios.
+     *
+     * @throws CoreException si Eclipse no puede leer o actualizar
+     *         la descripción del proyecto
      */
     @Override
     public void deconfigure() throws CoreException {
@@ -114,11 +138,21 @@ public final class SiwaProjectNature implements IProjectNature {
                 null);
     }
 
+    /**
+     * Obtiene el proyecto asociado con la naturaleza.
+     *
+     * @return proyecto Eclipse actual
+     */
     @Override
     public IProject getProject() {
         return project;
     }
 
+    /**
+     * Asocia un proyecto Eclipse con esta naturaleza.
+     *
+     * @param project proyecto que Eclipse asigna a la naturaleza
+     */
     @Override
     public void setProject(IProject project) {
         this.project = project;

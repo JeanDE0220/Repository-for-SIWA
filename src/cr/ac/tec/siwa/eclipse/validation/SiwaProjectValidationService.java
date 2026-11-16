@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.validation;
 
@@ -17,25 +17,24 @@ import cr.ac.tec.siwa.eclipse.core.SiwaProjectNature;
 import cr.ac.tec.siwa.eclipse.markers.SiwaMarkerManager;
 
 /**
- * Provides manual validation operations for SIWA projects.
- *
- * This service allows the user interface to explicitly
- * execute SIWA validation without depending exclusively
- * on Eclipse automatic builds.
+ * Ejecuta la validación manual de un proyecto SIWA desde Eclipse.
+ * Invoca el constructor SIWA y resume los marcadores de diagnóstico
+ * generados por la validación, sin depender solo del build automático.
  */
 public final class SiwaProjectValidationService {
 
+    /** Constructor privado de clase utilitaria. */
     private SiwaProjectValidationService() {
-        // Utility class.
+        // Clase utilitaria.
     }
 
     /**
-     * Runs a full SIWA validation on the specified project.
+     * Ejecuta una validación completa mediante el constructor SIWA.
      *
-     * @param project SIWA project
-     * @param monitor Eclipse progress monitor
-     * @return validation result summary
-     * @throws CoreException if validation cannot be executed
+     * @param project proyecto Eclipse que se va a validar.
+     * @param monitor monitor de progreso de la operación.
+     * @return cantidades de errores, advertencias e informaciones.
+     * @throws CoreException si el proyecto no es válido o falla la validación.
      */
     public static ValidationResult validateProject(
             IProject project,
@@ -60,7 +59,7 @@ public final class SiwaProjectValidationService {
         }
 
         /*
-         * Execute only the SIWA Builder.
+         * Ejecuta únicamente el constructor de proyectos SIWA.
          */
         project.build(
                 IncrementalProjectBuilder.FULL_BUILD,
@@ -69,21 +68,23 @@ public final class SiwaProjectValidationService {
                 monitor);
 
         /*
-         * Collect the SIWA markers created by
-         * the validation process.
+         * Recupera los marcadores SIWA creados durante la validación.
          */
+        // Marcadores asociados al proyecto y a sus recursos descendientes.
         IMarker[] markers =
                 project.findMarkers(
                         SiwaMarkerManager.MARKER_ID,
                         true,
                         IResource.DEPTH_INFINITE);
 
+        // Contadores independientes de los niveles de diagnóstico.
         int errors = 0;
         int warnings = 0;
         int infos = 0;
 
         for (IMarker marker : markers) {
 
+            // Nivel de gravedad del marcador actual.
             int severity =
                     marker.getAttribute(
                             IMarker.SEVERITY,
@@ -112,11 +113,11 @@ public final class SiwaProjectValidationService {
     }
 
     /**
-     * Summary of a SIWA project validation.
+     * Resumen de los diagnósticos obtenidos al validar el proyecto.
      *
-     * @param errors number of errors
-     * @param warnings number of warnings
-     * @param infos number of informational diagnostics
+     * @param errors cantidad de errores.
+     * @param warnings cantidad de advertencias.
+     * @param infos cantidad de mensajes informativos.
      */
     public record ValidationResult(
             int errors,
@@ -124,9 +125,9 @@ public final class SiwaProjectValidationService {
             int infos) {
 
         /**
-         * Returns the total number of SIWA diagnostics.
+         * Calcula el total de diagnósticos.
          *
-         * @return total diagnostics
+         * @return suma de errores, advertencias e informaciones.
          */
         public int total() {
 

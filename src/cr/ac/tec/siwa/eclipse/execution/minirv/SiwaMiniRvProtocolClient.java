@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.minirv;
 
@@ -23,19 +23,17 @@ import com.google.gson.JsonParser;
 import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionException;
 
 /**
- * Java-side JSON Lines client for the native
- * SIWA MiniRV control protocol.
+ * Cliente Java para el protocolo de control JSON Lines del proceso nativo
+ * SIWA MiniRV.
  *
- * Stage 20.15-H keeps protocol version 1.
+ * <p>El proceso nativo permanece independiente de Eclipse y utiliza la
+ * versión 1 del protocolo. {@code stdout} se reserva exclusivamente para
+ * mensajes JSONL, mientras {@code stderr} se consume en un hilo separado.
+ * Solo se mantiene una solicitud pendiente a la vez.
  *
- * Important:
- *
- * - The native process remains independent from Eclipse.
- * - stdout is reserved for JSON Lines.
- * - stderr is consumed separately.
- * - Only one request is outstanding at a time.
- * - Native pause/continue/breakpoints remain unsupported.
- * - Eclipse implements those higher-level controls using step/state.
+ * <p>El proceso nativo no implementa pausa, continuación ni breakpoints.
+ * Esas operaciones de mayor nivel se construyen en Eclipse mediante
+ * {@code step/state}.
  */
 final class SiwaMiniRvProtocolClient
         implements AutoCloseable {
@@ -91,6 +89,10 @@ final class SiwaMiniRvProtocolClient
         this.stderrThread.start();
     }
 
+    /**
+     * Inicia el proceso nativo en modo protocolo y configura su directorio
+     * de trabajo.
+     */
     static SiwaMiniRvProtocolClient start(
             Path executable,
             Path workingDirectory)
@@ -136,13 +138,12 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Performs the protocol handshake and verifies
-     * exactly the native capabilities implemented
-     * by Stage 20.15-F.
+     * Realiza el saludo inicial del protocolo y verifica exactamente las
+     * capacidades declaradas por el proceso nativo.
      *
-     * Pause, continue and breakpoints remain false
-     * at native protocol level. Stage 20.15-H
-     * implements them in the Eclipse layer.
+     * <p>Pausa, continuación y breakpoints deben permanecer en
+     * {@code false} a nivel del protocolo nativo porque se implementan en
+     * la capa de Eclipse.
      */
     synchronized HelloInfo hello()
             throws SiwaExecutionException {
@@ -231,12 +232,9 @@ final class SiwaMiniRvProtocolClient
                 true);
 
         /*
-         * These are deliberately false in the
-         * native process.
-         *
-         * Stage 20.15-H implements them in Java
-         * by orchestrating repeated step/state
-         * operations.
+         * Estas capacidades permanecen deliberadamente deshabilitadas en
+         * el proceso nativo. La capa Java las construye mediante la
+         * orquestación de operaciones repetidas step/state.
          */
         requireCapability(
                 capabilities,
@@ -266,8 +264,8 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Loads the raw program.bin image into the
-     * persistent native SIWA MiniRV process.
+     * Carga la imagen binaria {@code program.bin} en el proceso nativo
+     * persistente de SIWA MiniRV.
      */
     synchronized JsonObject load(
             Path binary)
@@ -291,7 +289,7 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Resets the already loaded image.
+     * Restablece la imagen que ya se encuentra cargada.
      */
     synchronized JsonObject reset()
             throws SiwaExecutionException {
@@ -302,7 +300,7 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Executes exactly one architectural step.
+     * Ejecuta exactamente un paso arquitectónico.
      */
     synchronized JsonObject step()
             throws SiwaExecutionException {
@@ -313,13 +311,11 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Executes a bounded native run.
+     * Ejecuta una corrida nativa limitada por cantidad de instrucciones.
      *
-     * Stage 20.15-G uses this for the simple
-     * "Ejecutar con SIWA MiniRV" command.
-     *
-     * Stage 20.15-H controlled Continue instead
-     * uses repeated step() calls in Java.
+     * <p>La continuación controlada por Eclipse utiliza llamadas repetidas
+     * a {@link #step()} en Java, por lo que esta operación conserva una
+     * finalidad distinta.
      */
     synchronized JsonObject run(
             long maxInstructions)
@@ -341,7 +337,7 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Returns the current architectural state.
+     * Obtiene el estado arquitectónico actual.
      */
     synchronized JsonObject state()
             throws SiwaExecutionException {
@@ -352,7 +348,7 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Reads all 32 architectural integer registers.
+     * Lee los 32 registros enteros arquitectónicos.
      */
     synchronized List<Long> registers()
             throws SiwaExecutionException {
@@ -400,10 +396,7 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Reads one architectural integer register.
-     *
-     * The native protocol already implemented
-     * this command in Stage 20.15-F.
+     * Lee un registro entero arquitectónico por índice.
      */
     synchronized long readRegister(
             int index)
@@ -432,15 +425,8 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Reads a SIWA CSR through the native
-     * protocol command:
-     *
-     * {
-     *   "command":"read_csr",
-     *   "address":...
-     * }
-     *
-     * This method is required by Stage 20.15-H.
+     * Lee un CSR de SIWA mediante el comando nativo
+     * {@code read_csr}.
      */
     synchronized long readCsr(
             int address)
@@ -471,8 +457,7 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Returns the last functional UART packet
-     * emitted by SIWA MiniRV.
+     * Obtiene el último paquete UART funcional emitido por SIWA MiniRV.
      */
     synchronized JsonObject uartTx()
             throws SiwaExecutionException {
@@ -483,11 +468,10 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Queues a functional UART response.
+     * Encola una respuesta UART funcional.
      *
-     * Kept here because the native protocol
-     * already supports it, although the debug
-     * UI does not expose it yet.
+     * <p>La operación se conserva porque el protocolo nativo ya la soporta,
+     * aunque la interfaz de depuración todavía no la expone.
      */
     synchronized JsonObject queueUartRx(
             int destination,
@@ -524,8 +508,8 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Sends one request and waits synchronously
-     * for the corresponding JSONL response.
+     * Envía una solicitud y espera de forma síncrona la respuesta JSONL
+     * correspondiente.
      */
     synchronized JsonObject request(
             String command,
@@ -656,7 +640,7 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Returns the stderr accumulated so far.
+     * Obtiene el contenido de {@code stderr} acumulado hasta el momento.
      */
     String getStandardErrorSnapshot() {
 
@@ -667,8 +651,8 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * True while the protocol client and native
-     * process are both still active.
+     * Indica si tanto el cliente de protocolo como el proceso nativo
+     * continúan activos.
      */
     boolean isAlive() {
 
@@ -677,10 +661,10 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Closes the protocol session.
+     * Cierra la sesión de protocolo.
      *
-     * Whenever possible, `quit` is sent before
-     * destroying the native process.
+     * <p>Siempre que sea posible se envía {@code quit} antes de destruir
+     * el proceso nativo.
      */
     @Override
     public synchronized void close()
@@ -719,7 +703,8 @@ final class SiwaMiniRvProtocolClient
         } catch (IOException ignored) {
 
             /*
-             * Native process teardown continues.
+             * El cierre del proceso nativo continúa aunque falle
+             * el cierre de este flujo.
              */
         }
 
@@ -730,7 +715,8 @@ final class SiwaMiniRvProtocolClient
         } catch (IOException ignored) {
 
             /*
-             * Native process teardown continues.
+             * El cierre del proceso nativo continúa aunque falle
+             * el cierre de este flujo.
              */
         }
 
@@ -745,6 +731,9 @@ final class SiwaMiniRvProtocolClient
         }
     }
 
+    /**
+     * Comprueba que el cliente y el proceso nativo continúen disponibles.
+     */
     private void ensureOpen()
             throws SiwaExecutionException {
 
@@ -765,8 +754,8 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Reads native stderr independently from
-     * stdout so that stdout remains valid JSONL.
+     * Consume {@code stderr} de forma independiente para mantener
+     * {@code stdout} reservado a JSONL válido.
      */
     private void drainStandardError() {
 
@@ -798,12 +787,15 @@ final class SiwaMiniRvProtocolClient
         } catch (IOException ignored) {
 
             /*
-             * The native process may close stderr
-             * during normal shutdown.
+             * El proceso nativo puede cerrar stderr durante una
+             * terminación normal.
              */
         }
     }
 
+    /**
+     * Convierte una respuesta de error del protocolo en una excepción SIWA.
+     */
     private SiwaExecutionException protocolError(
             JsonObject response) {
 
@@ -845,6 +837,9 @@ final class SiwaMiniRvProtocolClient
                         + stderrSuffix());
     }
 
+    /**
+     * Construye una excepción para una respuesta que viola el contrato JSONL.
+     */
     private SiwaExecutionException malformedResponse(
             String detail) {
 
@@ -958,7 +953,7 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Validates one capability returned by hello.
+     * Valida una capacidad reportada por la respuesta {@code hello}.
      */
     private static void requireCapability(
             JsonObject capabilities,
@@ -997,8 +992,7 @@ final class SiwaMiniRvProtocolClient
     }
 
     /**
-     * Immutable result of the native hello
-     * handshake.
+     * Resultado inmutable del saludo inicial con el proceso nativo.
      */
     record HelloInfo(
             String protocol,

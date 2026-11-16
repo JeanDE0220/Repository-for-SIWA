@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.differential;
 
@@ -17,21 +17,34 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * Validates whether a VCS architectural result belongs to
- * the same executable and requested execution point as the
- * selected SIWA MiniRV snapshot.
+ * Valida que un resultado arquitectónico de VCS corresponda al mismo
+ * ejecutable y al mismo punto de ejecución solicitado a partir del snapshot
+ * seleccionado de SIWA MiniRV.
  *
- * Legacy results without comparisonTarget remain usable,
- * but their comparison contract is reported as unavailable.
+ * <p>El contrato comprueba la identidad de los artefactos, el identificador
+ * de la ejecución MiniRV de origen, la condición de parada, el PC objetivo y
+ * la política declarada por VCS. Los resultados heredados que no contienen
+ * {@code comparisonTarget} siguen siendo utilizables, pero el contrato se
+ * reporta como {@code NOT_COMPARABLE}.
  */
 public final class SiwaComparisonContractValidator {
 
+    /** Analizador JSON utilizado para leer los documentos del contrato. */
     private static final Gson GSON =
             new Gson();
 
     private SiwaComparisonContractValidator() {
     }
 
+    /**
+     * Valida la correspondencia contractual entre un resultado MiniRV y un
+     * resultado VCS.
+     *
+     * @param miniRvFile archivo JSON de SIWA MiniRV
+     * @param vcsFile archivo JSON de VCS
+     * @return resultado detallado de la validación
+     * @throws IOException si alguno de los documentos no puede leerse
+     */
     public static ValidationResult validate(
             Path miniRvFile,
             Path vcsFile)
@@ -186,6 +199,10 @@ public final class SiwaComparisonContractValidator {
                         entries));
     }
 
+    /**
+     * Comprueba que ambos resultados identifiquen los mismos artefactos
+     * ejecutables.
+     */
     private static void validateArtifactIdentity(
             JsonObject miniRv,
             JsonObject vcs,
@@ -239,6 +256,9 @@ public final class SiwaComparisonContractValidator {
                 "The VCS result does not belong to the same binary image.");
     }
 
+    /**
+     * Verifica la política de comparación declarada por el resultado VCS.
+     */
     private static void validatePolicy(
             JsonObject vcs,
             List<ValidationEntry> entries,
@@ -302,6 +322,9 @@ public final class SiwaComparisonContractValidator {
                 "lastInstruction must remain auxiliary in the capture contract.");
     }
 
+    /**
+     * Compara un valor textual obligatorio y registra el resultado.
+     */
     private static void compareRequiredText(
             List<ValidationEntry> entries,
             boolean[] invalid,
@@ -358,6 +381,9 @@ public final class SiwaComparisonContractValidator {
                         mismatchNote));
     }
 
+    /**
+     * Compara un hash obligatorio después de normalizar su representación.
+     */
     private static void compareRequiredHash(
             List<ValidationEntry> entries,
             boolean[] invalid,
@@ -414,6 +440,10 @@ public final class SiwaComparisonContractValidator {
                         mismatchNote));
     }
 
+    /**
+     * Compara una condición de parada obligatoria ignorando diferencias de
+     * mayúsculas y minúsculas.
+     */
     private static void compareRequiredStopReason(
             List<ValidationEntry> entries,
             boolean[] invalid,
@@ -470,6 +500,9 @@ public final class SiwaComparisonContractValidator {
                         mismatchNote));
     }
 
+    /**
+     * Compara un valor hexadecimal obligatorio normalizado a 32 bits.
+     */
     private static void compareRequiredHex(
             List<ValidationEntry> entries,
             boolean[] invalid,
@@ -526,6 +559,10 @@ public final class SiwaComparisonContractValidator {
                         mismatchNote));
     }
 
+    /**
+     * Compara un valor hexadecimal opcional; la ausencia en cualquiera de
+     * los lados se reporta como {@code NOT_COMPARABLE}.
+     */
     private static void compareOptionalHex(
             List<ValidationEntry> entries,
             boolean[] invalid,
@@ -584,6 +621,9 @@ public final class SiwaComparisonContractValidator {
                         mismatchNote));
     }
 
+    /**
+     * Compara un valor booleano obligatorio del contrato.
+     */
     private static void compareRequiredBoolean(
             List<ValidationEntry> entries,
             boolean[] invalid,
@@ -635,6 +675,9 @@ public final class SiwaComparisonContractValidator {
                         mismatchNote));
     }
 
+    /**
+     * Registra como discrepancia un campo obligatorio ausente.
+     */
     private static void addRequiredMissing(
             List<ValidationEntry> entries,
             boolean[] invalid,
@@ -655,6 +698,11 @@ public final class SiwaComparisonContractValidator {
                         note));
     }
 
+    /**
+     * Lee un archivo JSON obligatorio y devuelve su objeto raíz.
+     *
+     * @throws IOException si el archivo no existe, está vacío o es inválido
+     */
     private static JsonObject readObject(
             Path file)
             throws IOException {
@@ -699,6 +747,9 @@ public final class SiwaComparisonContractValidator {
         }
     }
 
+    /**
+     * Obtiene una propiedad de tipo objeto JSON cuando está disponible.
+     */
     private static JsonObject object(
             JsonObject root,
             String property) {
@@ -725,6 +776,9 @@ public final class SiwaComparisonContractValidator {
         return element.getAsJsonObject();
     }
 
+    /**
+     * Obtiene y normaliza una propiedad textual opcional.
+     */
     private static String string(
             JsonObject root,
             String property) {
@@ -764,6 +818,9 @@ public final class SiwaComparisonContractValidator {
         }
     }
 
+    /**
+     * Obtiene una propiedad booleana opcional.
+     */
     private static Boolean bool(
             JsonObject root,
             String property) {
@@ -796,6 +853,9 @@ public final class SiwaComparisonContractValidator {
         }
     }
 
+    /**
+     * Normaliza texto obligatorio u opcional para las comparaciones.
+     */
     private static String normalizeText(
             String value) {
 
@@ -808,6 +868,9 @@ public final class SiwaComparisonContractValidator {
         return value.trim();
     }
 
+    /**
+     * Normaliza hashes a minúsculas para compararlos de forma consistente.
+     */
     private static String normalizeHash(
             String value) {
 
@@ -823,6 +886,9 @@ public final class SiwaComparisonContractValidator {
                         Locale.ROOT);
     }
 
+    /**
+     * Normaliza la condición de parada a mayúsculas.
+     */
     private static String normalizeStopReason(
             String value) {
 
@@ -838,6 +904,10 @@ public final class SiwaComparisonContractValidator {
                         Locale.ROOT);
     }
 
+    /**
+     * Convierte una representación hexadecimal a la forma canónica de
+     * 32 bits {@code 0xXXXXXXXX}.
+     */
     private static String normalizeHex32(
             String value) {
 
@@ -885,6 +955,9 @@ public final class SiwaComparisonContractValidator {
         }
     }
 
+    /**
+     * Representa valores ausentes mediante el texto {@code UNKNOWN}.
+     */
     private static String value(
             String value) {
 
@@ -894,6 +967,7 @@ public final class SiwaComparisonContractValidator {
                         : value;
     }
 
+    /** Estados posibles para cada validación del contrato. */
     public enum ValidationStatus {
 
         MATCH,
@@ -903,6 +977,9 @@ public final class SiwaComparisonContractValidator {
         NOT_COMPARABLE
     }
 
+    /**
+     * Resultado de comparar un campo individual del contrato.
+     */
     public record ValidationEntry(
             String field,
             ValidationStatus status,
@@ -911,6 +988,9 @@ public final class SiwaComparisonContractValidator {
             String note) {
     }
 
+    /**
+     * Resultado global de validar el contrato MiniRV-VCS.
+     */
     public record ValidationResult(
             ValidationStatus status,
             boolean legacyMode,

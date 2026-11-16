@@ -1,8 +1,10 @@
-/*Creat by: Jean Paul Dobrosky Espinoza*/
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.model;
 
-/* Represents an instruction supported by the SIWA architecture */
+/**
+ * Representa una instrucción soportada por la arquitectura SIWA.
+ */
 public class SiwaInstruction {
 
     private final String name;

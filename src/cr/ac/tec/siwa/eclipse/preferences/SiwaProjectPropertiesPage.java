@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.preferences;
 
@@ -45,33 +45,37 @@ import cr.ac.tec.siwa.eclipse.toolchain.SiwaToolchainDetector.DetectionResult;
 import cr.ac.tec.siwa.eclipse.toolchain.SiwaToolchainStore;
 
 /**
- * Project Properties page for SIWA projects.
+ * Página de propiedades de los proyectos SIWA.
  *
- * Stage 20.4:
+ * Permite seleccionar entre la detección automática de GCC mediante PATH
+ * y un ejecutable RISC-V GCC elegido manualmente.
  *
- * Allows the user to choose between automatic
- * PATH-based GCC detection and a manually selected
- * RISC-V GCC executable.
- *
- * Configuration is persisted through
- * SiwaToolchainStore.
+ * La configuración se conserva mediante SiwaToolchainStore.
  */
 public final class SiwaProjectPropertiesPage
         extends PropertyPage {
 
     // =========================================================
-    // PROJECT
+    // PROYECTO
     // =========================================================
 
+    /**
+     * Etiquetas que muestran el estado general del proyecto SIWA:
+     * nombre, soporte SIWA, integración CDT y constructor instalado.
+     */
     private Label projectNameValue;
     private Label siwaSupportValue;
     private Label cdtSupportValue;
     private Label builderValue;
 
     // =========================================================
-    // ARCHITECTURE
+    // ARQUITECTURA
     // =========================================================
 
+    /**
+     * Etiquetas que resumen los elementos cargados desde la arquitectura:
+     * regiones de memoria, CSR, instrucciones, funciones y bibliotecas.
+     */
     private Label memoryRegionsValue;
     private Label csrValue;
     private Label instructionsValue;
@@ -79,27 +83,41 @@ public final class SiwaProjectPropertiesPage
     private Label librariesValue;
 
     // =========================================================
-    // BREAKPOINTS
+    // PUNTOS DE INTERRUPCIÓN
     // =========================================================
 
+    /**
+     * Muestra la cantidad de puntos de interrupción SIWA definidos
+     * actualmente para el proyecto.
+     */
     private Label breakpointsValue;
 
     // =========================================================
-    // TOOLCHAIN CONTROLS
+    // CONTROLES DE LA CADENA DE HERRAMIENTAS
     // =========================================================
 
+    /**
+     * Controles principales de configuración del compilador.
+     *
+     * automaticButton/manualButton seleccionan el modo; compilerPathText
+     * conserva la ruta visible y browseButton permite elegir el ejecutable.
+     */
     private Button automaticButton;
     private Button manualButton;
 
     private Text compilerPathText;
     private Button browseButton;
 
+    /**
+     * Etiquetas de diagnóstico de la cadena de herramientas:
+     * disponibilidad, versión detectada y detalle del estado.
+     */
     private Label gccStatusValue;
     private Label gccVersionValue;
     private Label gccDetailsValue;
 
     // =========================================================
-    // PAGE CREATION
+    // CREACIÓN DE LA PÁGINA
     // =========================================================
 
     @Override
@@ -144,7 +162,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // HEADER
+    // ENCABEZADO
     // =========================================================
 
     private void createHeader(
@@ -176,7 +194,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // PROJECT
+    // PROYECTO
     // =========================================================
 
     private void createProjectGroup(
@@ -210,7 +228,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // ARCHITECTURE
+    // ARQUITECTURA
     // =========================================================
 
     private void createArchitectureGroup(
@@ -249,7 +267,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // BREAKPOINTS
+    // PUNTOS DE INTERRUPCIÓN
     // =========================================================
 
     private void createBreakpointGroup(
@@ -268,7 +286,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // TOOLCHAIN
+    // CADENA DE HERRAMIENTAS
     // =========================================================
 
     private void createToolchainGroup(
@@ -281,7 +299,7 @@ public final class SiwaProjectPropertiesPage
                         3);
 
         /*
-         * Selection mode
+         * Modo de selección
          */
         Label modeLabel =
                 new Label(
@@ -331,7 +349,7 @@ public final class SiwaProjectPropertiesPage
                 "Manual");
 
         /*
-         * Compiler path
+         * Ruta del compilador
          */
         Label executableLabel =
                 new Label(
@@ -362,7 +380,7 @@ public final class SiwaProjectPropertiesPage
                 "Browse...");
 
         /*
-         * Status
+         * Estado
          */
         Label statusLabel =
                 new Label(
@@ -394,7 +412,7 @@ public final class SiwaProjectPropertiesPage
                 statusData);
 
         /*
-         * Version
+         * Versión
          */
         Label versionLabel =
                 new Label(
@@ -426,7 +444,7 @@ public final class SiwaProjectPropertiesPage
                 versionData);
 
         /*
-         * Details
+         * Detalles
          */
         Label detailsLabel =
                 new Label(
@@ -458,7 +476,7 @@ public final class SiwaProjectPropertiesPage
                 detailsData);
 
         /*
-         * Events
+         * Eventos
          */
         automaticButton.addListener(
                 SWT.Selection,
@@ -499,12 +517,12 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // LOAD
+    // CARGA
     // =========================================================
 
     /**
-     * Loads all current project information and
-     * persisted toolchain configuration.
+     * Carga la información actual del proyecto y la configuración
+     * persistida de la cadena de herramientas.
      */
     private void loadValues() {
 
@@ -530,7 +548,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // PROJECT VALUES
+    // VALORES DEL PROYECTO
     // =========================================================
 
     private void refreshProjectValues(
@@ -585,7 +603,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // ARCHITECTURE VALUES
+    // VALORES DE LA ARQUITECTURA
     // =========================================================
 
     private void refreshArchitectureValues() {
@@ -646,7 +664,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // LOAD TOOLCHAIN
+    // CARGA DE LA CADENA DE HERRAMIENTAS
     // =========================================================
 
     private void loadToolchainConfiguration(
@@ -736,7 +754,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // MODE
+    // MODO
     // =========================================================
 
     private void updateToolchainMode() {
@@ -752,8 +770,8 @@ public final class SiwaProjectPropertiesPage
                 manual);
 
         /*
-         * Automatic mode always reflects the
-         * executable currently found through PATH.
+         * En modo automático se muestra siempre el ejecutable
+         * detectado actualmente mediante PATH.
          */
         if (!manual) {
 
@@ -778,7 +796,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // BROWSE
+    // SELECCIÓN DE ARCHIVO
     // =========================================================
 
     private void browseCompiler() {
@@ -823,7 +841,7 @@ public final class SiwaProjectPropertiesPage
 
             } catch (InvalidPathException exception) {
 
-                // Ignore invalid current text.
+                // Ignorar el texto actual cuando no representa una ruta válida.
             }
         }
 
@@ -841,7 +859,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // STATUS
+    // ESTADO
     // =========================================================
 
     private void refreshToolchainStatus() {
@@ -856,9 +874,8 @@ public final class SiwaProjectPropertiesPage
                             .detect();
 
             /*
-             * Automatic mode remains a valid setting
-             * even when the current machine does not
-             * have GCC installed.
+             * El modo automático continúa siendo una configuración válida
+             * aunque GCC no esté instalado actualmente en el equipo.
              */
             setErrorMessage(
                     null);
@@ -958,13 +975,13 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // SAVE
+    // GUARDADO
     // =========================================================
 
     /**
-     * Saves the current UI configuration.
+     * Guarda la configuración actual definida en la interfaz.
      *
-     * @return true when configuration was saved
+     * @return {@code true} cuando la configuración se guardó correctamente
      */
     private boolean saveConfiguration() {
 
@@ -1067,11 +1084,11 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // APPLY / OK / DEFAULTS
+    // APLICAR / ACEPTAR / VALORES PREDETERMINADOS
     // =========================================================
 
     /**
-     * Called by Apply and Close.
+     * Invocado al aplicar los cambios y cerrar la página.
      */
     @Override
     public boolean performOk() {
@@ -1080,7 +1097,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     /**
-     * Called by Apply.
+     * Invocado al aplicar los cambios sin cerrar la página.
      */
     @Override
     protected void performApply() {
@@ -1089,11 +1106,10 @@ public final class SiwaProjectPropertiesPage
     }
 
     /**
-     * Restore Defaults selects automatic
-     * PATH-based toolchain detection.
+     * Restaura como valor predeterminado la detección automática
+     * de la cadena de herramientas mediante PATH.
      *
-     * The change is persisted only after
-     * Apply or Apply and Close.
+     * El cambio solo se persiste después de aplicar la configuración.
      */
     @Override
     protected void performDefaults() {
@@ -1110,7 +1126,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // UI HELPERS
+    // UTILIDADES DE INTERFAZ
     // =========================================================
 
     private Group createGroup(
@@ -1172,7 +1188,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // BUILDER
+    // CONSTRUCTOR
     // =========================================================
 
     private boolean hasSiwaBuilder(
@@ -1193,7 +1209,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // PROJECT RESOLUTION
+    // RESOLUCIÓN DEL PROYECTO
     // =========================================================
 
     private IProject getSelectedProject() {
@@ -1216,7 +1232,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // FALLBACK
+    // VALOR ALTERNATIVO
     // =========================================================
 
     private void setUnavailableValues() {
@@ -1279,7 +1295,7 @@ public final class SiwaProjectPropertiesPage
     }
 
     // =========================================================
-    // LAYOUT
+    // DISTRIBUCIÓN
     // =========================================================
 
     private void layoutPage() {

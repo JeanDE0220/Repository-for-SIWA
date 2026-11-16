@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.breakpoints;
 
@@ -25,55 +25,92 @@ import cr.ac.tec.siwa.eclipse.breakpoints
         .SiwaBreakpoint.ResolutionStatus;
 
 /**
- * Manages persistent SIWA logical breakpoint /
- * test-point markers.
+ * Administra los marcadores persistentes utilizados para representar
+ * breakpoints lógicos o puntos de prueba de SIWA.
  *
- * Stage 20.13-D adds DWARF/ELF resolution metadata
- * without changing marker identity or source-level
- * breakpoint semantics.
+ * <p>Además del archivo, la línea y el estado de habilitación, cada
+ * marcador puede almacenar metadatos de resolución ELF/DWARF sin
+ * alterar la identidad del breakpoint ni su semántica a nivel de
+ * código fuente.
+ *
+ * <p>Esta clase concentra las operaciones de creación, eliminación,
+ * habilitación, consulta, persistencia y reconstrucción de los
+ * breakpoints lógicos almacenados mediante marcadores de Eclipse.
  */
 public final class SiwaBreakpointManager {
 
     /**
-     * Existing marker ID.
+     * Identificador persistente del marcador Eclipse utilizado por SIWA.
      *
-     * MUST NOT be changed because existing Eclipse
-     * marker persistence depends on this identifier.
+     * <p>No debe modificarse porque la persistencia de marcadores
+     * existentes depende directamente de este valor.
      */
     public static final String MARKER_ID =
             "cr.ac.tec.siwa.eclipse.siwaBreakpoint";
 
+    /**
+     * Atributo persistente que indica si el breakpoint está habilitado.
+     */
     public static final String ATTR_ENABLED =
             "cr.ac.tec.siwa.eclipse.breakpoint.enabled";
 
     // =========================================================
-    // STAGE 20.13-D
-    // DWARF ATTRIBUTES
+    // ATRIBUTOS DWARF
     // =========================================================
 
+    /**
+     * Atributo persistente con el estado de resolución DWARF.
+     */
     public static final String ATTR_DWARF_STATUS =
             "cr.ac.tec.siwa.eclipse.breakpoint.dwarfStatus";
 
+    /**
+     * Atributo persistente con las direcciones PC resueltas.
+     */
     public static final String ATTR_DWARF_PCS =
             "cr.ac.tec.siwa.eclipse.breakpoint.dwarfPcs";
 
+    /**
+     * Atributo persistente con la cantidad de direcciones PC resueltas.
+     */
     public static final String ATTR_DWARF_PC_COUNT =
             "cr.ac.tec.siwa.eclipse.breakpoint.dwarfPcCount";
 
+    /**
+     * Atributo persistente con la ruta del ELF utilizado
+     * durante la resolución.
+     */
     public static final String ATTR_DWARF_ELF =
             "cr.ac.tec.siwa.eclipse.breakpoint.dwarfElf";
 
+    /**
+     * Atributo persistente con el mensaje asociado con la resolución.
+     */
     public static final String ATTR_DWARF_MESSAGE =
             "cr.ac.tec.siwa.eclipse.breakpoint.dwarfMessage";
 
+    /**
+     * Impide crear instancias del administrador.
+     */
     private SiwaBreakpointManager() {
-        // Utility class.
+        // Clase de utilidad.
     }
 
     // =========================================================
-    // ADD
+    // AGREGAR
     // =========================================================
 
+    /**
+     * Crea o reactiva un breakpoint lógico en una línea fuente.
+     *
+     * <p>Si ya existe un marcador para el mismo archivo y línea,
+     * no se crea un duplicado; el marcador existente se habilita.
+     *
+     * @param file archivo fuente
+     * @param lineNumber número de línea
+     * @return modelo del breakpoint persistido
+     * @throws CoreException si la ubicación no es válida o no puede persistirse
+     */
     public static SiwaBreakpoint addBreakpoint(
             IFile file,
             int lineNumber)
@@ -89,8 +126,8 @@ public final class SiwaBreakpointManager {
                         lineNumber);
 
         /*
-         * Same file + same line represents the same
-         * logical point.
+         * El mismo archivo y la misma línea representan
+         * el mismo punto lógico.
          */
         if (existing != null) {
 
@@ -115,8 +152,8 @@ public final class SiwaBreakpointManager {
                 true);
 
         /*
-         * A newly created breakpoint has not yet been
-         * associated with the current ELF.
+         * Un breakpoint recién creado todavía no está
+         * asociado con el ELF actual.
          */
         initializeResolutionAttributes(
                 marker);
@@ -133,9 +170,15 @@ public final class SiwaBreakpointManager {
     }
 
     // =========================================================
-    // REMOVE
+    // ELIMINAR
     // =========================================================
 
+    /**
+     * Elimina el marcador asociado con un breakpoint lógico.
+     *
+     * @param breakpoint breakpoint que se desea eliminar
+     * @throws CoreException si Eclipse no puede eliminar el marcador
+     */
     public static void removeBreakpoint(
             SiwaBreakpoint breakpoint)
             throws CoreException {
@@ -150,6 +193,13 @@ public final class SiwaBreakpointManager {
                 breakpoint.getLineNumber());
     }
 
+    /**
+     * Elimina el breakpoint correspondiente a un archivo y línea.
+     *
+     * @param file archivo fuente
+     * @param lineNumber número de línea
+     * @throws CoreException si Eclipse no puede consultar o eliminar el marcador
+     */
     public static void removeBreakpoint(
             IFile file,
             int lineNumber)
@@ -168,9 +218,16 @@ public final class SiwaBreakpointManager {
     }
 
     // =========================================================
-    // ENABLE / DISABLE
+    // HABILITAR / DESHABILITAR
     // =========================================================
 
+    /**
+     * Modifica el estado de habilitación de un breakpoint persistente.
+     *
+     * @param breakpoint breakpoint que se desea modificar
+     * @param enabled nuevo estado
+     * @throws CoreException si el marcador no existe o no puede actualizarse
+     */
     public static void setEnabled(
             SiwaBreakpoint breakpoint,
             boolean enabled)
@@ -202,6 +259,12 @@ public final class SiwaBreakpointManager {
                 enabled);
     }
 
+    /**
+     * Invierte el estado actual de habilitación de un breakpoint.
+     *
+     * @param breakpoint breakpoint que se desea alternar
+     * @throws CoreException si el marcador no puede actualizarse
+     */
     public static void toggleBreakpoint(
             SiwaBreakpoint breakpoint)
             throws CoreException {
@@ -216,6 +279,14 @@ public final class SiwaBreakpointManager {
                 !breakpoint.isEnabled());
     }
 
+    /**
+     * Actualiza el atributo persistente de habilitación del marcador
+     * y su mensaje descriptivo.
+     *
+     * @param marker marcador Eclipse
+     * @param enabled nuevo estado
+     * @throws CoreException si no puede actualizarse el marcador
+     */
     private static void setMarkerEnabled(
             IMarker marker,
             boolean enabled)
@@ -246,9 +317,19 @@ public final class SiwaBreakpointManager {
     }
 
     // =========================================================
-    // QUERY
+    // CONSULTA
     // =========================================================
 
+    /**
+     * Obtiene los breakpoints persistentes de un proyecto SIWA.
+     *
+     * <p>Los resultados se ordenan primero por la ruta relativa
+     * del archivo y posteriormente por número de línea.
+     *
+     * @param project proyecto consultado
+     * @return lista ordenada de breakpoints
+     * @throws CoreException si no pueden consultarse los marcadores
+     */
     public static List<SiwaBreakpoint> getBreakpoints(
             IProject project)
             throws CoreException {
@@ -304,6 +385,14 @@ public final class SiwaBreakpointManager {
         return result;
     }
 
+    /**
+     * Determina si existe un breakpoint en una ubicación concreta.
+     *
+     * @param file archivo fuente
+     * @param lineNumber número de línea
+     * @return {@code true} si existe un marcador correspondiente
+     * @throws CoreException si Eclipse no puede consultar los marcadores
+     */
     public static boolean hasBreakpoint(
             IFile file,
             int lineNumber)
@@ -314,6 +403,12 @@ public final class SiwaBreakpointManager {
                 lineNumber) != null;
     }
 
+    /**
+     * Elimina todos los breakpoints persistentes de un proyecto.
+     *
+     * @param project proyecto cuyos puntos deben eliminarse
+     * @throws CoreException si Eclipse no puede eliminar los marcadores
+     */
     public static void clearBreakpoints(
             IProject project)
             throws CoreException {
@@ -331,10 +426,12 @@ public final class SiwaBreakpointManager {
     }
 
     /**
-     * Returns every persistent marker belonging to
-     * the selected project.
+     * Obtiene todos los marcadores persistentes pertenecientes
+     * al proyecto seleccionado.
      *
-     * Used by Stage 20.13-D.
+     * @param project proyecto cuyos marcadores se desean consultar
+     * @return arreglo con los marcadores de breakpoint encontrados
+     * @throws CoreException si Eclipse no puede consultar los recursos
      */
     public static IMarker[] getBreakpointMarkers(
             IProject project)
@@ -353,12 +450,18 @@ public final class SiwaBreakpointManager {
     }
 
     // =========================================================
-    // STAGE 20.13-D
-    // RESOLUTION METADATA
+    // METADATOS DE RESOLUCIÓN
     // =========================================================
 
     /**
-     * Persists one ELF/DWARF resolution result.
+     * Persiste el resultado de resolución ELF/DWARF de un marcador.
+     *
+     * @param marker marcador que se actualizará
+     * @param status estado de resolución
+     * @param addresses direcciones PC asociadas
+     * @param elfPath ruta del ELF utilizado
+     * @param message mensaje descriptivo del resultado
+     * @throws CoreException si Eclipse no puede actualizar el marcador
      */
     public static void setResolution(
             IMarker marker,
@@ -411,12 +514,15 @@ public final class SiwaBreakpointManager {
     }
 
     /**
-     * Invalidates every previous PC resolution for
-     * one project.
+     * Invalida todas las resoluciones PC previas de un proyecto.
      *
-     * This is important before rebuilding because PC
-     * addresses from an older ELF must not be shown
-     * as if they belonged to a new build.
+     * <p>Debe ejecutarse cuando corresponde descartar direcciones
+     * asociadas con un ELF anterior, evitando mostrarlas como si
+     * pertenecieran a una construcción nueva.
+     *
+     * @param project proyecto cuyos resultados deben invalidarse
+     * @param message mensaje que describe la invalidación
+     * @throws CoreException si no pueden actualizarse los marcadores
      */
     public static void clearResolutions(
             IProject project,
@@ -442,9 +548,17 @@ public final class SiwaBreakpointManager {
     }
 
     // =========================================================
-    // MARKER RESOLUTION
+    // RESOLUCIÓN DE MARCADORES
     // =========================================================
 
+    /**
+     * Busca el marcador correspondiente a un archivo y línea.
+     *
+     * @param file archivo fuente
+     * @param lineNumber número de línea
+     * @return marcador encontrado o {@code null}
+     * @throws CoreException si Eclipse no puede consultar los marcadores
+     */
     private static IMarker findMarker(
             IFile file,
             int lineNumber)
@@ -480,8 +594,12 @@ public final class SiwaBreakpointManager {
     }
 
     /**
-     * Converts the persistent Eclipse marker into the
-     * complete logical breakpoint model.
+     * Convierte un marcador persistente de Eclipse al modelo completo
+     * {@link SiwaBreakpoint}.
+     *
+     * @param marker marcador que contiene los atributos persistidos
+     * @return modelo lógico reconstruido
+     * @throws CoreException si los atributos no pueden leerse
      */
     private static SiwaBreakpoint toBreakpoint(
             IMarker marker)
@@ -544,9 +662,15 @@ public final class SiwaBreakpointManager {
     }
 
     // =========================================================
-    // INITIALIZATION
+    // INICIALIZACIÓN
     // =========================================================
 
+    /**
+     * Inicializa los atributos de resolución de un marcador nuevo.
+     *
+     * @param marker marcador recién creado
+     * @throws CoreException si no puede actualizarse
+     */
     private static void initializeResolutionAttributes(
             IMarker marker)
             throws CoreException {
@@ -561,9 +685,16 @@ public final class SiwaBreakpointManager {
     }
 
     // =========================================================
-    // PARSING
+    // CONVERSIÓN DE DATOS
     // =========================================================
 
+    /**
+     * Convierte la representación persistida del estado DWARF
+     * al valor correspondiente del enumerado.
+     *
+     * @param value valor almacenado
+     * @return estado reconocido o NOT_RESOLVED
+     */
     private static ResolutionStatus
             parseResolutionStatus(
                     String value) {
@@ -585,6 +716,13 @@ public final class SiwaBreakpointManager {
         }
     }
 
+    /**
+     * Convierte la representación persistida de las direcciones
+     * en una lista de valores numéricos.
+     *
+     * @param value direcciones separadas por coma
+     * @return lista inmutable de direcciones válidas
+     */
     private static List<Long> parseAddresses(
             String value) {
 
@@ -616,6 +754,12 @@ public final class SiwaBreakpointManager {
                 addresses);
     }
 
+    /**
+     * Convierte una dirección hexadecimal en un valor numérico.
+     *
+     * @param text dirección hexadecimal
+     * @return dirección convertida o {@code null} si no es válida
+     */
     private static Long parseAddress(
             String text) {
 
@@ -650,6 +794,13 @@ public final class SiwaBreakpointManager {
         }
     }
 
+    /**
+     * Convierte una lista de direcciones PC al formato
+     * utilizado por los atributos del marcador.
+     *
+     * @param addresses direcciones que se desean persistir
+     * @return direcciones hexadecimales separadas por coma
+     */
     private static String formatAddressesForMarker(
             List<Long> addresses) {
 
@@ -680,9 +831,16 @@ public final class SiwaBreakpointManager {
     }
 
     // =========================================================
-    // VALIDATION
+    // VALIDACIÓN
     // =========================================================
 
+    /**
+     * Valida que una ubicación pueda utilizarse como breakpoint lógico.
+     *
+     * @param file archivo fuente
+     * @param lineNumber número de línea
+     * @throws CoreException si la ubicación no cumple las condiciones
+     */
     private static void validateLocation(
             IFile file,
             int lineNumber)
@@ -730,6 +888,13 @@ public final class SiwaBreakpointManager {
         }
     }
 
+    /**
+     * Determina si un archivo pertenece a un tipo fuente
+     * admitido para breakpoints lógicos.
+     *
+     * @param file archivo que se desea comprobar
+     * @return {@code true} para fuentes C o Assembly
+     */
     private static boolean isSupportedSourceFile(
             IFile file) {
 
@@ -747,6 +912,13 @@ public final class SiwaBreakpointManager {
                         "s");
     }
 
+    /**
+     * Cuenta las líneas presentes en un archivo fuente.
+     *
+     * @param file archivo que se desea leer
+     * @return cantidad de líneas
+     * @throws CoreException si el archivo no puede leerse
+     */
     private static int countLines(
             IFile file)
             throws CoreException {
@@ -785,9 +957,17 @@ public final class SiwaBreakpointManager {
     }
 
     // =========================================================
-    // MARKER MESSAGE
+    // MENSAJE DEL MARCADOR
     // =========================================================
 
+    /**
+     * Construye el mensaje descriptivo almacenado en el marcador.
+     *
+     * @param file archivo asociado
+     * @param lineNumber número de línea
+     * @param enabled estado de habilitación
+     * @return mensaje persistente del breakpoint
+     */
     private static String createMessage(
             IFile file,
             int lineNumber,

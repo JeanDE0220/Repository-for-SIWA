@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.completion;
 
@@ -47,45 +47,50 @@ import cr.ac.tec.siwa.eclipse.model.SiwaLibrary;
 import cr.ac.tec.siwa.eclipse.validation.SiwaUnsupportedElementType;
 
 /**
- * Provides context-aware SIWA completion proposals
- * to the Eclipse CDT editor.
+ * Proporciona propuestas de autocompletado SIWA sensibles al contexto
+ * dentro del editor CDT de Eclipse.
  *
- * Completion depends on the current source context:
+ * <p>Las sugerencias ofrecidas dependen del lugar donde se invoque
+ * Content Assist:
+ * <ul>
+ *   <li>En código C se proponen funciones compatibles con SIWA.</li>
+ *   <li>En directivas {@code #include "..."} se proponen bibliotecas.</li>
+ *   <li>En Assembly inline o archivos Assembly se proponen
+ *       instrucciones y registros CSR.</li>
+ * </ul>
  *
- * C code:
- *     SIWA functions
+ * <p>La clase combina la configuración base de {@link SiwaArchitecture}
+ * con los elementos de compatibilidad registrados específicamente por
+ * el proyecto mediante {@link SiwaCompatibilityStore}.
  *
- * #include "...":
- *     SIWA libraries
- *
- * Inline assembly / assembly source:
- *     SIWA instructions and CSR
+ * <p>Las propuestas solo se generan para proyectos que poseen la
+ * naturaleza SIWA y se filtran dinámicamente según el prefijo escrito
+ * por el usuario.
  */
 public final class SiwaCompletionProposalComputer
         implements ICompletionProposalComputer {
 
     /**
-     * SIWA project nature.
+     * Identificador de la naturaleza Eclipse utilizada para reconocer
+     * proyectos configurados con soporte SIWA.
      */
     private static final String SIWA_NATURE_ID =
             "cr.ac.tec.siwa.eclipse.siwaNature";
 
     /**
-     * Maximum amount of source code inspected
-     * backwards when detecting inline assembly.
+     * Cantidad máxima de caracteres que se inspeccionan hacia atrás
+     * desde el cursor al detectar un bloque de Assembly inline.
      */
     private static final int ASM_LOOKBACK =
             4000;
 
     /**
-     * Detects GCC-style inline assembly blocks.
+     * Patrón utilizado para detectar el inicio de bloques Assembly
+     * inline compatibles con la sintaxis de GCC.
      *
-     * Supported forms:
-     *
-     * asm (
-     * asm volatile (
-     * __asm (
-     * __asm__ volatile (
+     * <p>Se reconocen, entre otras, las formas {@code asm(...)},
+     * {@code asm volatile(...)}, {@code __asm(...)} y
+     * {@code __asm__ volatile(...)}.
      */
     private static final Pattern ASM_PATTERN =
             Pattern.compile(
@@ -94,51 +99,58 @@ public final class SiwaCompletionProposalComputer
                     + "(?:(?:volatile|__volatile__)\\s*)?"
                     + "\\(");
 
+    /**
+     * Último mensaje de error generado durante el cálculo de propuestas.
+     */
     private String errorMessage;
 
     /**
-     * Types of SIWA completion contexts.
+     * Contextos reconocidos por el sistema de autocompletado SIWA.
      */
     private enum SiwaCompletionContext {
 
         /**
-         * Normal C source code.
+         * Código fuente C ordinario.
          */
         C_CODE,
 
         /**
-         * #include "..."
+         * Directiva local {@code #include "..."}.
          */
         LOCAL_INCLUDE,
 
         /**
-         * String belonging to inline assembly.
+         * Cadena perteneciente a un bloque Assembly inline.
          */
         INLINE_ASSEMBLY,
 
         /**
-         * Standalone assembly file.
+         * Archivo Assembly independiente.
          */
         ASSEMBLY_FILE,
 
         /**
-         * No SIWA proposals should be provided.
+         * Contexto donde no deben ofrecerse propuestas SIWA.
          */
         NONE
     }
 
     /**
-     * Public zero-argument constructor required
-     * by CDT.
+     * Constructor público sin argumentos requerido por CDT para crear
+     * el proveedor de propuestas de autocompletado.
      */
     public SiwaCompletionProposalComputer() {
-        // Required by Eclipse.
+        // Requerido por Eclipse.
     }
 
     // =========================================================
-    // CONTENT ASSIST SESSION
+    // SESIÓN DE CONTENT ASSIST
     // =========================================================
 
+    /**
+     * Inicia una nueva sesión de Content Assist y limpia cualquier
+     * mensaje de error conservado por una invocación anterior.
+     */
     @Override
     public void sessionStarted() {
 
@@ -146,11 +158,20 @@ public final class SiwaCompletionProposalComputer
     }
 
     // =========================================================
-    // COMPLETION
+    // AUTOCOMPLETADO
     // =========================================================
 
     /**
-     * Computes context-aware SIWA proposals.
+     * Calcula las propuestas de autocompletado SIWA correspondientes
+     * al contexto actual del editor.
+     *
+     * <p>La operación determina el proyecto, valida que utilice SIWA,
+     * identifica el contexto del cursor, calcula el prefijo escrito y
+     * agrega únicamente las categorías de propuestas aplicables.
+     *
+     * @param context contexto de invocación proporcionado por CDT
+     * @param monitor monitor de progreso de Eclipse
+     * @return propuestas de autocompletado disponibles para el contexto
      */
     @Override
     public List<ICompletionProposal>
@@ -162,7 +183,8 @@ public final class SiwaCompletionProposalComputer
                 new ArrayList<>();
 
         /*
-         * SIWA completion requires the CDT editor.
+         * El autocompletado SIWA requiere el contexto
+         * específico del editor CDT.
          */
         if (!(context
                 instanceof ICEditorContentAssistInvocationContext
@@ -172,15 +194,15 @@ public final class SiwaCompletionProposalComputer
         }
 
         /*
-         * Resolve current project.
+         * Resolver el proyecto Eclipse actual.
          */
         IProject project =
                 resolveProject(
                         cContext);
 
         /*
-         * Do not provide SIWA proposals to
-         * unrelated CDT projects.
+         * No ofrecer propuestas SIWA en proyectos CDT
+         * que no tengan habilitada la naturaleza SIWA.
          */
         if (!isSiwaProject(
                 project)) {
@@ -189,7 +211,7 @@ public final class SiwaCompletionProposalComputer
         }
 
         /*
-         * Determine where Content Assist was invoked.
+         * Determinar el contexto donde se invocó Content Assist.
          */
         SiwaCompletionContext siwaContext;
 
@@ -211,8 +233,8 @@ public final class SiwaCompletionProposalComputer
         }
 
         /*
-         * No SIWA suggestions in comments,
-         * normal strings, etc.
+         * No ofrecer sugerencias SIWA en comentarios,
+         * cadenas ordinarias u otros contextos excluidos.
          */
         if (siwaContext
                 == SiwaCompletionContext.NONE) {
@@ -262,7 +284,7 @@ public final class SiwaCompletionProposalComputer
                 SiwaArchitecture.getInstance();
 
         /*
-         * Context-specific proposals.
+         * Agregar propuestas según el contexto detectado.
          */
         switch (siwaContext) {
 
@@ -331,12 +353,18 @@ public final class SiwaCompletionProposalComputer
     }
 
     // =========================================================
-    // CONTEXT DETECTION
+    // DETECCIÓN DEL CONTEXTO
     // =========================================================
 
     /**
-     * Determines what type of SIWA element makes
-     * sense at the current cursor location.
+     * Determina qué tipo de elemento SIWA es válido en la posición
+     * actual del cursor.
+     *
+     * @param context contexto general de Content Assist
+     * @param cContext contexto específico del editor CDT
+     * @return contexto de autocompletado SIWA detectado
+     * @throws BadLocationException si no puede inspeccionarse
+     *         la posición solicitada del documento
      */
     private static SiwaCompletionContext determineContext(
             ContentAssistInvocationContext context,
@@ -344,7 +372,8 @@ public final class SiwaCompletionProposalComputer
             throws BadLocationException {
 
         /*
-         * Standalone .S / .s assembly file.
+         * Los archivos .S y .s se consideran
+         * fuentes Assembly independientes.
          */
         IFile file =
                 resolveFile(
@@ -369,8 +398,8 @@ public final class SiwaCompletionProposalComputer
                 context.getInvocationOffset();
 
         /*
-         * Query the character immediately before
-         * the cursor.
+         * Consultar la partición correspondiente al carácter
+         * inmediatamente anterior al cursor.
          */
         int partitionOffset =
                 Math.max(
@@ -387,10 +416,10 @@ public final class SiwaCompletionProposalComputer
                         true);
 
         /*
-         * Preprocessor context.
+         * Contexto del preprocesador.
          *
-         * Only local #include "..." entries
-         * are handled by SIWA compatibility.
+         * La compatibilidad SIWA solamente interviene
+         * en inclusiones locales con #include "...".
          */
         if (ICPartitions.C_PREPROCESSOR.equals(
                 contentType)) {
@@ -406,11 +435,11 @@ public final class SiwaCompletionProposalComputer
         }
 
         /*
-         * C string.
+         * Cadena de C.
          *
-         * Only strings belonging to an inline
-         * assembly statement receive SIWA
-         * instruction/CSR proposals.
+         * Solo las cadenas pertenecientes a un bloque
+         * Assembly inline reciben propuestas de
+         * instrucciones y CSR de SIWA.
          */
         if (ICPartitions.C_STRING.equals(
                 contentType)) {
@@ -426,7 +455,7 @@ public final class SiwaCompletionProposalComputer
         }
 
         /*
-         * Normal source partition.
+         * Partición ordinaria de código fuente C.
          */
         if (IDocument.DEFAULT_CONTENT_TYPE.equals(
                 contentType)) {
@@ -435,17 +464,22 @@ public final class SiwaCompletionProposalComputer
         }
 
         /*
-         * Comments, character literals and other
-         * partitions do not receive SIWA proposals.
+         * Los comentarios, literales de carácter y demás
+         * particiones no reciben propuestas SIWA.
          */
         return SiwaCompletionContext.NONE;
     }
 
     /**
-     * Checks whether the cursor is currently after
-     * a local include such as:
+     * Comprueba si el cursor se encuentra dentro de una inclusión
+     * local iniciada con comillas dobles.
      *
-     * #include "cust|
+     * <p>Por ejemplo: {@code #include "cust|}.
+     *
+     * @param document documento que se está editando
+     * @param offset posición actual del cursor
+     * @return {@code true} si corresponde a una inclusión local
+     * @throws BadLocationException si no puede leerse la línea actual
      */
     private static boolean isLocalIncludeContext(
             IDocument document,
@@ -462,8 +496,13 @@ public final class SiwaCompletionProposalComputer
     }
 
     /**
-     * Determines whether a C string belongs to an
-     * inline assembly statement.
+     * Determina si una cadena de C pertenece a una expresión
+     * Assembly inline todavía abierta.
+     *
+     * @param document documento que se está editando
+     * @param offset posición actual del cursor
+     * @return {@code true} si la cadena pertenece a Assembly inline
+     * @throws BadLocationException si no puede inspeccionarse el documento
      */
     private static boolean isInlineAssemblyContext(
             IDocument document,
@@ -506,9 +545,8 @@ public final class SiwaCompletionProposalComputer
         }
 
         /*
-         * If the most recent assembly expression
-         * was already closed, this string does not
-         * belong to that assembly statement.
+         * Si la expresión Assembly más reciente ya fue cerrada,
+         * la cadena actual no pertenece a ese bloque.
          */
         String afterOpeningParenthesis =
                 beforeCursor.substring(
@@ -522,12 +560,17 @@ public final class SiwaCompletionProposalComputer
     }
 
     // =========================================================
-    // FUNCTIONS
+    // FUNCIONES
     // =========================================================
 
     /**
-     * Adds functions from the base SIWA
-     * configuration.
+     * Agrega las funciones definidas por la configuración base de SIWA.
+     *
+     * @param architecture arquitectura SIWA cargada
+     * @param proposals lista donde se agregarán las propuestas
+     * @param addedNames nombres ya incorporados para evitar duplicados
+     * @param prefix prefijo escrito por el usuario
+     * @param invocationOffset posición de invocación de Content Assist
      */
     private static void addBaseFunctions(
             SiwaArchitecture architecture,
@@ -562,8 +605,14 @@ public final class SiwaCompletionProposalComputer
     }
 
     /**
-     * Adds functions registered specifically
-     * by the current project.
+     * Agrega funciones registradas como compatibles específicamente
+     * por el proyecto actual.
+     *
+     * @param project proyecto Eclipse consultado
+     * @param proposals lista donde se agregarán las propuestas
+     * @param addedNames nombres ya incorporados para evitar duplicados
+     * @param prefix prefijo escrito por el usuario
+     * @param invocationOffset posición de invocación de Content Assist
      */
     private void addProjectFunctions(
             IProject project,
@@ -620,12 +669,17 @@ public final class SiwaCompletionProposalComputer
     }
 
     // =========================================================
-    // LIBRARIES
+    // BIBLIOTECAS
     // =========================================================
 
     /**
-     * Adds libraries from the base
-     * SIWA configuration.
+     * Agrega las bibliotecas definidas por la configuración base de SIWA.
+     *
+     * @param architecture arquitectura SIWA cargada
+     * @param proposals lista donde se agregarán las propuestas
+     * @param addedNames nombres ya incorporados para evitar duplicados
+     * @param prefix prefijo escrito por el usuario
+     * @param invocationOffset posición de invocación de Content Assist
      */
     private static void addBaseLibraries(
             SiwaArchitecture architecture,
@@ -650,8 +704,14 @@ public final class SiwaCompletionProposalComputer
     }
 
     /**
-     * Adds libraries registered specifically
-     * by the current project.
+     * Agrega bibliotecas registradas como compatibles específicamente
+     * por el proyecto actual.
+     *
+     * @param project proyecto Eclipse consultado
+     * @param proposals lista donde se agregarán las propuestas
+     * @param addedNames nombres ya incorporados para evitar duplicados
+     * @param prefix prefijo escrito por el usuario
+     * @param invocationOffset posición de invocación de Content Assist
      */
     private void addProjectLibraries(
             IProject project,
@@ -698,9 +758,19 @@ public final class SiwaCompletionProposalComputer
     }
 
     // =========================================================
-    // ASSEMBLY INSTRUCTIONS
+    // INSTRUCCIONES ASSEMBLY
     // =========================================================
 
+    /**
+     * Agrega las instrucciones soportadas por la arquitectura SIWA
+     * cuando el contexto actual corresponde a Assembly.
+     *
+     * @param architecture arquitectura SIWA cargada
+     * @param proposals lista donde se agregarán las propuestas
+     * @param addedNames nombres ya incorporados para evitar duplicados
+     * @param prefix prefijo escrito por el usuario
+     * @param invocationOffset posición de invocación de Content Assist
+     */
     private static void addInstructions(
             SiwaArchitecture architecture,
             List<ICompletionProposal> proposals,
@@ -726,6 +796,16 @@ public final class SiwaCompletionProposalComputer
     // CSR
     // =========================================================
 
+    /**
+     * Agrega los registros de control y estado disponibles en la
+     * arquitectura SIWA.
+     *
+     * @param architecture arquitectura SIWA cargada
+     * @param proposals lista donde se agregarán las propuestas
+     * @param addedNames nombres ya incorporados para evitar duplicados
+     * @param prefix prefijo escrito por el usuario
+     * @param invocationOffset posición de invocación de Content Assist
+     */
     private static void addCSRs(
             SiwaArchitecture architecture,
             List<ICompletionProposal> proposals,
@@ -753,12 +833,20 @@ public final class SiwaCompletionProposalComputer
     }
 
     // =========================================================
-    // PROPOSAL CREATION
+    // CREACIÓN DE PROPUESTAS
     // =========================================================
 
     /**
-     * Adds one proposal when its name matches
-     * the current prefix.
+     * Agrega una propuesta cuando su nombre coincide con el prefijo
+     * escrito por el usuario y todavía no fue incorporada.
+     *
+     * @param proposals lista de propuestas
+     * @param addedNames conjunto utilizado para evitar duplicados
+     * @param name texto que se insertará
+     * @param type tipo descriptivo mostrado por Eclipse
+     * @param information información adicional de la propuesta
+     * @param prefix prefijo actual
+     * @param invocationOffset posición de invocación
      */
     private static void addProposal(
             List<ICompletionProposal> proposals,
@@ -789,9 +877,9 @@ public final class SiwaCompletionProposalComputer
                         Locale.ROOT);
 
         /*
-         * Dynamic prefix filtering.
+         * Filtrado dinámico por prefijo.
          *
-         * Example:
+         * Ejemplo:
          *
          * e  -> ECALL, EBREAK
          * eb -> EBREAK
@@ -836,18 +924,19 @@ public final class SiwaCompletionProposalComputer
     }
 
     // =========================================================
-    // INCLUDE PREFIX
+    // PREFIJO DE INCLUDE
     // =========================================================
 
     /**
-     * Computes the prefix following the opening
-     * quotation mark of a local include.
+     * Calcula el prefijo escrito después de la comilla inicial
+     * de una inclusión local.
      *
-     * Example:
+     * <p>Por ejemplo, para {@code #include "custom_dr|},
+     * el prefijo obtenido es {@code custom_dr}.
      *
-     * #include "custom_dr|
-     *
-     * prefix = custom_dr
+     * @param context contexto actual de Content Assist
+     * @return prefijo de la biblioteca dentro del include
+     * @throws BadLocationException si no puede obtenerse la línea actual
      */
     private static String computeIncludePrefix(
             ContentAssistInvocationContext context)
@@ -879,12 +968,17 @@ public final class SiwaCompletionProposalComputer
     }
 
     // =========================================================
-    // DOCUMENT UTILITIES
+    // UTILIDADES DEL DOCUMENTO
     // =========================================================
 
     /**
-     * Returns the contents of the current line
-     * from its beginning to the cursor.
+     * Obtiene el contenido de la línea actual desde su inicio
+     * hasta la posición del cursor.
+     *
+     * @param document documento que se está editando
+     * @param offset posición actual del cursor
+     * @return texto comprendido entre el inicio de la línea y el cursor
+     * @throws BadLocationException si la posición no es válida
      */
     private static String getLineBeforeCursor(
             IDocument document,
@@ -931,9 +1025,15 @@ public final class SiwaCompletionProposalComputer
     }
 
     // =========================================================
-    // PROJECT / FILE RESOLUTION
+    // RESOLUCIÓN DE PROYECTO Y ARCHIVO
     // =========================================================
 
+    /**
+     * Obtiene el proyecto Eclipse asociado con el contexto CDT actual.
+     *
+     * @param context contexto específico del editor CDT
+     * @return proyecto Eclipse o {@code null} si no existe uno asociado
+     */
     private static IProject resolveProject(
             ICEditorContentAssistInvocationContext context) {
 
@@ -948,8 +1048,11 @@ public final class SiwaCompletionProposalComputer
     }
 
     /**
-     * Resolves the current CDT translation unit
-     * to an Eclipse workspace file.
+     * Resuelve la unidad de traducción actual de CDT al recurso
+     * {@link IFile} correspondiente dentro del workspace.
+     *
+     * @param context contexto específico del editor CDT
+     * @return archivo actual o {@code null} si no puede resolverse
      */
     private static IFile resolveFile(
             ICEditorContentAssistInvocationContext context) {
@@ -964,6 +1067,13 @@ public final class SiwaCompletionProposalComputer
         return translationUnit.getFile();
     }
 
+    /**
+     * Determina si el recurso actual corresponde a un archivo Assembly
+     * con extensión {@code .s} o {@code .S}.
+     *
+     * @param file archivo que se desea comprobar
+     * @return {@code true} si el archivo es una fuente Assembly
+     */
     private static boolean isAssemblyFile(
             IFile file) {
 
@@ -980,9 +1090,18 @@ public final class SiwaCompletionProposalComputer
     }
 
     // =========================================================
-    // SIWA PROJECT CHECK
+    // COMPROBACIÓN DEL PROYECTO SIWA
     // =========================================================
 
+    /**
+     * Comprueba si un proyecto accesible posee la naturaleza SIWA.
+     *
+     * <p>Si Eclipse produce un error al consultar la naturaleza, el
+     * mensaje queda disponible mediante {@link #getErrorMessage()}.
+     *
+     * @param project proyecto que se desea comprobar
+     * @return {@code true} si el proyecto utiliza la naturaleza SIWA
+     */
     private boolean isSiwaProject(
             IProject project) {
 
@@ -1009,9 +1128,19 @@ public final class SiwaCompletionProposalComputer
     }
 
     // =========================================================
-    // CONTEXT INFORMATION
+    // INFORMACIÓN DE CONTEXTO
     // =========================================================
 
+    /**
+     * Devuelve información de contexto adicional para Content Assist.
+     *
+     * <p>El proveedor SIWA no define información de contexto separada
+     * de sus propuestas, por lo que se devuelve una lista vacía.
+     *
+     * @param context contexto de invocación
+     * @param monitor monitor de progreso
+     * @return lista vacía de información de contexto
+     */
     @Override
     public List<IContextInformation>
             computeContextInformation(
@@ -1021,12 +1150,22 @@ public final class SiwaCompletionProposalComputer
         return Collections.emptyList();
     }
 
+    /**
+     * Obtiene el último mensaje de error producido al calcular
+     * las propuestas de autocompletado.
+     *
+     * @return mensaje de error o {@code null} si no existe uno pendiente
+     */
     @Override
     public String getErrorMessage() {
 
         return errorMessage;
     }
 
+    /**
+     * Finaliza la sesión de Content Assist y descarta cualquier
+     * mensaje de error conservado.
+     */
     @Override
     public void sessionEnded() {
 

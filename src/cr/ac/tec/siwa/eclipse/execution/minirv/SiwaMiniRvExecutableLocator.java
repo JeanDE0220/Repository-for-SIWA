@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.minirv;
 
@@ -16,12 +16,16 @@ import cr.ac.tec.siwa.eclipse.Activator;
 import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionException;
 
 /**
- * Resolves the native SIWA MiniRV executable.
+ * Resuelve la ubicación del ejecutable nativo de SIWA MiniRV.
  *
- * Resolution order:
- * 1) -Dsiwa.minirv.executable=/path/to/siwa-minirv
- * 2) SIWA_MINIRV_EXECUTABLE=/path/to/siwa-minirv
- * 3) native/siwa-minirv/build/siwa-minirv inside the plug-in bundle
+ * <p>El orden de resolución es:
+ * <ol>
+ *   <li>Propiedad JVM {@code -Dsiwa.minirv.executable=/ruta/siwa-minirv}.</li>
+ *   <li>Variable de entorno {@code SIWA_MINIRV_EXECUTABLE}.</li>
+ *   <li>{@code native/siwa-minirv/build/siwa-minirv} dentro del bundle.</li>
+ * </ol>
+ *
+ * <p>La ruta seleccionada se normaliza y se valida como archivo ejecutable.
  */
 public final class SiwaMiniRvExecutableLocator {
 
@@ -37,6 +41,13 @@ public final class SiwaMiniRvExecutableLocator {
     private SiwaMiniRvExecutableLocator() {
     }
 
+    /**
+     * Resuelve el ejecutable siguiendo el orden de prioridad definido por
+     * esta clase.
+     *
+     * @return ruta ejecutable y descripción de su origen
+     * @throws SiwaExecutionException si no puede localizarse un ejecutable válido
+     */
     public static Resolution resolve()
             throws SiwaExecutionException {
 
@@ -105,7 +116,7 @@ public final class SiwaMiniRvExecutableLocator {
         }
 
         /*
-         * Fallback útil durante:
+         * Ruta alternativa utilizada durante la ejecución de desarrollo:
          *
          * Run As
          * -> Eclipse Application
@@ -151,6 +162,10 @@ public final class SiwaMiniRvExecutableLocator {
                         + "=/ruta/absoluta/siwa-minirv.");
     }
 
+    /**
+     * Normaliza una ruta, comprueba que sea un archivo regular y garantiza
+     * que posea permiso de ejecución.
+     */
     private static Resolution validate(
             Path path,
             String source)
@@ -193,6 +208,9 @@ public final class SiwaMiniRvExecutableLocator {
                 source);
     }
 
+    /**
+     * Convierte una URL del bundle en una ruta del sistema de archivos.
+     */
     private static Path toPath(
             URL url)
             throws SiwaExecutionException {
@@ -216,6 +234,9 @@ public final class SiwaMiniRvExecutableLocator {
         }
     }
 
+    /**
+     * Resultado normalizado de resolver el ejecutable MiniRV.
+     */
     public record Resolution(
             Path executable,
             String source) {

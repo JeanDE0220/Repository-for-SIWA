@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.differential;
 
@@ -9,16 +9,24 @@ import org.eclipse.ui.console.MessageConsole;
 import org.eclipse.ui.console.MessageConsoleStream;
 
 /**
- * Eclipse console used for SIWA backend comparisons.
+ * Administra la consola de Eclipse utilizada para mostrar resultados de las
+ * comparaciones diferenciales entre backends SIWA.
  */
 public final class SiwaDifferentialConsole {
 
+    /** Nombre visible de la consola diferencial. */
     private static final String NAME =
             "SIWA Differential";
 
     private SiwaDifferentialConsole() {
     }
 
+    /**
+     * Obtiene la consola diferencial existente o crea una nueva cuando aún
+     * no se encuentra registrada en Eclipse.
+     *
+     * @return consola diferencial de SIWA
+     */
     public static MessageConsole getConsole() {
 
         IConsoleManager manager =
@@ -51,6 +59,11 @@ public final class SiwaDifferentialConsole {
         return console;
     }
 
+    /**
+     * Crea un nuevo flujo de escritura asociado con la consola diferencial.
+     *
+     * @return flujo de salida de la consola
+     */
     public static MessageConsoleStream newStream() {
 
         return getConsole()

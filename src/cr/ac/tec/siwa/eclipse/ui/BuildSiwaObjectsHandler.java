@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.ui;
 
@@ -44,43 +44,61 @@ import cr.ac.tec.siwa.eclipse.toolchain.SiwaGccExecutor.ObjectBuildResult;
 import cr.ac.tec.siwa.eclipse.toolchain.SiwaGccExecutor.ProjectObjectBuildResult;
 
 /**
- * Generates GCC object files for the selected
- * SIWA project.
+ * Genera archivos objeto GCC para las fuentes del proyecto SIWA seleccionado.
  *
- * Stage 20.7:
+ * <p>Cada fuente admitida se compila mediante GCC con {@code -c} y produce
+ * el archivo {@code .o} correspondiente.
  *
- * Each C source file is compiled using GCC -c
- * and produces a corresponding .o file.
+ * <p>La ISA y el ABI utilizados por la compilación se obtienen del perfil
+ * arquitectónico central de SIWA mediante el ejecutor GCC.
  *
- * Example:
+ * <p>Ejemplo:
  *
+ * <pre>
  * main.c -> main.o
- *
- * ISA and ABI flags are intentionally added
- * later during Stage 20.8.
+ * </pre>
  */
 public final class BuildSiwaObjectsHandler
         extends AbstractHandler {
 
+    /**
+     * Formato utilizado para registrar las marcas temporales de inicio
+     * y finalización de la construcción en la consola SIWA GCC.
+     */
     private static final DateTimeFormatter TIME_FORMAT =
             DateTimeFormatter.ofPattern(
                     "yyyy-MM-dd HH:mm:ss");
 
+    /**
+     * Ejecuta la generación de archivos objeto para el proyecto SIWA
+     * seleccionado.
+     *
+     * @param event evento asociado con el comando de Eclipse
+     * @return siempre {@code null}
+     * @throws ExecutionException si no puede inspeccionarse el proyecto
+     */
     @Override
     public Object execute(
             ExecutionEvent event)
             throws ExecutionException {
 
+        /*
+         * Proyecto seleccionado actualmente en Eclipse.
+         */
         IProject project =
                 resolveSelectedProject(
                         event);
 
+        /*
+         * Shell activo utilizado para mostrar mensajes al usuario.
+         */
         Shell shell =
                 HandlerUtil.getActiveShell(
                         event);
 
         /*
-         * A project must be selected.
+         * Debe existir un proyecto seleccionado antes de ejecutar
+         * la construcción de archivos objeto.
          */
         if (project == null) {
 
@@ -93,8 +111,7 @@ public final class BuildSiwaObjectsHandler
         }
 
         /*
-         * The selected project must have
-         * SIWA support enabled.
+         * El proyecto seleccionado debe tener habilitado el soporte SIWA.
          */
         try {
 
@@ -119,13 +136,16 @@ public final class BuildSiwaObjectsHandler
         }
 
         /*
-         * Reuse the SIWA GCC Console implemented
-         * during Stage 20.6.
+         * Reutilizar la consola SIWA GCC para centralizar la salida
+         * de las operaciones del toolchain.
          */
         MessageConsole console =
                 SiwaGccConsole
                         .prepareForRun();
 
+        /*
+         * Flujo utilizado por esta ejecución para escribir en la consola.
+         */
         MessageConsoleStream stream =
                 console
                         .newMessageStream();
@@ -135,8 +155,8 @@ public final class BuildSiwaObjectsHandler
                 project);
 
         /*
-         * GCC execution is performed in an Eclipse Job
-         * so the user interface remains responsive.
+         * La ejecución de GCC se realiza en un Job de Eclipse para
+         * mantener receptiva la interfaz de usuario.
          */
         Job job =
                 new Job(
@@ -148,8 +168,8 @@ public final class BuildSiwaObjectsHandler
                             IProgressMonitor monitor) {
 
                         /*
-                         * The job may be cancelled before
-                         * compilation begins.
+                         * El Job puede cancelarse antes de iniciar
+                         * la compilación.
                          */
                         if (monitor.isCanceled()) {
 
@@ -171,11 +191,8 @@ public final class BuildSiwaObjectsHandler
                         try {
 
                             /*
-                             * Stage 20.7:
-                             *
-                             * Execute the real GCC object
-                             * generation implemented in
-                             * SiwaGccExecutor.
+                             * Ejecutar la generación real de archivos objeto
+                             * implementada en SiwaGccExecutor.
                              */
                             ProjectObjectBuildResult result =
                                     SiwaGccExecutor
@@ -183,20 +200,20 @@ public final class BuildSiwaObjectsHandler
                                                     project);
 
                             /*
-                             * Display the complete result in
-                             * the SIWA GCC Console.
+                             * Mostrar el resultado completo de la construcción
+                             * en la consola SIWA GCC.
                              */
                             writeResult(
                                     stream,
                                     result);
 
                             /*
-                             * A compiler error does not mean
-                             * the Eclipse Job itself failed.
+                             * Un error del compilador no representa un fallo
+                             * interno del Job de Eclipse.
                              *
-                             * GCC may legitimately return exit
-                             * code 1 because source code contains
-                             * compilation errors.
+                             * GCC puede devolver legítimamente un código de
+                             * salida distinto de cero cuando el código fuente
+                             * contiene errores de compilación.
                              */
                             return Status.OK_STATUS;
 
@@ -269,7 +286,7 @@ public final class BuildSiwaObjectsHandler
                 };
 
         /*
-         * Show the job in Eclipse progress UI.
+         * Mostrar el Job en la interfaz de progreso de Eclipse.
          */
         job.setUser(
                 true);
@@ -280,12 +297,14 @@ public final class BuildSiwaObjectsHandler
     }
 
     // =========================================================
-    // PROJECT SELECTION
+    // SELECCIÓN DEL PROYECTO
     // =========================================================
 
     /**
-     * Resolves the Eclipse project selected
-     * in Project Explorer.
+     * Resuelve el proyecto Eclipse seleccionado en Project Explorer.
+     *
+     * @param event evento de ejecución actual
+     * @return proyecto seleccionado o {@code null}
      */
     private IProject resolveSelectedProject(
             ExecutionEvent event) {
@@ -299,6 +318,9 @@ public final class BuildSiwaObjectsHandler
             return null;
         }
 
+        /*
+         * Primer elemento de la selección actual.
+         */
         Object selected =
                 selection
                         .getFirstElement();
@@ -320,12 +342,15 @@ public final class BuildSiwaObjectsHandler
     }
 
     // =========================================================
-    // CONSOLE HEADER
+    // ENCABEZADO DE CONSOLA
     // =========================================================
 
     /**
-     * Writes the beginning of a SIWA object
-     * build execution.
+     * Escribe el encabezado de una ejecución de construcción
+     * de archivos objeto SIWA.
+     *
+     * @param stream flujo de la consola SIWA GCC
+     * @param project proyecto que se procesará
      */
     private void writeHeader(
             MessageConsoleStream stream,
@@ -369,10 +394,8 @@ public final class BuildSiwaObjectsHandler
                 "");
 
         /*
-         * Stage 20.8:
-         *
-         * ISA and ABI are obtained from the central
-         * SIWA architecture profile.
+         * La ISA y el ABI se obtienen del perfil arquitectónico
+         * central de SIWA.
          */
         writeLine(
                 stream,
@@ -385,12 +408,15 @@ public final class BuildSiwaObjectsHandler
     }
 
     // =========================================================
-    // PROJECT RESULT
+    // RESULTADO DEL PROYECTO
     // =========================================================
 
     /**
-     * Writes the complete object generation
-     * result to Eclipse Console.
+     * Escribe en la consola Eclipse el resultado completo de la generación
+     * de archivos objeto.
+     *
+     * @param stream flujo de la consola
+     * @param result resultado agregado del proyecto
      */
     private void writeResult(
             MessageConsoleStream stream,
@@ -427,8 +453,8 @@ public final class BuildSiwaObjectsHandler
                 "");
 
         /*
-         * GCC may not have been executed because
-         * the toolchain is unavailable.
+         * GCC puede no haberse ejecutado cuando la cadena de herramientas
+         * no está disponible.
          */
         if (!result.executed()) {
 
@@ -456,6 +482,9 @@ public final class BuildSiwaObjectsHandler
                 stream,
                 "------------------------------------------------------------");
 
+        /*
+         * Resultados individuales de cada fuente procesada.
+         */
         List<ObjectBuildResult> results =
                 result.fileResults();
 
@@ -463,6 +492,9 @@ public final class BuildSiwaObjectsHandler
                 index < results.size();
                 index++) {
 
+            /*
+             * Resultado de la fuente correspondiente al índice actual.
+             */
             ObjectBuildResult fileResult =
                     results.get(
                             index);
@@ -480,12 +512,16 @@ public final class BuildSiwaObjectsHandler
     }
 
     // =========================================================
-    // FILE RESULT
+    // RESULTADO POR ARCHIVO
     // =========================================================
 
     /**
-     * Writes the result corresponding to one
-     * C or Assembly source file.
+     * Escribe el resultado correspondiente a un archivo fuente C o Assembly.
+     *
+     * @param stream flujo de consola
+     * @param result resultado de la fuente
+     * @param current posición actual dentro del conjunto
+     * @param total cantidad total de archivos procesados
      */
     private void writeFileResult(
             MessageConsoleStream stream,
@@ -520,8 +556,8 @@ public final class BuildSiwaObjectsHandler
                         + result.exitCode());
 
         /*
-         * Show the object file path even if
-         * generation failed.
+         * Mostrar la ruta prevista del archivo objeto incluso si
+         * la generación falló.
          */
         if (result.objectFile() != null) {
 
@@ -536,7 +572,7 @@ public final class BuildSiwaObjectsHandler
         }
 
         /*
-         * Show the exact GCC command.
+         * Mostrar el comando GCC exacto utilizado para la fuente.
          */
         if (result.command() != null
                 && !result.command()
@@ -557,6 +593,9 @@ public final class BuildSiwaObjectsHandler
                 stream,
                 "Output:");
 
+        /*
+         * Salida combinada devuelta por la invocación GCC.
+         */
         String output =
                 result.output();
 
@@ -576,11 +615,14 @@ public final class BuildSiwaObjectsHandler
     }
 
     // =========================================================
-    // SUMMARY
+    // RESUMEN
     // =========================================================
 
     /**
-     * Writes the final object build summary.
+     * Escribe el resumen final de la construcción de archivos objeto.
+     *
+     * @param stream flujo de consola
+     * @param result resultado agregado del proyecto
      */
     private void writeSummary(
             MessageConsoleStream stream,
@@ -643,12 +685,14 @@ public final class BuildSiwaObjectsHandler
     }
 
     // =========================================================
-    // GCC COMMAND FORMATTING
+    // FORMATO DEL COMANDO GCC
     // =========================================================
 
     /**
-     * Converts the ProcessBuilder command
-     * into a readable command line.
+     * Convierte el comando utilizado por ProcessBuilder en una línea legible.
+     *
+     * @param command lista de argumentos del comando
+     * @return representación textual del comando
      */
     private String formatCommand(
             List<String> command) {
@@ -663,8 +707,10 @@ public final class BuildSiwaObjectsHandler
     }
 
     /**
-     * Adds quotation marks to arguments
-     * containing whitespace.
+     * Agrega comillas a los argumentos que contienen espacios en blanco.
+     *
+     * @param argument argumento individual
+     * @return argumento preparado para presentación
      */
     private String quoteIfRequired(
             String argument) {
@@ -691,17 +737,22 @@ public final class BuildSiwaObjectsHandler
     }
 
     // =========================================================
-    // OUTPUT
+    // SALIDA
     // =========================================================
 
     /**
-     * Writes multi-line GCC diagnostics with
-     * indentation for readability.
+     * Escribe diagnósticos GCC de varias líneas aplicando sangría.
+     *
+     * @param stream flujo de consola
+     * @param output salida producida por GCC
      */
     private void writeIndentedOutput(
             MessageConsoleStream stream,
             String output) {
 
+        /*
+         * Líneas individuales de la salida del compilador.
+         */
         String[] lines =
                 output.split(
                         "\\R",
@@ -717,7 +768,10 @@ public final class BuildSiwaObjectsHandler
     }
 
     /**
-     * Writes one console line.
+     * Escribe una línea en la consola SIWA.
+     *
+     * @param stream flujo de consola
+     * @param text texto que se escribirá
      */
     private void writeLine(
             MessageConsoleStream stream,
@@ -735,11 +789,13 @@ public final class BuildSiwaObjectsHandler
     }
 
     // =========================================================
-    // CONSOLE STREAM
+    // FLUJO DE CONSOLA
     // =========================================================
 
     /**
-     * Safely closes the Eclipse console stream.
+     * Cierra de forma segura el flujo de consola Eclipse.
+     *
+     * @param stream flujo que se cerrará
      */
     private void closeStream(
             MessageConsoleStream stream) {
@@ -756,19 +812,22 @@ public final class BuildSiwaObjectsHandler
         } catch (IOException exception) {
 
             /*
-             * Console closing failures must not
-             * affect the object compilation result.
+             * Un fallo al cerrar la consola no debe modificar
+             * el resultado de la compilación de objetos.
              */
         }
     }
 
     // =========================================================
-    // FATAL ERRORS
+    // ERRORES INTERNOS
     // =========================================================
 
     /**
-     * Shows a dialog only for internal plugin
-     * failures, not normal GCC source errors.
+     * Muestra un diálogo únicamente ante fallos internos del complemento,
+     * no ante errores normales del código fuente reportados por GCC.
+     *
+     * @param shell ventana activa
+     * @param message mensaje que se mostrará
      */
     private void showFatalError(
             Shell shell,
@@ -792,12 +851,14 @@ public final class BuildSiwaObjectsHandler
     }
 
     // =========================================================
-    // SAFE ERROR MESSAGE
+    // MENSAJE DE ERROR SEGURO
     // =========================================================
 
     /**
-     * Returns a usable message from an
-     * exception.
+     * Obtiene un mensaje utilizable a partir de una excepción.
+     *
+     * @param throwable excepción recibida
+     * @return mensaje disponible o nombre del tipo de excepción
      */
     private String safeMessage(
             Throwable throwable) {
@@ -807,6 +868,9 @@ public final class BuildSiwaObjectsHandler
             return "Unknown error.";
         }
 
+        /*
+         * Mensaje proporcionado por la excepción.
+         */
         String message =
                 throwable
                         .getMessage();

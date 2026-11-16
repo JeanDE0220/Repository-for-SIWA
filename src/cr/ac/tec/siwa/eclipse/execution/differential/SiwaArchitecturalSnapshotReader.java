@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.differential;
 
@@ -16,26 +16,45 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 
 /**
- * Reads and normalizes architectural-result JSON files
- * produced by SIWA MiniRV or VCS.
+ * Lee y normaliza archivos JSON de estado arquitectónico producidos por
+ * SIWA MiniRV o VCS.
+ *
+ * <p>El lector valida el esquema y la versión del documento antes de crear
+ * un {@link SiwaArchitecturalSnapshot}. También interpreta valores numéricos
+ * expresados como números JSON, texto decimal o texto hexadecimal y trata
+ * los marcadores {@code UNKNOWN}, {@code N/A} y {@code NULL} como datos no
+ * disponibles.
  */
 public final class SiwaArchitecturalSnapshotReader {
 
+    /** Esquema JSON esperado para resultados producidos por SIWA MiniRV. */
     public static final String MINIRV_SCHEMA =
             "siwa-minirv-result";
 
+    /** Esquema JSON esperado para resultados producidos por VCS. */
     public static final String VCS_SCHEMA =
             "siwa-vcs-result";
 
+    /** Versión del formato de snapshot soportada por este lector. */
     public static final int SUPPORTED_VERSION =
             1;
 
+    /** Deserializador utilizado para leer los documentos JSON. */
     private static final Gson GSON =
             new Gson();
 
     private SiwaArchitecturalSnapshotReader() {
     }
 
+    /**
+     * Lee un archivo de resultado y lo convierte al modelo arquitectónico
+     * común de SIWA.
+     *
+     * @param file archivo JSON que se desea cargar
+     * @return snapshot arquitectónico normalizado
+     * @throws IOException si el archivo no existe, está vacío o contiene un
+     *         esquema, versión o valor numérico no soportado
+     */
     public static SiwaArchitecturalSnapshot read(
             Path file)
             throws IOException {
@@ -147,6 +166,12 @@ public final class SiwaArchitecturalSnapshotReader {
                         json.registers));
     }
 
+    /**
+     * Verifica que el esquema corresponda a un resultado MiniRV o VCS.
+     *
+     * @param schema identificador de esquema
+     * @throws IOException si el esquema no es soportado
+     */
     private static void validateSchema(
             String schema)
             throws IOException {
@@ -162,6 +187,12 @@ public final class SiwaArchitecturalSnapshotReader {
         }
     }
 
+    /**
+     * Verifica que la versión del documento sea compatible con el lector.
+     *
+     * @param version versión declarada
+     * @throws IOException si está ausente o no es soportada
+     */
     private static void validateVersion(
             Integer version)
             throws IOException {
@@ -181,6 +212,13 @@ public final class SiwaArchitecturalSnapshotReader {
         }
     }
 
+    /**
+     * Convierte un mapa de elementos JSON en valores {@code long} opcionales.
+     *
+     * @param source mapa JSON de origen
+     * @return mapa con los valores numéricos interpretados
+     * @throws IOException si alguna entrada contiene un número inválido
+     */
     private static Map<String, Long> parseLongMap(
             Map<String, JsonElement> source)
             throws IOException {
@@ -211,6 +249,14 @@ public final class SiwaArchitecturalSnapshotReader {
         return values;
     }
 
+    /**
+     * Interpreta un valor numérico opcional en formato JSON numérico, decimal
+     * o hexadecimal.
+     *
+     * @param element elemento que se desea interpretar
+     * @return valor convertido o {@code null} si se considera no disponible
+     * @throws IOException si el valor no puede convertirse
+     */
     private static Long parseOptionalLong(
             JsonElement element)
             throws IOException {
@@ -276,6 +322,12 @@ public final class SiwaArchitecturalSnapshotReader {
         }
     }
 
+    /**
+     * Normaliza un texto opcional eliminando espacios exteriores.
+     *
+     * @param value texto original
+     * @return texto normalizado o {@code null}
+     */
     private static String normalizeText(
             String value) {
 
@@ -292,6 +344,10 @@ public final class SiwaArchitecturalSnapshotReader {
                 : normalized;
     }
 
+    /**
+     * Modelo interno utilizado exclusivamente para deserializar el documento
+     * JSON antes de construir el snapshot normalizado.
+     */
     private static final class SnapshotJson {
 
         String schema;
@@ -325,6 +381,9 @@ public final class SiwaArchitecturalSnapshotReader {
         Map<String, JsonElement> registers;
     }
 
+    /**
+     * Modelo interno de la identidad de artefactos incluida en el resultado.
+     */
     private static final class ArtifactIdentityJson {
 
         String authoritativeArtifact;

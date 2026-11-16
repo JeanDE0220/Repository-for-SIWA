@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.ui;
 
@@ -44,38 +44,39 @@ import cr.ac.tec.siwa.eclipse.toolchain.SiwaGccExecutor.FileCheckResult;
 import cr.ac.tec.siwa.eclipse.toolchain.SiwaGccExecutor.ProjectCheckResult;
 
 /**
- * Runs a real RISC-V GCC check for the selected
- * SIWA project and sends the complete output to
- * the Eclipse SIWA GCC Console.
+ * Ejecuta la comprobación GCC del proyecto SIWA seleccionado.
  *
- * Stage 20.6:
- *
- * Normal compiler results are no longer displayed
- * in MessageDialog windows.
- *
- * Compiler commands, stdout/stderr, exit codes and
- * summaries are written to the SIWA GCC Console.
- *
- * Dialogs are reserved for failures that prevent
- * the operation itself from starting.
+ * Registra comandos, salidas, códigos de retorno y resúmenes en la consola
+ * SIWA GCC. Los diálogos se reservan para errores que impiden iniciar
+ * la operación.
  */
 public final class RunSiwaGccCheckHandler
         extends AbstractHandler {
 
+    // Formato de fecha y hora utilizado en los encabezados y resúmenes.
     private static final DateTimeFormatter
             TIME_FORMAT =
                     DateTimeFormatter.ofPattern(
                             "yyyy-MM-dd HH:mm:ss");
 
+    /**
+     * Verifica el proyecto y programa la comprobación GCC en un trabajo Eclipse.
+     *
+     * @param event evento del comando.
+     * @return {@code null} al cancelar o programar la comprobación.
+     * @throws ExecutionException si falla la inspección inicial del proyecto.
+     */
     @Override
     public Object execute(
             ExecutionEvent event)
             throws ExecutionException {
 
+        // Proyecto SIWA seleccionado desde Eclipse.
         IProject project =
                 resolveSelectedProject(
                         event);
 
+        // Ventana utilizada para advertencias y errores graves.
         Shell shell =
                 HandlerUtil.getActiveShell(
                         event);
@@ -113,15 +114,14 @@ public final class RunSiwaGccCheckHandler
         }
 
         /*
-         * Stage 20.6:
-         *
-         * Prepare and display the SIWA GCC Console
-         * before starting the background job.
+         * Se prepara y muestra la consola antes de
+         * iniciar el trabajo en segundo plano.
          */
         MessageConsole console =
                 SiwaGccConsole
                         .prepareForRun();
 
+        // Flujo compartido por la cabecera, resultados y resumen.
         MessageConsoleStream stream =
                 console
                         .newMessageStream();
@@ -130,6 +130,7 @@ public final class RunSiwaGccCheckHandler
                 stream,
                 project);
 
+        // Trabajo en segundo plano que ejecuta la comprobación.
         Job job =
                 new Job(
                         "SIWA GCC Check - "
@@ -152,6 +153,7 @@ public final class RunSiwaGccCheckHandler
 
                         try {
 
+                            // Resultado global devuelto por el ejecutor GCC.
                             ProjectCheckResult result =
                                     SiwaGccExecutor
                                             .checkProject(
@@ -162,12 +164,10 @@ public final class RunSiwaGccCheckHandler
                                     result);
 
                             /*
-                             * Compiler errors are not plugin
-                             * execution failures.
-                             *
-                             * GCC exit code 1 is a valid result
-                             * from the compiler, so the Eclipse
-                             * Job itself finishes normally.
+                             * Los errores reportados por GCC no implican un
+                             * fallo de ejecución del complemento. El trabajo
+                             * de Eclipse termina normalmente aunque GCC
+                             * devuelva un código de error.
                              */
                             return Status.OK_STATUS;
 
@@ -247,12 +247,14 @@ public final class RunSiwaGccCheckHandler
     }
 
     // =========================================================
-    // PROJECT SELECTION
+    // SELECCIÓN DEL PROYECTO
     // =========================================================
 
     /**
-     * Resolves the project selected in
-     * Project Explorer.
+     * Busca el proyecto en el elemento activo del explorador.
+     *
+     * @param event evento de Eclipse.
+     * @return proyecto encontrado o {@code null}.
      */
     private IProject resolveSelectedProject(
             ExecutionEvent event) {
@@ -266,6 +268,7 @@ public final class RunSiwaGccCheckHandler
             return null;
         }
 
+        // Elemento elegido en Project Explorer.
         Object selected =
                 selection
                         .getFirstElement();
@@ -287,9 +290,15 @@ public final class RunSiwaGccCheckHandler
     }
 
     // =========================================================
-    // CONSOLE HEADER
+    // ENCABEZADO DE CONSOLA
     // =========================================================
 
+    /**
+     * Imprime la cabecera del registro de comprobación GCC.
+     *
+     * @param stream flujo de salida de la consola.
+     * @param project proyecto seleccionado.
+     */
     private void writeHeader(
             MessageConsoleStream stream,
             IProject project) {
@@ -333,9 +342,15 @@ public final class RunSiwaGccCheckHandler
     }
 
     // =========================================================
-    // PROJECT RESULT
+    // RESULTADO DEL PROYECTO
     // =========================================================
 
+    /**
+     * Muestra la herramienta utilizada y el resultado global de la comprobación.
+     *
+     * @param stream salida de la consola.
+     * @param result resultado de la comprobación del proyecto.
+     */
     private void writeProjectResult(
             MessageConsoleStream stream,
             ProjectCheckResult result) {
@@ -396,6 +411,7 @@ public final class RunSiwaGccCheckHandler
                 stream,
                 "------------------------------------------------------------");
 
+        // Resultados individuales de los archivos verificados.
         List<FileCheckResult> fileResults =
                 result.fileResults();
 
@@ -403,6 +419,7 @@ public final class RunSiwaGccCheckHandler
                 index < fileResults.size();
                 index++) {
 
+            // Resultado del archivo que se está recorriendo.
             FileCheckResult fileResult =
                     fileResults.get(
                             index);
@@ -420,9 +437,17 @@ public final class RunSiwaGccCheckHandler
     }
 
     // =========================================================
-    // FILE RESULT
+    // RESULTADO POR ARCHIVO
     // =========================================================
 
+    /**
+     * Muestra el resultado de GCC correspondiente a un archivo.
+     *
+     * @param stream salida de la consola.
+     * @param result resultado individual.
+     * @param current posición del archivo.
+     * @param total cantidad total de archivos.
+     */
     private void writeFileResult(
             MessageConsoleStream stream,
             FileCheckResult result,
@@ -474,6 +499,7 @@ public final class RunSiwaGccCheckHandler
                 stream,
                 "Output:");
 
+        // Salida estándar y diagnósticos capturados para el archivo.
         String output =
                 result.output();
 
@@ -493,9 +519,15 @@ public final class RunSiwaGccCheckHandler
     }
 
     // =========================================================
-    // SUMMARY
+    // RESUMEN
     // =========================================================
 
+    /**
+     * Muestra las cantidades de archivos revisados, errores y resultado final.
+     *
+     * @param stream salida de la consola.
+     * @param result información global de la comprobación.
+     */
     private void writeSummary(
             MessageConsoleStream stream,
             ProjectCheckResult result) {
@@ -552,13 +584,14 @@ public final class RunSiwaGccCheckHandler
     }
 
     // =========================================================
-    // COMMAND FORMATTING
+    // FORMATO DEL COMANDO
     // =========================================================
 
     /**
-     * Converts the command list used by
-     * ProcessBuilder into a human-readable
-     * shell-like command.
+     * Construye una representación legible de un comando y sus argumentos.
+     *
+     * @param command argumentos de ejecución del proceso.
+     * @return comando representado como texto.
      */
     private String formatCommand(
             List<String> command) {
@@ -573,8 +606,10 @@ public final class RunSiwaGccCheckHandler
     }
 
     /**
-     * Adds quotation marks around arguments
-     * containing whitespace.
+     * Añade comillas a argumentos que contienen espacios o tabulaciones.
+     *
+     * @param argument argumento del comando.
+     * @return argumento preparado para mostrar en consola.
      */
     private String quoteIfRequired(
             String argument) {
@@ -601,13 +636,20 @@ public final class RunSiwaGccCheckHandler
     }
 
     // =========================================================
-    // OUTPUT FORMATTING
+    // FORMATO DE SALIDA
     // =========================================================
 
+    /**
+     * Escribe cada línea de la salida con una sangría.
+     *
+     * @param stream salida de consola.
+     * @param output texto de salida del compilador.
+     */
     private void writeIndentedOutput(
             MessageConsoleStream stream,
             String output) {
 
+        // Líneas de salida separadas para aplicar sangría.
         String[] lines =
                 output.split(
                         "\\R",
@@ -622,6 +664,11 @@ public final class RunSiwaGccCheckHandler
         }
     }
 
+    /**
+     * Informa en consola que el trabajo fue cancelado.
+     *
+     * @param stream salida de consola.
+     */
     private void writeCancelled(
             MessageConsoleStream stream) {
 
@@ -636,6 +683,12 @@ public final class RunSiwaGccCheckHandler
                         + "was cancelled.");
     }
 
+    /**
+     * Escribe una línea en consola y admite valores nulos.
+     *
+     * @param stream destino de escritura.
+     * @param text texto que se imprimirá.
+     */
     private void writeLine(
             MessageConsoleStream stream,
             String text) {
@@ -651,9 +704,14 @@ public final class RunSiwaGccCheckHandler
     }
 
     // =========================================================
-    // STREAM
+    // FLUJO DE CONSOLA
     // =========================================================
 
+    /**
+     * Cierra el flujo sin convertir un fallo de cierre en error de GCC.
+     *
+     * @param stream flujo de consola que debe cerrarse.
+     */
     private void closeStream(
             MessageConsoleStream stream) {
 
@@ -668,16 +726,22 @@ public final class RunSiwaGccCheckHandler
         } catch (IOException exception) {
 
             /*
-             * Console closing failure must not cause
-             * the GCC execution itself to fail.
+             * Un error al cerrar la consola no debe
+             * marcar la comprobación GCC como fallida.
              */
         }
     }
 
     // =========================================================
-    // FATAL ERROR DIALOG
+    // DIÁLOGO DE ERROR
     // =========================================================
 
+    /**
+     * Muestra un error grave mediante el hilo de interfaz SWT.
+     *
+     * @param shell ventana de destino.
+     * @param message texto del error.
+     */
     private void showFatalError(
             Shell shell,
             String message) {
@@ -700,9 +764,15 @@ public final class RunSiwaGccCheckHandler
     }
 
     // =========================================================
-    // SAFE MESSAGE
+    // MENSAJE SEGURO
     // =========================================================
 
+    /**
+     * Obtiene un mensaje descriptivo para una excepción.
+     *
+     * @param throwable excepción que se desea describir.
+     * @return mensaje disponible o texto alternativo.
+     */
     private String safeMessage(
             Throwable throwable) {
 
@@ -711,6 +781,7 @@ public final class RunSiwaGccCheckHandler
             return "Unknown error.";
         }
 
+        // Mensaje proporcionado por la excepción.
         String message =
                 throwable
                         .getMessage();

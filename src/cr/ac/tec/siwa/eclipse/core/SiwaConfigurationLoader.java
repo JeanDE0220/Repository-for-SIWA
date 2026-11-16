@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.core;
 
@@ -22,26 +22,41 @@ import cr.ac.tec.siwa.eclipse.model.SiwaLibrary;
 import cr.ac.tec.siwa.eclipse.model.SiwaMemoryRegion;
 
 /**
- * Loads the SIWA architecture configuration from
- * JSON resource files bundled with the Eclipse plugin.
+ * Carga la configuración arquitectónica de SIWA desde los recursos JSON
+ * incluidos con el complemento de Eclipse.
+ *
+ * <p>La clase centraliza la lectura de regiones de memoria, CSR,
+ * instrucciones, funciones y bibliotecas definidas en los recursos
+ * ubicados bajo {@code resources/siwa/}.
+ *
+ * <p>También concentra las validaciones básicas de estructura y formato
+ * necesarias antes de construir los objetos del modelo SIWA.
  */
 public final class SiwaConfigurationLoader {
 
+    /**
+     * Ruta base de los recursos de configuración SIWA incluidos
+     * en el complemento.
+     */
     private static final String BASE_PATH =
             "resources/siwa/";
 
     private SiwaConfigurationLoader() {
-        // Utility class.
+        // Clase de utilidad; no requiere instancias.
     }
 
     // =========================================================
-    // MEMORY
+    // MEMORIA
     // =========================================================
 
     /**
-     * Loads SIWA memory regions from memory.json.
+     * Carga las regiones de memoria SIWA desde {@code memory.json}.
      *
-     * @return memory region list
+     * <p>Valida la presencia de las propiedades requeridas y comprueba
+     * que la dirección final de cada región no sea menor que su dirección
+     * inicial.
+     *
+     * @return lista de regiones de memoria cargadas
      */
     public static List<SiwaMemoryRegion> loadMemoryRegions() {
 
@@ -130,9 +145,12 @@ public final class SiwaConfigurationLoader {
     // =========================================================
 
     /**
-     * Loads SIWA CSR definitions from csr.json.
+     * Carga las definiciones de CSR de SIWA desde {@code csr.json}.
      *
-     * @return CSR list
+     * <p>Las direcciones se interpretan como valores hexadecimales y se
+     * verifica que puedan representarse mediante un entero Java.
+     *
+     * @return lista de CSR cargados
      */
     public static List<SiwaCSR> loadCSRs() {
 
@@ -189,13 +207,14 @@ public final class SiwaConfigurationLoader {
     }
 
     // =========================================================
-    // INSTRUCTIONS
+    // INSTRUCCIONES
     // =========================================================
 
     /**
-     * Loads SIWA instruction definitions.
+     * Carga las definiciones de instrucciones SIWA desde
+     * {@code instructions.json}.
      *
-     * @return instruction list
+     * @return lista de instrucciones cargadas
      */
     public static List<SiwaInstruction> loadInstructions() {
 
@@ -239,13 +258,14 @@ public final class SiwaConfigurationLoader {
     }
 
     // =========================================================
-    // FUNCTIONS
+    // FUNCIONES
     // =========================================================
 
     /**
-     * Loads registered SIWA-compatible functions.
+     * Carga las funciones registradas como compatibles con SIWA desde
+     * {@code functions.json}.
      *
-     * @return function list
+     * @return lista de funciones cargadas
      */
     public static List<SiwaFunction> loadFunctions() {
 
@@ -294,13 +314,14 @@ public final class SiwaConfigurationLoader {
     }
 
     // =========================================================
-    // LIBRARIES
+    // BIBLIOTECAS
     // =========================================================
 
     /**
-     * Loads registered SIWA-compatible libraries.
+     * Carga las bibliotecas registradas como compatibles con SIWA desde
+     * {@code libraries.json}.
      *
-     * @return library list
+     * @return lista de bibliotecas cargadas
      */
     public static List<SiwaLibrary> loadLibraries() {
 
@@ -337,11 +358,20 @@ public final class SiwaConfigurationLoader {
     }
 
     // =========================================================
-    // JSON READING
+    // LECTURA DE JSON
     // =========================================================
 
     /**
-     * Reads one JSON resource bundled with the plugin.
+     * Lee un recurso JSON incluido con el complemento.
+     *
+     * <p>El recurso se obtiene mediante el {@link ClassLoader} de la clase,
+     * se interpreta como UTF-8 y se exige que la raíz del documento sea
+     * un objeto JSON.
+     *
+     * @param resourcePath ruta del recurso dentro del classpath
+     * @return objeto raíz del recurso JSON
+     * @throws IllegalStateException si el recurso no existe, no puede
+     *         leerse o contiene una estructura JSON inválida
      */
     private static JsonObject readJson(
             String resourcePath) {
@@ -408,9 +438,18 @@ public final class SiwaConfigurationLoader {
     }
 
     // =========================================================
-    // VALIDATION HELPERS
+    // UTILIDADES DE VALIDACIÓN
     // =========================================================
 
+    /**
+     * Obtiene una propiedad obligatoria de tipo arreglo JSON.
+     *
+     * @param object objeto que contiene la propiedad
+     * @param property nombre de la propiedad
+     * @param fileName archivo utilizado para contextualizar el error
+     * @return arreglo JSON requerido
+     * @throws IllegalStateException si la propiedad no existe o no es un arreglo
+     */
     private static JsonArray requireArray(
             JsonObject object,
             String property,
@@ -431,6 +470,15 @@ public final class SiwaConfigurationLoader {
                 property);
     }
 
+    /**
+     * Obtiene una propiedad String obligatoria.
+     *
+     * @param object objeto que contiene la propiedad
+     * @param property nombre de la propiedad
+     * @param fileName archivo utilizado para contextualizar el error
+     * @return valor String requerido
+     * @throws IllegalStateException si la propiedad no existe o es nula
+     */
     private static String requireString(
             JsonObject object,
             String property,
@@ -451,6 +499,15 @@ public final class SiwaConfigurationLoader {
                 .getAsString();
     }
 
+    /**
+     * Obtiene una propiedad booleana obligatoria.
+     *
+     * @param object objeto que contiene la propiedad
+     * @param property nombre de la propiedad
+     * @param fileName archivo utilizado para contextualizar el error
+     * @return valor booleano requerido
+     * @throws IllegalStateException si la propiedad no existe o es nula
+     */
     private static boolean requireBoolean(
             JsonObject object,
             String property,
@@ -471,6 +528,16 @@ public final class SiwaConfigurationLoader {
                 .getAsBoolean();
     }
 
+    /**
+     * Convierte una cadena hexadecimal a un valor {@code long}.
+     *
+     * <p>El prefijo {@code 0x} o {@code 0X} es opcional.
+     *
+     * @param value texto que contiene el valor hexadecimal
+     * @param fileName archivo utilizado para contextualizar el error
+     * @return valor convertido
+     * @throws IllegalStateException si el texto no representa un hexadecimal válido
+     */
     private static long parseHexLong(
             String value,
             String fileName) {
@@ -501,6 +568,13 @@ public final class SiwaConfigurationLoader {
         }
     }
 
+    /**
+     * Construye una excepción uniforme para errores de configuración SIWA.
+     *
+     * @param fileName archivo donde se detectó el problema
+     * @param message detalle del error
+     * @return excepción con el contexto del archivo
+     */
     private static IllegalStateException configurationError(
             String fileName,
             String message) {

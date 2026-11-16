@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.vcs;
 
@@ -9,7 +9,11 @@ import org.eclipse.ui.console.MessageConsole;
 import org.eclipse.ui.console.MessageConsoleStream;
 
 /**
- * Console used by the manual VCS reference backend.
+ * Administra la consola de Eclipse utilizada por el backend de referencia VCS.
+ *
+ * <p>La consola se reutiliza cuando ya existe una instancia registrada con el
+ * mismo nombre. El flujo permanece orientado a la ejecución manual de VCS y
+ * no implica conexión remota ni automatización por SSH.
  */
 public final class SiwaVcsConsole {
 
@@ -19,6 +23,12 @@ public final class SiwaVcsConsole {
     private SiwaVcsConsole() {
     }
 
+    /**
+     * Obtiene la consola VCS existente o crea una nueva cuando todavía no se
+     * encuentra registrada en Eclipse.
+     *
+     * @return consola compartida para el flujo VCS
+     */
     public static MessageConsole getConsole() {
 
         IConsoleManager manager =
@@ -50,6 +60,11 @@ public final class SiwaVcsConsole {
         return console;
     }
 
+    /**
+     * Crea un nuevo flujo de escritura asociado con la consola VCS.
+     *
+     * @return flujo de salida de la consola
+     */
     public static MessageConsoleStream newStream() {
 
         return getConsole()

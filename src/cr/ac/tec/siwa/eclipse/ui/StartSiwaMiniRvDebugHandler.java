@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.ui;
 
@@ -32,23 +32,34 @@ import cr.ac.tec.siwa.eclipse.execution.minirv.SiwaMiniRvBackend;
 import cr.ac.tec.siwa.eclipse.execution.minirv.SiwaMiniRvDebugView;
 
 /**
- * Opens the interactive SIWA MiniRV debug view
- * for the selected project.
+ * Gestiona la apertura de la vista de depuración interactiva SIWA MiniRV.
  *
- * Stage 20.15-H.
+ * Comprueba que el proyecto seleccionado tenga soporte SIWA,
+ * verifica el registro y la disponibilidad del backend MiniRV
+ * e inicia la vista de depuración asociada al proyecto.
  */
 public final class StartSiwaMiniRvDebugHandler
         extends AbstractHandler {
 
+    /**
+     * Ejecuta el comando de inicio de depuración interactiva.
+     *
+     * @param event evento que contiene la selección del usuario.
+     * @return {@code null} al finalizar la operación.
+     * @throws ExecutionException si falla la inspección del proyecto
+     *         o la inicialización de la vista.
+     */
     @Override
     public Object execute(
             ExecutionEvent event)
             throws ExecutionException {
 
+        // Proyecto seleccionado para iniciar la depuración.
         IProject project =
                 resolveSelectedProject(
                         event);
 
+        // Ventana activa utilizada para mostrar advertencias y errores.
         Shell shell =
                 HandlerUtil.getActiveShell(
                         event);
@@ -65,6 +76,7 @@ public final class StartSiwaMiniRvDebugHandler
 
         try {
 
+            // Verifica que el proyecto tenga habilitado el soporte SIWA.
             if (!SiwaProjectService
                     .isSiwaProject(
                             project)) {
@@ -86,6 +98,7 @@ public final class StartSiwaMiniRvDebugHandler
                     exception);
         }
 
+        // Backend de ejecución MiniRV registrado en el complemento.
         SiwaExecutionBackend backend =
                 SiwaExecutionBackendRegistry
                         .getInstance()
@@ -103,6 +116,7 @@ public final class StartSiwaMiniRvDebugHandler
             return null;
         }
 
+        // Resultado de la comprobación de disponibilidad del backend.
         SiwaBackendAvailability availability =
                 backend.probe();
 
@@ -118,6 +132,7 @@ public final class StartSiwaMiniRvDebugHandler
 
         try {
 
+            // Vista de Eclipse devuelta por el sistema de ventanas.
             IViewPart part =
                     PlatformUI
                             .getWorkbench()
@@ -134,6 +149,7 @@ public final class StartSiwaMiniRvDebugHandler
                                 + "a SIWA MiniRV Debug.");
             }
 
+            // Inicia la depuración con el proyecto seleccionado.
             view.start(
                     project);
 
@@ -148,6 +164,15 @@ public final class StartSiwaMiniRvDebugHandler
         return null;
     }
 
+    /**
+     * Identifica el proyecto desde la selección actual de Eclipse.
+     *
+     * Admite elementos que representen directamente un proyecto
+     * o un recurso perteneciente al proyecto.
+     *
+     * @param event evento del comando de depuración.
+     * @return proyecto seleccionado o {@code null} si no se encuentra.
+     */
     private static IProject resolveSelectedProject(
             ExecutionEvent event) {
 
@@ -159,6 +184,7 @@ public final class StartSiwaMiniRvDebugHandler
             return null;
         }
 
+        // Elemento activo en la selección estructurada.
         Object selected =
                 selection.getFirstElement();
 

@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.breakpoints;
 
@@ -21,38 +21,36 @@ import cr.ac.tec.siwa.eclipse.toolchain
         .SiwaDwarfProjectMapper.ProjectMappingResult;
 
 /**
- * Resolves persistent SIWA logical breakpoint /
- * test-point markers against the DWARF mapping
- * of the current final ELF.
+ * Resuelve los breakpoints lógicos o puntos de prueba persistentes
+ * de SIWA utilizando el mapeo DWARF correspondiente al ELF final actual.
  *
- * Stage 20.13-D.
+ * <p>El flujo de resolución transforma una combinación de archivo fuente
+ * y línea en una o varias direcciones PC a partir del mapeo DWARF
+ * del proyecto.
  *
- * This class performs:
- *
- * source file + line
- *      ->
- * DWARF project mapping
- *      ->
- * one or more PC addresses
- *
- * It does NOT implement:
- *
- * - hardware halt
- * - JTAG
- * - DMI
- * - RISC-V Debug Module
- * - Continue
- * - Step
+ * <p>Esta clase no implementa mecanismos físicos o de bajo nivel como
+ * detención de hardware, JTAG, DMI o RISC-V Debug Module. Tampoco
+ * implementa las operaciones Continue o Step. Su responsabilidad se
+ * limita a resolver y persistir la relación entre código fuente y
+ * direcciones ejecutables.
  */
 public final class SiwaBreakpointDwarfResolver {
 
+    /**
+     * Impide crear instancias de la clase.
+     */
     private SiwaBreakpointDwarfResolver() {
-        // Utility class.
+        // Clase de utilidad.
     }
 
     /**
-     * Resolves every logical breakpoint belonging
-     * to the selected project.
+     * Resuelve todos los breakpoints lógicos pertenecientes al proyecto.
+     *
+     * @param project proyecto SIWA que contiene los marcadores
+     * @param dwarfMapping mapeo DWARF obtenido del ELF actual
+     * @param elfFile ruta del ELF utilizado en la resolución
+     * @return resultado agregado de la resolución del proyecto
+     * @throws CoreException si no puede accederse a los marcadores
      */
     public static ProjectResolutionResult resolve(
             IProject project,
@@ -158,11 +156,10 @@ public final class SiwaBreakpointDwarfResolver {
         }
 
         /*
-         * success means that the resolver itself ran.
+         * El indicador success confirma que el resolvedor pudo ejecutarse.
          *
-         * Unresolved source lines are a legitimate
-         * breakpoint result and do not mean that the
-         * ELF build is invalid.
+         * Una línea fuente sin resolución constituye un resultado válido
+         * y no significa que la construcción del ELF sea inválida.
          */
         return new ProjectResolutionResult(
                 true,
@@ -176,7 +173,11 @@ public final class SiwaBreakpointDwarfResolver {
     }
 
     /**
-     * Removes PC addresses belonging to a previous ELF.
+     * Invalida direcciones PC asociadas con un ELF anterior.
+     *
+     * @param project proyecto cuyos resultados deben invalidarse
+     * @param message mensaje que describe la causa de invalidación
+     * @throws CoreException si no pueden actualizarse los marcadores
      */
     public static void invalidate(
             IProject project,
@@ -190,9 +191,18 @@ public final class SiwaBreakpointDwarfResolver {
     }
 
     // =========================================================
-    // SINGLE MARKER
+    // MARCADOR INDIVIDUAL
     // =========================================================
 
+    /**
+     * Resuelve un marcador individual contra el mapeo DWARF.
+     *
+     * @param marker marcador persistente
+     * @param dwarfMapping mapeo DWARF del proyecto
+     * @param elfFile ELF actual
+     * @return resultado de resolución del marcador
+     * @throws CoreException si no puede persistirse el resultado
+     */
     private static BreakpointResolution resolveMarker(
             IMarker marker,
             ProjectMappingResult dwarfMapping,
@@ -252,12 +262,11 @@ public final class SiwaBreakpointDwarfResolver {
         }
 
         /*
-         * 20.13-C currently maps project C files.
+         * El mapeo DWARF actual del proyecto resuelve archivos C.
          *
-         * Assembly logical points remain valid as
-         * source test points, but they will be
-         * UNRESOLVED until the build pipeline also
-         * emits project Assembly DWARF mappings.
+         * Los puntos lógicos ubicados en Assembly siguen siendo válidos
+         * como puntos de prueba, pero permanecen sin resolución mientras
+         * el flujo de construcción no genere también ese mapeo.
          */
         String extension =
                 file.getFileExtension();
@@ -293,7 +302,9 @@ public final class SiwaBreakpointDwarfResolver {
                         lineNumber);
 
         /*
-         * decodedline may contain only the basename.
+         * decodedline puede contener únicamente el nombre base del archivo.
+         * Por esta razón, si la primera búsqueda no produce resultados,
+         * se intenta nuevamente utilizando file.getName().
          */
         if (addresses.isEmpty()) {
 
@@ -357,6 +368,14 @@ public final class SiwaBreakpointDwarfResolver {
                 message);
     }
 
+    /**
+     * Persiste un resultado sin resolución para un marcador.
+     *
+     * @param marker marcador que debe actualizarse
+     * @param elfFile ELF utilizado durante el intento
+     * @param message mensaje descriptivo
+     * @throws CoreException si Eclipse no puede actualizar el marcador
+     */
     private static void persistUnresolved(
             IMarker marker,
             Path elfFile,
@@ -378,9 +397,18 @@ public final class SiwaBreakpointDwarfResolver {
     }
 
     // =========================================================
-    // RESULTS
+    // RESULTADOS
     // =========================================================
 
+    /**
+     * Resultado de resolver un breakpoint lógico individual.
+     *
+     * @param sourceFile archivo fuente
+     * @param lineNumber línea fuente
+     * @param status estado de resolución
+     * @param addresses direcciones PC obtenidas
+     * @param message mensaje descriptivo
+     */
     public record BreakpointResolution(
             String sourceFile,
             int lineNumber,
@@ -388,12 +416,22 @@ public final class SiwaBreakpointDwarfResolver {
             List<Long> addresses,
             String message) {
 
+        /**
+         * Indica si la resolución fue satisfactoria.
+         *
+         * @return {@code true} si el estado es RESOLVED
+         */
         public boolean resolved() {
 
             return status
                     == ResolutionStatus.RESOLVED;
         }
 
+        /**
+         * Genera una representación legible de las direcciones PC.
+         *
+         * @return direcciones separadas por coma o {@code "-"}
+         */
         public String formattedAddresses() {
 
             if (addresses.isEmpty()) {
@@ -422,6 +460,17 @@ public final class SiwaBreakpointDwarfResolver {
         }
     }
 
+    /**
+     * Resultado agregado del proceso de resolución de un proyecto.
+     *
+     * @param executed indica si el resolvedor pudo ejecutarse
+     * @param success indica si la operación general fue satisfactoria
+     * @param totalBreakpoints cantidad total de puntos procesados
+     * @param resolvedBreakpoints cantidad de puntos resueltos
+     * @param unresolvedBreakpoints cantidad de puntos sin resolver
+     * @param resolutions resultados individuales
+     * @param message mensaje descriptivo
+     */
     public record ProjectResolutionResult(
             boolean executed,
             boolean success,
@@ -432,11 +481,13 @@ public final class SiwaBreakpointDwarfResolver {
             String message) {
 
         /**
-         * True only when every defined point was
-         * resolved.
+         * Indica si todos los puntos definidos fueron resueltos.
          *
-         * This is informative and must NOT determine
-         * ELF compatibility.
+         * <p>El valor es informativo y no determina la compatibilidad
+         * del ELF.
+         *
+         * @return {@code true} si la resolución se ejecutó y no
+         *         quedaron breakpoints sin resolver
          */
         public boolean complete() {
 

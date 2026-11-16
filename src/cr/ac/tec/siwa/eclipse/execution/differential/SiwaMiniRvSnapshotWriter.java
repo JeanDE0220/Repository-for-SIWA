@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.differential;
 
@@ -30,14 +30,21 @@ import cr.ac.tec.siwa.eclipse.execution.minirv.SiwaMiniRvSession;
 import cr.ac.tec.siwa.eclipse.execution.minirv.SiwaMiniRvSession.NativeState;
 
 /**
- * Persists the architectural state produced by a
- * real SIWA MiniRV execution.
+ * Persiste el estado arquitectónico producido por una ejecución real de
+ * SIWA MiniRV.
+ *
+ * <p>El snapshot incluye identidad de los artefactos ejecutables, condición
+ * de parada, PC, última instrucción, contadores, estado de trampa, CSR y los
+ * 32 registros de propósito general. El resultado se almacena tanto en el
+ * historial de snapshots como en la ubicación {@code latest} del proyecto.
  */
 public final class SiwaMiniRvSnapshotWriter {
 
+    /** Identificador de esquema utilizado por los snapshots MiniRV. */
     public static final String SCHEMA =
             "siwa-minirv-result";
 
+    /** Versión del formato JSON generado. */
     public static final int VERSION =
             1;
 
@@ -68,6 +75,7 @@ public final class SiwaMiniRvSnapshotWriter {
     private static final int CSR_MIP =
             0x344;
 
+    /** Serializador JSON utilizado para guardar los snapshots. */
     private static final Gson GSON =
             new GsonBuilder()
                     .setPrettyPrinting()
@@ -77,6 +85,16 @@ public final class SiwaMiniRvSnapshotWriter {
     private SiwaMiniRvSnapshotWriter() {
     }
 
+    /**
+     * Captura y guarda el estado arquitectónico actual de una sesión MiniRV.
+     *
+     * @param project proyecto Eclipse propietario de la ejecución
+     * @param session sesión MiniRV utilizada para obtener el estado y los CSR
+     * @param registers registros de propósito general
+     * @return rutas del snapshot histórico y de la copia más reciente
+     * @throws SiwaExecutionException si faltan datos requeridos o no puede
+     *         escribirse el resultado
+     */
     public static SnapshotPaths write(
             IProject project,
             SiwaMiniRvSession session,
@@ -175,6 +193,9 @@ public final class SiwaMiniRvSnapshotWriter {
                 latestFile);
     }
 
+    /**
+     * Construye el objeto de datos que será serializado como snapshot JSON.
+     */
     private static Map<String, Object> buildSnapshot(
             IProject project,
             Path projectDirectory,
@@ -262,6 +283,10 @@ public final class SiwaMiniRvSnapshotWriter {
         return root;
     }
 
+    /**
+     * Captura la identidad del ELF autoritativo y de la imagen binaria
+     * mediante SHA-256.
+     */
     private static Map<String, String> captureArtifactIdentity(
             Path projectDirectory)
             throws SiwaExecutionException {
@@ -317,6 +342,9 @@ public final class SiwaMiniRvSnapshotWriter {
         return identity;
     }
 
+    /**
+     * Lee los CSR comparables utilizados por el flujo diferencial.
+     */
     private static Map<String, String> captureCsrs(
             SiwaMiniRvSession session)
             throws SiwaExecutionException {
@@ -381,6 +409,10 @@ public final class SiwaMiniRvSnapshotWriter {
         return csrs;
     }
 
+    /**
+     * Convierte los 32 registros de propósito general a representación
+     * hexadecimal de 32 bits.
+     */
     private static Map<String, String> captureRegisters(
             Map<Integer, Long> registers) {
 
@@ -407,6 +439,7 @@ public final class SiwaMiniRvSnapshotWriter {
         return values;
     }
 
+    /** Agrega un CSR al mapa utilizando formato hexadecimal de 32 bits. */
     private static void putCsr(
             Map<String, String> target,
             String name,
@@ -418,6 +451,10 @@ public final class SiwaMiniRvSnapshotWriter {
                         value));
     }
 
+    /**
+     * Verifica que exista un artefacto requerido para calcular la identidad
+     * de la ejecución.
+     */
     private static void requireArtifact(
             Path path,
             String name)
@@ -435,6 +472,9 @@ public final class SiwaMiniRvSnapshotWriter {
         }
     }
 
+    /**
+     * Calcula el hash SHA-256 de un archivo.
+     */
     private static String sha256(
             Path file)
             throws IOException {
@@ -483,6 +523,7 @@ public final class SiwaMiniRvSnapshotWriter {
                         digest.digest());
     }
 
+    /** Formatea un valor como hexadecimal sin signo de 32 bits. */
     private static String formatUnsigned32(
             long value) {
 
@@ -492,6 +533,10 @@ public final class SiwaMiniRvSnapshotWriter {
                         & 0xFFFFFFFFL);
     }
 
+    /**
+     * Convierte el identificador de ejecución en un nombre seguro de
+     * directorio.
+     */
     private static String sanitizeExecutionId(
             String executionId) {
 
@@ -506,6 +551,10 @@ public final class SiwaMiniRvSnapshotWriter {
                 "_");
     }
 
+    /**
+     * Verifica que proyecto, sesión y registros estén disponibles antes de
+     * generar el snapshot.
+     */
     private static void validate(
             IProject project,
             SiwaMiniRvSession session,
@@ -534,6 +583,9 @@ public final class SiwaMiniRvSnapshotWriter {
         }
     }
 
+    /**
+     * Rutas producidas al persistir un snapshot MiniRV.
+     */
     public record SnapshotPaths(
             Path snapshotFile,
             Path latestFile) {

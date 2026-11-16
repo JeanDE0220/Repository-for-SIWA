@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.toolchain;
 
@@ -30,30 +30,29 @@ import cr.ac.tec.siwa.eclipse.model.SiwaMemoryRegion;
 import cr.ac.tec.siwa.eclipse.model.SiwaMemoryRegion.RegionType;
 
 /**
- * Validates the real memory layout contained in the
- * final SIWA ELF executable.
- *
- * Stage 20.12:
+ * Valida la distribución real de memoria contenida en el ELF final de SIWA.
  *
  * program.elf
- *      ->
+ * ->
  * readelf -h
  * readelf -SW
  * nm -n
- *      ->
- * final ELF entry point
- * sections
- * symbols
- *      ->
- * SiwaArchitecture memory regions
+ * ->
+ * punto de entrada final del ELF
+ * secciones
+ * símbolos
+ * ->
+ * regiones de memoria de SiwaArchitecture
  *
- * Architectural addresses are NOT hardcoded here.
- *
- * SiwaArchitecture remains the single source of
- * memory-map truth.
+ * Las direcciones arquitectónicas no se codifican directamente aquí.
+ * SiwaArchitecture permanece como fuente central del mapa de memoria.
  */
 public final class SiwaElfMemoryValidator {
 
+    /**
+     * Límites temporales empleados al ejecutar readelf/nm y recuperar
+     * su salida.
+     */
     private static final long COMMAND_TIMEOUT_SECONDS =
             30L;
 
@@ -61,7 +60,7 @@ public final class SiwaElfMemoryValidator {
             5L;
 
     /**
-     * Example:
+     * Ejemplo:
      *
      * Entry point address:               0x0
      */
@@ -73,12 +72,12 @@ public final class SiwaElfMemoryValidator {
                     Pattern.MULTILINE);
 
     /**
-     * Parses one wide readelf section entry.
+     * Analiza una entrada de sección de readelf en formato ancho.
      *
-     * Example:
+     * Ejemplo:
      *
      * [ 1] .text PROGBITS 00000000 001000 0001ac
-     *      00 AX 0 0 4
+     * 00 AX 0 0 4
      */
     private static final Pattern SECTION_PATTERN =
             Pattern.compile(
@@ -107,9 +106,9 @@ public final class SiwaElfMemoryValidator {
                             + "\\s*$");
 
     /**
-     * Parses nm output.
+     * Analiza la salida de nm.
      *
-     * Example:
+     * Ejemplo:
      *
      * 00000000 T _start
      * 00002000 B __stack_top
@@ -125,21 +124,20 @@ public final class SiwaElfMemoryValidator {
                             + "\\s*$");
 
     private SiwaElfMemoryValidator() {
-        // Utility class.
+        // Clase utilitaria; no debe instanciarse.
     }
 
     // =========================================================
-    // PUBLIC API
+    // API PÚBLICA
     // =========================================================
 
     /**
-     * Validates one final ELF against the current
-     * SIWA architectural memory map.
+     * Valida un ELF final contra el mapa de memoria arquitectónico actual de SIWA.
      *
-     * @param compiler configured RISC-V GCC executable
-     * @param elfFile final SIWA ELF
-     * @return validation result
-     * @throws InterruptedException if interrupted
+     * @param compiler ejecutable RISC-V GCC configurado
+     * @param elfFile ELF final de SIWA
+     * @return resultado de validación
+     * @throws InterruptedException si la ejecución es interrumpida
      */
     public static ValidationResult validate(
             Path compiler,
@@ -189,7 +187,7 @@ public final class SiwaElfMemoryValidator {
                         .getParent();
 
         // -----------------------------------------------------
-        // ELF HEADER
+        // ENCABEZADO ELF
         // -----------------------------------------------------
 
         List<String> headerCommand =
@@ -220,7 +218,7 @@ public final class SiwaElfMemoryValidator {
         }
 
         // -----------------------------------------------------
-        // ELF SECTIONS
+        // SECCIONES ELF
         // -----------------------------------------------------
 
         List<String> sectionsCommand =
@@ -251,7 +249,7 @@ public final class SiwaElfMemoryValidator {
         }
 
         // -----------------------------------------------------
-        // SYMBOL TABLE
+        // TABLA DE SÍMBOLOS
         // -----------------------------------------------------
 
         List<String> symbolsCommand =
@@ -294,7 +292,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     // =========================================================
-    // ANALYSIS
+    // ANÁLISIS
     // =========================================================
 
     private static ValidationResult analyze(
@@ -358,7 +356,7 @@ public final class SiwaElfMemoryValidator {
         }
 
         // -----------------------------------------------------
-        // ENTRY POINT / _start
+        // PUNTO DE ENTRADA / _start
         // -----------------------------------------------------
 
         ElfSymbol startSymbol =
@@ -422,7 +420,7 @@ public final class SiwaElfMemoryValidator {
         }
 
         // -----------------------------------------------------
-        // ALLOCATED SECTIONS
+        // SECCIONES ASIGNADAS
         // -----------------------------------------------------
 
         int allocatedSections =
@@ -441,11 +439,10 @@ public final class SiwaElfMemoryValidator {
             allocatedSections++;
 
             /*
-             * Zero-length sections have no occupied
-             * address range.
+             * Las secciones de longitud cero no ocupan un rango de direcciones.
              *
-             * We still check their start address against
-             * their expected region when possible.
+             * Aun así, cuando es posible, se verifica su dirección inicial contra la
+             * región esperada.
              */
             boolean sectionValid =
                     validateAllocatedSection(
@@ -461,7 +458,7 @@ public final class SiwaElfMemoryValidator {
         }
 
         // -----------------------------------------------------
-        // STACK SYMBOLS
+        // SÍMBOLOS DE PILA
         // -----------------------------------------------------
 
         validateStack(
@@ -470,7 +467,7 @@ public final class SiwaElfMemoryValidator {
                 issues);
 
         // -----------------------------------------------------
-        // STATIC DATA VS STACK
+        // DATOS ESTÁTICOS VS PILA
         // -----------------------------------------------------
 
         validateStaticDataVsStack(
@@ -528,7 +525,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     // =========================================================
-    // SECTION VALIDATION
+    // VALIDACIÓN DE SECCIONES
     // =========================================================
 
     private static boolean validateAllocatedSection(
@@ -538,13 +535,11 @@ public final class SiwaElfMemoryValidator {
             List<MemoryIssue> issues) {
 
         /*
-         * Executable allocated sections belong in
-         * INSTRUCTION_LOCAL.
+         * Las secciones asignadas ejecutables pertenecen a INSTRUCTION_LOCAL.
          *
-         * Non-executable allocated sections belong in
-         * DATA_LOCAL.
+         * Las secciones asignadas no ejecutables pertenecen a DATA_LOCAL.
          *
-         * This includes:
+         * Esto incluye:
          *
          * .rodata
          * .data
@@ -634,7 +629,7 @@ public final class SiwaElfMemoryValidator {
         }
 
         /*
-         * Executable sections must never be writable.
+         * Las secciones ejecutables nunca deben ser escribibles.
          */
         if (section.isExecutable()
                 && section.isWritable()) {
@@ -655,7 +650,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     // =========================================================
-    // STACK VALIDATION
+    // VALIDACIÓN DE PILA
     // =========================================================
 
     private static void validateStack(
@@ -714,7 +709,7 @@ public final class SiwaElfMemoryValidator {
             }
 
             /*
-             * RISC-V ILP32 ABI stack alignment.
+             * Alineamiento de pila requerido por la ABI RISC-V ILP32.
              */
             if ((stackTop.address() & 0xFL) != 0L) {
 
@@ -757,7 +752,7 @@ public final class SiwaElfMemoryValidator {
         }
 
         /*
-         * Check the relation:
+         * Verifica la relación:
          *
          * stack_limit = stack_top - stack_size
          */
@@ -786,7 +781,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     // =========================================================
-    // STATIC DATA / STACK COLLISION
+    // COLISIÓN DATOS ESTÁTICOS / PILA
     // =========================================================
 
     private static void validateStaticDataVsStack(
@@ -823,7 +818,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     // =========================================================
-    // ARCHITECTURE
+    // ARQUITECTURA
     // =========================================================
 
     private static SiwaMemoryRegion findRegion(
@@ -853,8 +848,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     /**
-     * Zero-length sections are allowed exactly at the
-     * one-past-end boundary because they occupy no byte.
+     * Las secciones de longitud cero se permiten exactamente en el límite posterior al final, ya que no ocupan ningún byte.
      */
     private static boolean containsAddressOrEndBoundary(
             SiwaMemoryRegion region,
@@ -883,7 +877,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     // =========================================================
-    // PARSING
+    // ANÁLISIS SINTÁCTICO
     // =========================================================
 
     private static Long parseEntryPoint(
@@ -998,8 +992,7 @@ public final class SiwaElfMemoryValidator {
             } catch (NumberFormatException exception) {
 
                 /*
-                 * Ignore malformed readelf lines rather
-                 * than inventing section metadata.
+                 * Ignora líneas malformadas de readelf en lugar de inventar metadatos de sección.
                  */
             }
         }
@@ -1053,7 +1046,7 @@ public final class SiwaElfMemoryValidator {
             } catch (NumberFormatException exception) {
 
                 /*
-                 * Ignore malformed nm output lines.
+                 * Ignora líneas malformadas de la salida de nm.
                  */
             }
         }
@@ -1097,7 +1090,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     // =========================================================
-    // TOOL RESOLUTION
+    // RESOLUCIÓN DE HERRAMIENTAS
     // =========================================================
 
     private static Path resolveSiblingTool(
@@ -1169,14 +1162,14 @@ public final class SiwaElfMemoryValidator {
         }
 
         /*
-         * Fallback to operating-system PATH.
+         * Como alternativa, utiliza el PATH del sistema operativo.
          */
         return Path.of(
                 executableName);
     }
 
     // =========================================================
-    // PROCESS EXECUTION
+    // EJECUCIÓN DE PROCESOS
     // =========================================================
 
     private static ProcessExecutionResult executeCommand(
@@ -1305,7 +1298,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     // =========================================================
-    // FAILURE HELPERS
+    // UTILIDADES PARA FALLOS
     // =========================================================
 
     private static ValidationResult failureNotExecuted(
@@ -1381,7 +1374,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     // =========================================================
-    // RESULTS
+    // RESULTADOS
     // =========================================================
 
     public enum Severity {
@@ -1392,7 +1385,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     /**
-     * One ELF section obtained from readelf -SW.
+     * Representa una sección ELF obtenida mediante readelf -SW.
      */
     public record ElfSection(
             int index,
@@ -1454,7 +1447,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     /**
-     * One symbol obtained from nm.
+     * Representa un símbolo obtenido mediante nm.
      */
     public record ElfSymbol(
             String name,
@@ -1469,7 +1462,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     /**
-     * One detected memory-layout problem.
+     * Representa un problema detectado en la distribución de memoria.
      */
     public record MemoryIssue(
             Severity severity,
@@ -1497,7 +1490,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     /**
-     * Complete post-link SIWA memory validation.
+     * Resultado completo de la validación de memoria de SIWA posterior al enlazado.
      */
     public record ValidationResult(
             boolean executed,
@@ -1545,7 +1538,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     // =========================================================
-    // INTERNAL RESULT
+    // RESULTADO INTERNO
     // =========================================================
 
     private record ProcessExecutionResult(
@@ -1554,7 +1547,7 @@ public final class SiwaElfMemoryValidator {
     }
 
     // =========================================================
-    // FORMATTING
+    // FORMATO
     // =========================================================
 
     private static String formatAddress(

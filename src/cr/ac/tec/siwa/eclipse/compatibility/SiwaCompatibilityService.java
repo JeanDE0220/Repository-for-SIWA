@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.compatibility;
 
@@ -7,22 +7,31 @@ import org.eclipse.core.resources.IProject;
 import cr.ac.tec.siwa.eclipse.core.SiwaArchitecture;
 
 /**
- * Resolves whether functions and libraries are
- * currently considered SIWA-compatible.
+ * Determina si una función o biblioteca se considera compatible con SIWA.
  *
- * Compatibility can come from:
+ * <p>La compatibilidad puede provenir de dos fuentes:
+ * <ul>
+ *   <li>La configuración base de la arquitectura SIWA.</li>
+ *   <li>Los registros de compatibilidad específicos del proyecto.</li>
+ * </ul>
  *
- * 1. The base SIWA JSON configuration.
- * 2. Project-specific registrations.
+ * <p>La configuración base se consulta mediante {@link SiwaArchitecture},
+ * mientras que las extensiones definidas por el usuario se consultan
+ * mediante {@link SiwaCompatibilityStore}.
  */
 public final class SiwaCompatibilityService {
 
     private SiwaCompatibilityService() {
-        // Utility class.
+        // Clase de utilidad.
     }
 
     /**
-     * Checks function compatibility.
+     * Comprueba si una función es compatible con SIWA.
+     *
+     * @param project proyecto Eclipse utilizado para consultar registros locales
+     * @param functionName nombre de la función
+     * @return {@code true} si la función pertenece a la configuración base
+     *         o está registrada como compatible en el proyecto
      */
     public static boolean isFunctionCompatible(
             IProject project,
@@ -35,7 +44,7 @@ public final class SiwaCompatibilityService {
         }
 
         /*
-         * Base SIWA configuration.
+         * Configuración base de SIWA.
          */
         if (SiwaArchitecture
                 .getInstance()
@@ -46,7 +55,7 @@ public final class SiwaCompatibilityService {
         }
 
         /*
-         * Project-specific registration.
+         * Registro específico del proyecto.
          */
         return SiwaCompatibilityStore
                 .isFunctionRegistered(
@@ -55,7 +64,12 @@ public final class SiwaCompatibilityService {
     }
 
     /**
-     * Checks library compatibility.
+     * Comprueba si una biblioteca es compatible con SIWA.
+     *
+     * @param project proyecto Eclipse utilizado para consultar registros locales
+     * @param libraryName nombre de la biblioteca
+     * @return {@code true} si la biblioteca pertenece a la configuración base
+     *         o está registrada como compatible en el proyecto
      */
     public static boolean isLibraryCompatible(
             IProject project,
@@ -68,7 +82,7 @@ public final class SiwaCompatibilityService {
         }
 
         /*
-         * Base SIWA configuration.
+         * Configuración base de SIWA.
          */
         if (SiwaArchitecture
                 .getInstance()
@@ -79,7 +93,7 @@ public final class SiwaCompatibilityService {
         }
 
         /*
-         * Project-specific registration.
+         * Registro específico del proyecto.
          */
         return SiwaCompatibilityStore
                 .isLibraryRegistered(

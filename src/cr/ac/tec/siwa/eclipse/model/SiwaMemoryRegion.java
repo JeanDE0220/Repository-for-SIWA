@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.model;
 
@@ -6,10 +6,10 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Describes one architectural SIWA memory region.
+ * Describe una región arquitectónica de memoria de SIWA.
  *
- * The model separates architectural address ranges,
- * physical capacity and bus-routing information.
+ * El modelo separa el rango de direcciones arquitectónicas,
+ * la capacidad física y la información de enrutamiento del bus.
  */
 public final class SiwaMemoryRegion {
 
@@ -89,7 +89,7 @@ public final class SiwaMemoryRegion {
             specialAccessSemantics;
 
     /**
-     * Full architectural constructor.
+     * Constructor arquitectónico completo.
      */
     public SiwaMemoryRegion(
             String name,
@@ -180,10 +180,10 @@ public final class SiwaMemoryRegion {
     }
 
     /**
-     * Compatibility constructor used by older code.
+     * Constructor de compatibilidad utilizado por código existente.
      *
-     * This constructor is not used by the new central
-     * architecture loader.
+     * Este constructor no es utilizado por el cargador central
+     * de arquitectura.
      */
     public SiwaMemoryRegion(
             String name,
@@ -253,9 +253,11 @@ public final class SiwaMemoryRegion {
     }
 
     /**
-     * Compatibility getter.
+     * Método de acceso de compatibilidad.
      *
-     * Returns the architecturally declared end.
+     * Devuelve el final del rango declarado arquitectónicamente.
+     *
+     * @return dirección final declarada
      */
     public long getEndAddress() {
         return declaredEnd;
@@ -270,8 +272,10 @@ public final class SiwaMemoryRegion {
     }
 
     /**
-     * Compatibility type used by existing views and
-     * validators until Stage 19.5-C.
+     * Obtiene la representación de tipo conservada para vistas y
+     * validadores que utilizan la interfaz de compatibilidad.
+     *
+     * @return tipo de región compatible con consumidores existentes
      */
     public String getType() {
 
@@ -376,7 +380,7 @@ public final class SiwaMemoryRegion {
     }
 
     // =========================================================
-    // KNOWN ISSUE
+    // PROBLEMA CONOCIDO
     // =========================================================
 
     public static final class KnownIssue {
@@ -414,7 +418,7 @@ public final class SiwaMemoryRegion {
     }
 
     // =========================================================
-    // SPECIAL ACCESS SEMANTICS
+    // SEMÁNTICA ESPECIAL DE ACCESO
     // =========================================================
 
     public static final class SpecialAccessSemantic {

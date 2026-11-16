@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.toolchain;
 
@@ -7,44 +7,48 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 /**
- * Represents the RISC-V GCC toolchain configuration
- * associated with a SIWA project.
+ * Representa la configuración de la cadena de herramientas RISC-V GCC
+ * asociada con un proyecto SIWA.
  *
- * Stage 20.2:
- *
- * This class only models toolchain configuration.
- *
- * Project persistence, compiler flags, ISA/ABI,
- * optimization and actual compilation are handled
- * in later Stage 20 steps.
+ * La clase modela el modo de selección del compilador y la ruta del
+ * ejecutable. La persistencia y la ejecución se gestionan en componentes
+ * específicos del complemento.
  */
 public final class SiwaToolchainConfiguration {
 
     /**
-     * Determines how the GCC executable was selected.
+     * Define cómo fue seleccionado el ejecutable GCC.
      */
     public enum CompilerMode {
 
         /**
-         * GCC is detected automatically using PATH.
+         * GCC se detecta automáticamente mediante PATH.
          */
         AUTO_DETECT,
 
         /**
-         * GCC executable was explicitly selected.
+         * El ejecutable GCC fue seleccionado explícitamente.
          */
         MANUAL
     }
 
+    /**
+     * Modo con el que se localiza el compilador: detección automática
+     * o selección manual.
+     */
     private final CompilerMode compilerMode;
 
+    /**
+     * Ruta normalizada del ejecutable GCC configurado; puede ser
+     * {@code null} cuando AUTO_DETECT no encuentra GCC temporalmente.
+     */
     private final Path compilerExecutable;
 
     /**
-     * Creates a SIWA toolchain configuration.
+     * Crea una configuración de la cadena de herramientas SIWA.
      *
-     * @param compilerMode mode used to locate GCC
-     * @param compilerExecutable GCC executable path
+     * @param compilerMode modo utilizado para localizar GCC
+     * @param compilerExecutable ruta del ejecutable GCC
      */
     public SiwaToolchainConfiguration(
             CompilerMode compilerMode,
@@ -61,11 +65,10 @@ public final class SiwaToolchainConfiguration {
     }
 
     /**
-     * Creates an automatically detected
-     * toolchain configuration.
+     * Crea una configuración obtenida mediante detección automática.
      *
-     * @param executable detected GCC executable
-     * @return automatic configuration
+     * @param executable ejecutable GCC detectado
+     * @return configuración automática
      */
     public static SiwaToolchainConfiguration
             automatic(
@@ -77,11 +80,10 @@ public final class SiwaToolchainConfiguration {
     }
 
     /**
-     * Creates a manually configured
-     * toolchain configuration.
+     * Crea una configuración manual de la cadena de herramientas.
      *
-     * @param executable manually selected GCC executable
-     * @return manual configuration
+     * @param executable ejecutable GCC seleccionado manualmente
+     * @return configuración manual
      */
     public static SiwaToolchainConfiguration
             manual(
@@ -93,11 +95,9 @@ public final class SiwaToolchainConfiguration {
     }
 
     /**
-     * Creates a configuration directly from
-     * the current automatic detector.
+     * Crea una configuración directamente a partir del detector automático actual.
      *
-     * @return detected configuration, or null
-     *         when GCC is unavailable
+     * @return configuración detectada o {@code null} cuando GCC no está disponible
      */
     public static SiwaToolchainConfiguration
             fromAutomaticDetection() {
@@ -116,7 +116,7 @@ public final class SiwaToolchainConfiguration {
     }
 
     /**
-     * Returns how the compiler was selected.
+     * Devuelve el modo utilizado para seleccionar el compilador.
      */
     public CompilerMode getCompilerMode() {
 
@@ -124,7 +124,7 @@ public final class SiwaToolchainConfiguration {
     }
 
     /**
-     * Returns the configured GCC executable.
+     * Devuelve el ejecutable GCC configurado.
      */
     public Path getCompilerExecutable() {
 
@@ -132,8 +132,7 @@ public final class SiwaToolchainConfiguration {
     }
 
     /**
-     * Returns whether automatic PATH detection
-     * is being used.
+     * Indica si se utiliza detección automática mediante PATH.
      */
     public boolean isAutoDetect() {
 
@@ -142,7 +141,7 @@ public final class SiwaToolchainConfiguration {
     }
 
     /**
-     * Returns whether a compiler path is present.
+     * Indica si existe una ruta de compilador configurada.
      */
     public boolean isConfigured() {
 
@@ -150,8 +149,7 @@ public final class SiwaToolchainConfiguration {
     }
 
     /**
-     * Returns whether the configured path currently
-     * represents an existing executable file.
+     * Indica si la ruta configurada corresponde actualmente a un archivo ejecutable existente.
      */
     public boolean isExecutableAvailable() {
 
@@ -163,9 +161,7 @@ public final class SiwaToolchainConfiguration {
     }
 
     /**
-     * Returns the compiler path as text.
-     *
-     * Useful for UI and future persistence.
+     * Devuelve la ruta del compilador como texto para su uso en interfaz y persistencia.
      */
     public String getCompilerExecutableString() {
 
@@ -177,8 +173,7 @@ public final class SiwaToolchainConfiguration {
     }
 
     /**
-     * Returns a human-readable description
-     * of the current configuration.
+     * Devuelve una descripción legible de la configuración actual.
      */
     public String getDescription() {
 
@@ -200,7 +195,7 @@ public final class SiwaToolchainConfiguration {
     }
 
     /**
-     * Normalizes compiler paths before storing them.
+     * Normaliza las rutas del compilador antes de almacenarlas.
      */
     private static Path normalizePath(
             Path path) {

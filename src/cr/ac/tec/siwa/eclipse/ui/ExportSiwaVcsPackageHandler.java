@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.ui;
 
@@ -34,17 +34,28 @@ import cr.ac.tec.siwa.eclipse.execution.vcs.SiwaVcsPackageExporter.ArtifactInfo;
 import cr.ac.tec.siwa.eclipse.execution.vcs.SiwaVcsPackageExporter.ExportResult;
 
 /**
- * Exports a manually transferable execution package
- * for the external VCS/RTL reference environment.
+ * Gestiona la exportación de paquetes de ejecución SIWA para VCS/RTL.
+ *
+ * Permite generar los artefactos necesarios para una transferencia manual
+ * al entorno de referencia, sin realizar conexiones SSH ni ejecutar
+ * automáticamente VCS desde Eclipse.
  */
 public final class ExportSiwaVcsPackageHandler
         extends AbstractHandler {
 
+    /**
+     * Inicia la generación del paquete de ejecución para VCS.
+     *
+     * @param event evento que contiene la selección activa de Eclipse.
+     * @return {@code null} después de programar el trabajo o cancelar.
+     * @throws ExecutionException excepción declarada por el manejador.
+     */
     @Override
     public Object execute(
             ExecutionEvent event)
             throws ExecutionException {
 
+        // Proyecto seleccionado para exportar los artefactos de ejecución.
         IProject project =
                 resolveProject(
                         event);
@@ -60,6 +71,7 @@ public final class ExportSiwaVcsPackageHandler
             return null;
         }
 
+        // Trabajo en segundo plano encargado de generar el paquete VCS.
         Job job =
                 new Job(
                         "Exportar paquete SIWA para VCS") {
@@ -68,6 +80,7 @@ public final class ExportSiwaVcsPackageHandler
                     protected IStatus run(
                             IProgressMonitor monitor) {
 
+                        // Consola utilizada para mostrar la exportación.
                         MessageConsole console =
                                 SiwaVcsConsole
                                         .getConsole();
@@ -98,6 +111,7 @@ public final class ExportSiwaVcsPackageHandler
 
                             stream.println();
 
+                            // Resultado de la generación del paquete de ejecución.
                             ExportResult result =
                                     SiwaVcsPackageExporter
                                             .export(
@@ -115,6 +129,7 @@ public final class ExportSiwaVcsPackageHandler
                             stream.println(
                                     "Artefactos:");
 
+                            // Presenta los metadatos de cada artefacto exportado.
                             for (ArtifactInfo artifact
                                     : result.artifacts()) {
 
@@ -188,9 +203,16 @@ public final class ExportSiwaVcsPackageHandler
         return null;
     }
 
+    /**
+     * Identifica el proyecto Eclipse asociado a la selección actual.
+     *
+     * @param event evento del comando de exportación.
+     * @return proyecto seleccionado o {@code null} si no existe.
+     */
     private static IProject resolveProject(
             ExecutionEvent event) {
 
+        // Selección actual del usuario en Eclipse.
         Object selection =
                 HandlerUtil
                         .getCurrentSelection(
@@ -202,6 +224,7 @@ public final class ExportSiwaVcsPackageHandler
             return null;
         }
 
+        // Primer elemento de la selección estructurada.
         Object first =
                 structured.getFirstElement();
 
@@ -220,6 +243,7 @@ public final class ExportSiwaVcsPackageHandler
         if (first
                 instanceof IAdaptable adaptable) {
 
+            // Intenta recuperar directamente un proyecto Eclipse.
             IProject project =
                     adaptable.getAdapter(
                             IProject.class);
@@ -229,6 +253,7 @@ public final class ExportSiwaVcsPackageHandler
                 return project;
             }
 
+            // Recupera el proyecto mediante un recurso adaptable.
             IResource resource =
                     adaptable.getAdapter(
                             IResource.class);

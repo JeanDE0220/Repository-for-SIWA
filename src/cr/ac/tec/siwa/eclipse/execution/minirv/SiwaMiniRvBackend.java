@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution.minirv;
 
@@ -15,21 +15,23 @@ import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionRequest;
 import cr.ac.tec.siwa.eclipse.execution.SiwaExecutionSession;
 
 /**
- * Eclipse-side SIWA MiniRV backend.
+ * Backend de SIWA MiniRV implementado del lado de Eclipse.
  *
- * Stage 20.15-H.
- *
- * The native process still advertises pause/continue/breakpoints=false.
- * Those capabilities are implemented by this Eclipse backend on top of
- * the already validated protocol-v1 step/state operations. This keeps
- * the distinction between native protocol capabilities and composite
- * Eclipse-backend capabilities explicit.
+ * <p>El proceso nativo continúa declarando
+ * {@code pause/continue/breakpoints=false}. Estas capacidades se construyen
+ * en la capa Java mediante las operaciones {@code step/state} del protocolo
+ * versión 1, manteniendo explícita la separación entre las capacidades del
+ * proceso nativo y las capacidades compuestas expuestas por Eclipse.
  */
 public final class SiwaMiniRvBackend implements SiwaExecutionBackend {
 
+    /** Identificador estable utilizado para registrar el backend. */
     public static final String ID = "siwa-minirv";
+
+    /** Nombre legible mostrado al usuario. */
     public static final String DISPLAY_NAME = "SIWA MiniRV";
 
+    /** Capacidades realmente expuestas por la integración de Eclipse. */
     private static final Set<SiwaExecutionCapability> CAPABILITIES =
             Set.copyOf(EnumSet.of(
                     SiwaExecutionCapability.PREPARE,
@@ -42,21 +44,30 @@ public final class SiwaMiniRvBackend implements SiwaExecutionBackend {
                     SiwaExecutionCapability.READ_REGISTERS,
                     SiwaExecutionCapability.PC_BREAKPOINTS));
 
+    /** {@inheritDoc} */
     @Override
     public String getId() {
         return ID;
     }
 
+    /** {@inheritDoc} */
     @Override
     public String getDisplayName() {
         return DISPLAY_NAME;
     }
 
+    /** {@inheritDoc} */
     @Override
     public Set<SiwaExecutionCapability> getCapabilities() {
         return CAPABILITIES;
     }
 
+    /**
+     * Comprueba si el ejecutable nativo de SIWA MiniRV puede resolverse
+     * en el entorno actual.
+     *
+     * @return disponibilidad del backend y ubicación resuelta
+     */
     @Override
     public SiwaBackendAvailability probe() {
 
@@ -79,6 +90,16 @@ public final class SiwaMiniRvBackend implements SiwaExecutionBackend {
         }
     }
 
+    /**
+     * Prepara una sesión persistente de MiniRV, valida el BIN requerido,
+     * inicia el proceso nativo, realiza el saludo del protocolo y carga
+     * {@code program.bin}.
+     *
+     * @param request solicitud neutral de ejecución
+     * @return sesión MiniRV preparada
+     * @throws SiwaExecutionException si la preparación no puede completarse
+     * @throws InterruptedException si la preparación es interrumpida
+     */
     @Override
     public SiwaExecutionSession prepare(
             SiwaExecutionRequest request)
@@ -161,7 +182,7 @@ public final class SiwaMiniRvBackend implements SiwaExecutionBackend {
                     client.close();
 
                 } catch (SiwaExecutionException ignored) {
-                    // Preserve the original preparation failure.
+                    // Se conserva la falla original de preparación.
                 }
             }
 
@@ -169,6 +190,10 @@ public final class SiwaMiniRvBackend implements SiwaExecutionBackend {
         }
     }
 
+    /**
+     * Valida que un breakpoint pertenezca al rango FETCH local y esté
+     * alineado a cuatro bytes.
+     */
     private static void validateBreakpointAddress(
             long address)
             throws SiwaExecutionException {

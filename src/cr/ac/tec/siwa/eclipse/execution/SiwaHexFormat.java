@@ -1,41 +1,38 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution;
 
 /**
- * Describes the representation used by an optional
- * hexadecimal executable artifact.
+ * Describe la representación utilizada por un artefacto ejecutable
+ * hexadecimal opcional.
  *
- * Stage 20.14-A.
- *
- * The VCS SIWA format is intentionally not assumed
- * until the real school simulation flow has been
- * confirmed.
+ * <p>El formato específico requerido por el flujo VCS no se presupone:
+ * debe utilizarse únicamente una representación cuya conversión haya
+ * sido confirmada para dicho backend.
  */
 public enum SiwaHexFormat {
 
     /**
-     * No hexadecimal artifact is currently present.
+     * No existe actualmente un artefacto hexadecimal.
      */
     NONE,
 
     /**
-     * Standard Intel HEX representation.
+     * Representación estándar Intel HEX.
      */
     INTEL_HEX,
 
     /**
-     * Hexadecimal representation specifically
-     * confirmed for the SIWA VCS flow.
+     * Representación hexadecimal confirmada específicamente para el
+     * flujo VCS de SIWA.
      *
-     * This value must only be used after the actual
-     * conversion format is verified.
+     * <p>Este valor debe utilizarse únicamente después de verificar el
+     * formato real de conversión.
      */
     SIWA_VCS,
 
     /**
-     * A hexadecimal file exists but its format has
-     * not been classified.
+     * Existe un archivo hexadecimal, pero su formato no ha sido clasificado.
      */
     UNKNOWN
 }

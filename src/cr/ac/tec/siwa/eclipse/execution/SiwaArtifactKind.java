@@ -1,52 +1,50 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution;
 
 /**
- * Identifies one executable artifact belonging to
- * a SIWA build.
+ * Identifica los tipos de artefactos ejecutables asociados con una
+ * construcción SIWA.
  *
- * Stage 20.14-C.
- *
- * ELF is always the authoritative artifact.
- *
- * The remaining files are derived representations
- * or metadata associated with the same build.
+ * <p>El archivo ELF constituye siempre el artefacto autoritativo. Los
+ * demás elementos representan formatos derivados o metadatos producidos
+ * a partir de la misma construcción.
  */
 public enum SiwaArtifactKind {
 
     /**
-     * Authoritative executable and debug artifact.
+     * Ejecutable ELF autoritativo utilizado como fuente principal de
+     * información arquitectónica y de depuración.
      */
     ELF,
 
     /**
-     * Flat binary image derived from the ELF.
+     * Imagen binaria plana derivada del archivo ELF.
      */
     BIN,
 
     /**
-     * Optional hexadecimal representation.
+     * Representación hexadecimal opcional del ejecutable.
      *
-     * Its exact format must be described by
-     * SiwaHexFormat.
+     * <p>El formato concreto debe describirse mediante
+     * {@link SiwaHexFormat}.
      */
     HEX,
 
     /**
-     * GNU linker map.
+     * Mapa generado por el enlazador GNU.
      */
     MAP,
 
     /**
-     * Source/disassembly listing generated through
-     * objdump.
+     * Listado de código fuente y desensamblado generado mediante
+     * {@code objdump}.
      */
     LISTING,
 
     /**
-     * Machine-readable metadata describing the
-     * executable artifact bundle.
+     * Metadatos legibles por máquina que describen el conjunto de
+     * artefactos ejecutables.
      */
     MANIFEST
 }

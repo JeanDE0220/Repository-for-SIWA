@@ -1,17 +1,21 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.execution;
 
 /**
- * Result returned when probing whether a SIWA
- * execution backend is currently usable.
+ * Representa el resultado de comprobar si un backend de ejecución SIWA
+ * puede utilizarse en el entorno actual.
  *
- * Stage 20.14-A.
+ * @param available indica si el backend está disponible
+ * @param message mensaje descriptivo asociado con la comprobación
  */
 public record SiwaBackendAvailability(
         boolean available,
         String message) {
 
+    /**
+     * Normaliza el mensaje asociado con el resultado de disponibilidad.
+     */
     public SiwaBackendAvailability {
 
         message =
@@ -20,6 +24,12 @@ public record SiwaBackendAvailability(
                         : message;
     }
 
+    /**
+     * Crea un resultado que indica que el backend está disponible.
+     *
+     * @param message mensaje descriptivo
+     * @return resultado disponible
+     */
     public static SiwaBackendAvailability available(
             String message) {
 
@@ -28,6 +38,12 @@ public record SiwaBackendAvailability(
                 message);
     }
 
+    /**
+     * Crea un resultado que indica que el backend no está disponible.
+     *
+     * @param message mensaje descriptivo
+     * @return resultado no disponible
+     */
     public static SiwaBackendAvailability unavailable(
             String message) {
 

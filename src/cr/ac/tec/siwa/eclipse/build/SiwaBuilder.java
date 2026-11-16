@@ -1,55 +1,56 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 /*
  * Proyecto: SIWA - complemento Eclipse.
- * Objetivo: OE3 - compatibilidad multifichero.
  *
  * Responsabilidad:
- * Ejecutar las validaciones SIWA sobre los archivos
- * del proyecto Eclipse y administrar sus marcadores.
+ * Ejecutar las validaciones SIWA sobre los archivos fuente
+ * del proyecto Eclipse y administrar los marcadores generados
+ * a partir de los diagnósticos obtenidos.
  *
- * Importancia de los métodos:
+ * Operaciones principales:
  *
  * build:
- *   Determina si corresponde una construcción completa
- *   o incremental.
+ *   Determina si corresponde ejecutar una construcción completa
+ *   o incremental según la solicitud recibida desde Eclipse.
  *
  * fullBuild:
- *   Valida todos los archivos compatibles utilizando
- *   un índice compartido de funciones implementadas.
+ *   Recorre los archivos compatibles del proyecto utilizando un
+ *   índice compartido de funciones implementadas.
  *
  * incrementalBuild:
- *   Actualiza los diagnósticos cuando cambian recursos.
- *   Si cambia C/H, revalida el proyecto porque pueden
- *   verse afectados otros archivos.
+ *   Actualiza los diagnósticos cuando cambian recursos. Si cambia
+ *   un archivo C o H, revalida el proyecto porque otros archivos
+ *   pueden depender de las definiciones modificadas.
  *
  * validateFile:
- *   Ejecuta los validadores y crea marcadores asociados
- *   con las líneas del archivo correspondiente.
+ *   Ejecuta los validadores y crea marcadores asociados con el
+ *   archivo y las líneas donde se detectan diagnósticos.
  *
  * readFile:
- *   Lee el contenido fuente sin modificarlo.
+ *   Lee el contenido fuente en UTF-8 sin modificar el recurso.
  *
  * clean:
- *   Elimina exclusivamente los marcadores SIWA.
+ *   Elimina exclusivamente los marcadores administrados por SIWA.
  *
- * Variables importantes:
+ * Datos relevantes:
  *
  * definitions:
- *   Nombres de funciones con definición externa en .c.
+ *   Nombres de funciones con definición externa disponibles
+ *   dentro del proyecto.
  *
  * diagnostics:
- *   Resultados individuales de la validación.
+ *   Resultados individuales producidos por la validación.
  *
  * monitor:
  *   Permite cancelar el procesamiento desde Eclipse.
  *
- * Restricciones:
- * - No modificar GCC.
- * - No modificar el linker.
- * - No modificar MiniRV.
- * - No modificar RTL/VCS.
- * - No ocultar advertencias auténticas.
+ * Restricciones de responsabilidad:
+ * - No modifica GCC.
+ * - No modifica el linker.
+ * - No modifica MiniRV.
+ * - No modifica RTL/VCS.
+ * - No oculta advertencias auténticas.
  */
 
 package cr.ac.tec.siwa.eclipse.build;
@@ -86,16 +87,20 @@ import cr.ac.tec.siwa.eclipse.validation.SiwaValidator;
 import cr.ac.tec.siwa.eclipse.validation.UnsupportedElementAnalyzer;
 
 /**
- * Builder incremental encargado de ejecutar
- * las validaciones de código fuente SIWA.
+ * Builder incremental encargado de ejecutar las validaciones
+ * de código fuente SIWA dentro de un proyecto Eclipse.
  *
- * OE3:
- * Las definiciones de funciones se obtienen una vez
- * y se comparten durante la construcción.
+ * <p>Durante una construcción completa obtiene una sola vez
+ * las definiciones de funciones disponibles en el proyecto y
+ * comparte ese conjunto entre los archivos que se validan.
  *
- * Cuando cambia un archivo C o H se actualizan
- * las validaciones de todo el proyecto para evitar
- * marcadores obsoletos en archivos dependientes.
+ * <p>Cuando cambia un archivo C o H se actualizan las validaciones
+ * de todo el proyecto para evitar marcadores obsoletos en archivos
+ * que dependan de funciones declaradas o implementadas en otros
+ * recursos.
+ *
+ * <p>Este builder administra diagnósticos y marcadores SIWA; no
+ * sustituye al proceso de compilación o enlace del toolchain.
  */
 public class SiwaBuilder
         extends IncrementalProjectBuilder {
@@ -115,7 +120,7 @@ public class SiwaBuilder
      * @param kind tipo de construcción
      * @param args argumentos de Eclipse
      * @param monitor monitor de progreso
-     * @return proyectos dependientes o null
+     * @return proyectos dependientes o {@code null}
      * @throws CoreException si falla la validación
      */
     @Override
@@ -160,15 +165,12 @@ public class SiwaBuilder
     /**
      * Valida todos los archivos compatibles del proyecto.
      *
-     * OE3:
-     * El índice de definiciones externas se obtiene
-     * una única vez antes de recorrer los archivos.
+     * <p>El índice de definiciones externas se obtiene una única
+     * vez antes de recorrer los recursos. De esta manera, una
+     * implementación ubicada en un archivo puede reconocerse al
+     * validar otro archivo que utilice la misma función.
      *
-     * De esta manera, una implementación ubicada en
-     * controlador.c puede reconocerse cuando main.c
-     * utiliza la función correspondiente.
-     *
-     * @param monitor monitor de Eclipse
+     * @param monitor monitor de progreso de Eclipse
      * @throws CoreException si falla el acceso a los recursos
      */
     private void fullBuild(
@@ -349,7 +351,7 @@ public class SiwaBuilder
      * el índice de funciones C del proyecto.
      *
      * @param file recurso Eclipse
-     * @return true para C o H
+     * @return {@code true} para archivos C o H
      */
     private static boolean isCOrHeader(
             IFile file) {
@@ -363,16 +365,14 @@ public class SiwaBuilder
     }
 
     /**
-     * Ejecuta los validadores SIWA para un archivo.
+     * Ejecuta los validadores SIWA para un archivo compatible.
      *
-     * Cada recurso conserva sus propios marcadores.
+     * <p>Cada recurso conserva sus propios marcadores, por lo que
+     * las ocurrencias detectadas mantienen su ubicación específica
+     * dentro del código fuente aunque compartan información global
+     * del proyecto.
      *
-     * Esto es importante para OE3:
-     * la vista puede consolidar una biblioteca repetida,
-     * pero sus ocurrencias continúan teniendo ubicaciones
-     * específicas en el código fuente.
-     *
-     * @param file archivo del proyecto
+     * @param file archivo del proyecto que se desea validar
      * @param definitions definiciones externas compartidas
      * @throws CoreException si falla la validación
      */
@@ -410,12 +410,11 @@ public class SiwaBuilder
         }
 
         /*
-         * OE3:
-         * Compartir las implementaciones externas
+         * Compartir las implementaciones externas disponibles
          * durante la validación de compatibilidad.
          *
-         * Todas las demás validaciones mantienen
-         * sus procedimientos originales.
+         * Las demás validaciones conservan sus procedimientos
+         * y reglas correspondientes.
          */
         List<SiwaDiagnostic> diagnostics =
                 SiwaValidator.validate(
@@ -446,7 +445,7 @@ public class SiwaBuilder
      * - Assembly S.
      *
      * @param file archivo Eclipse
-     * @return true si requiere validación SIWA
+     * @return {@code true} si requiere validación SIWA
      */
     private boolean isSupportedSourceFile(
             IFile file) {

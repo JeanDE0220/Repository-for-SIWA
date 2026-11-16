@@ -1,4 +1,4 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 package cr.ac.tec.siwa.eclipse.ui;
 
@@ -20,17 +20,16 @@ import org.eclipse.swt.widgets.Text;
 import cr.ac.tec.siwa.eclipse.assembly.SiwaAssemblyCodeService;
 
 /**
- * Ventana del asistente para agregar Assembly a SIWA.
+ * Ventana del asistente para agregar código Assembly a un proyecto SIWA.
  *
- * <p>Modos disponibles:
+ * <p>Permite trabajar en dos modalidades:
  * <ul>
  *   <li>Assembly inline dentro de un archivo C.</li>
- *   <li>Creación de una función Assembly externa.</li>
+ *   <li>Creación de una función Assembly externa en un archivo .S.</li>
  * </ul>
  *
- * <p>OE6-H02:
- * Permite configurar el nombre del símbolo exportado
- * sin modificar el punto de entrada generado por SIWA.
+ * <p>En el modo externo, el usuario define el nombre del símbolo exportado
+ * sin alterar el punto de entrada administrado por el runtime SIWA.
  */
 public final class AddSiwaAssemblyDialog
         extends TitleAreaDialog {

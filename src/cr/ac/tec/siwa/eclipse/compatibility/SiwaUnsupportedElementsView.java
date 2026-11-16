@@ -1,84 +1,28 @@
-/* Created by: Jean Paul Dobrosky Espinoza */
+/* Creado por: Jean Paul Dobrosky Espinoza */
 
 /*
  * Proyecto: SIWA - complemento Eclipse.
- * Objetivo: OE3 - sistema de compatibilidad multifichero.
  *
  * Responsabilidad:
- * Administrar la vista de compatibilidad de funciones
- * y bibliotecas SIWA para proyectos Eclipse.
+ * Administrar la vista de compatibilidad de funciones y bibliotecas
+ * para proyectos SIWA dentro de Eclipse.
  *
- * Funcionalidades conservadas:
+ * Funcionalidades principales:
+ * - Identificar elementos todavía no registrados como compatibles.
+ * - Agrupar elementos por identidad: tipo y nombre.
+ * - Conservar las ocurrencias de cada elemento con archivo y línea.
+ * - Registrar elementos como compatibles con SIWA.
+ * - Mostrar, editar y eliminar registros específicos del proyecto.
+ * - Actualizar el análisis ante modificaciones del editor.
+ * - Solicitar la reconstrucción de las validaciones del proyecto.
  *
- * - Identificación de elementos no registrados.
- * - Register as SIWA Compatible.
- * - Visualización de elementos registrados.
- * - Edit.
- * - Remove.
- * - Actualización del análisis.
- * - Asociación con el editor activo.
- * - Seguimiento de modificaciones del documento.
- * - Reconstrucción de validaciones del proyecto.
- *
- * Mejora OE3:
- *
- * Los elementos no reconocidos se agrupan
- * por identidad: tipo y nombre.
- *
- * Cada elemento agrupado conserva una lista
- * de ocurrencias con archivo y línea.
- *
- * El registro de un elemento se realiza una
- * sola vez, aunque aparezca en varios archivos.
- *
- * Importancia de los métodos:
- *
- * createPartControl:
- *   Construye la interfaz.
- *
- * attachEditor:
- *   Asocia el editor C activo.
- *
- * refreshAnalysis:
- *   Analiza los archivos C/H del proyecto
- *   y agrupa elementos repetidos.
- *
- * asyncRefresh:
- *   Evita reconstrucciones inmediatas
- *   después de cada carácter introducido.
- *
- * registerSelectedElement:
- *   Registra una identidad como compatible.
- *
- * editSelectedElement:
- *   Modifica un registro existente.
- *
- * removeSelectedElement:
- *   Elimina un registro y permite redetectarlo.
- *
- * rebuildProject:
- *   Solicita al builder la actualización
- *   de los diagnósticos SIWA.
- *
- * Variables importantes:
- *
- * trackedEditor:
- *   Editor asociado con la vista.
- *
- * trackedDocument:
- *   Texto actual del editor, incluso sin guardar.
- *
- * unrecognizedElements:
- *   Identidades no registradas agrupadas.
- *
- * registeredElements:
- *   Elementos registrados en el proyecto.
- *
- * refreshRevision:
- *   Identifica actualizaciones obsoletas del documento.
- *
- * partListener:
- *   Detecta cambios de editores Eclipse.
+ * Variables relevantes:
+ * - trackedEditor: editor actualmente asociado con la vista.
+ * - trackedDocument: documento actual, incluso con cambios sin guardar.
+ * - unrecognizedElements: identidades no registradas y sus ocurrencias.
+ * - registeredElements: elementos registrados en el proyecto.
+ * - refreshRevision: controla actualizaciones obsoletas del documento.
+ * - partListener: detecta cambios entre editores de Eclipse.
  */
 
 package cr.ac.tec.siwa.eclipse.compatibility;
@@ -806,8 +750,6 @@ public final class SiwaUnsupportedElementsView
      * Actualiza los elementos de compatibilidad
      * considerando todos los archivos C/H del proyecto.
      *
-     * OE3:
-     *
      * Un mismo nombre se representa una sola vez
      * dentro de su categoría.
      *
@@ -1211,7 +1153,6 @@ public final class SiwaUnsupportedElementsView
      * Registra la identidad seleccionada
      * como compatible con SIWA.
      *
-     * OE3:
      * El registro se realiza una sola vez
      * aunque existan varias ocurrencias.
      *
@@ -1371,7 +1312,6 @@ public final class SiwaUnsupportedElementsView
     /**
      * Elimina un registro específico del proyecto.
      *
-     * OE3:
      * Si el elemento continúa presente en el código
      * y no pertenece a la configuración base,
      * debe reaparecer entre los no reconocidos.
