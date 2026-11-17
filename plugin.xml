@@ -9,7 +9,7 @@
 
    <extension
          id="problem"
-         name="SIWA Problem"
+         name="Problema SIWA"
          point="org.eclipse.core.resources.markers">
 
       <super
@@ -29,7 +29,7 @@
 
    <extension
          id="siwaBreakpoint"
-         name="SIWA Logical Breakpoint / Test Point"
+         name="Punto de interrupción lógico / punto de prueba SIWA"
          point="org.eclipse.core.resources.markers">
 
       <super
@@ -53,7 +53,7 @@
 
    <extension
          id="siwaBuilder"
-         name="SIWA Builder"
+         name="Constructor de proyectos SIWA"
          point="org.eclipse.core.resources.builders">
 
       <builder
@@ -77,7 +77,7 @@
 
    <extension
          id="siwaNature"
-         name="SIWA Project Nature"
+         name="Naturaleza de proyecto SIWA"
          point="org.eclipse.core.resources.natures">
 
       <runtime>
@@ -104,17 +104,17 @@
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.enableSupport"
-            name="Enable SIWA Support">
+            name="Habilitar soporte SIWA">
       </command>
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.disableSupport"
-            name="Disable SIWA Support">
+            name="Deshabilitar soporte SIWA">
       </command>
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.validateProject"
-            name="Validate SIWA Project">
+            name="Validar proyecto SIWA">
       </command>
 
 
@@ -124,7 +124,7 @@
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.runGccCheck"
-            name="Run SIWA GCC Check">
+            name="Ejecutar GCC Check de SIWA">
       </command>
 
 
@@ -134,7 +134,7 @@
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.buildObjects"
-            name="Build SIWA Object Files">
+            name="Generar archivos objeto SIWA">
       </command>
 
 
@@ -144,7 +144,7 @@
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.buildElf"
-            name="Build SIWA ELF">
+            name="Generar ELF de SIWA">
       </command>
 
 
@@ -199,7 +199,7 @@
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.addAssembly"
-            name="Add SIWA Assembly Code">
+            name="Agregar código Assembly SIWA">
       </command>
 
 
@@ -209,12 +209,12 @@
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.openUnsupportedElements"
-            name="Open SIWA Compatibility">
+            name="Abrir compatibilidad SIWA">
       </command>
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.openMemoryMap"
-            name="Open SIWA Memory Map">
+            name="Abrir mapa de memoria SIWA">
       </command>
 
 
@@ -224,12 +224,12 @@
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.openBreakpoints"
-            name="Open SIWA Logical Breakpoints">
+            name="Abrir puntos de interrupción lógicos SIWA">
       </command>
 
       <command
             id="cr.ac.tec.siwa.eclipse.command.addBreakpoint"
-            name="Add SIWA Logical Breakpoint / Test Point at Current Line">
+            name="Agregar punto de interrupción lógico / punto de prueba SIWA en la línea actual">
       </command>
 
    </extension>
@@ -409,7 +409,7 @@
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.enableSupport"
-                  label="Enable SIWA Support"
+                  label="Habilitar soporte SIWA"
                   style="push">
 
                <visibleWhen>
@@ -449,7 +449,7 @@
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.disableSupport"
-                  label="Disable SIWA Support"
+                  label="Deshabilitar soporte SIWA"
                   style="push">
 
                <visibleWhen>
@@ -495,7 +495,7 @@
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.validateProject"
-                  label="Validate SIWA Project"
+                  label="Validar proyecto SIWA"
                   style="push">
 
                <visibleWhen>
@@ -527,7 +527,7 @@
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.runGccCheck"
-                  label="Run SIWA GCC Check"
+                  label="Ejecutar GCC Check de SIWA"
                   style="push">
 
                <visibleWhen>
@@ -559,7 +559,7 @@
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.buildObjects"
-                  label="Build SIWA Object Files"
+                  label="Generar archivos objeto SIWA"
                   style="push">
 
                <visibleWhen>
@@ -591,7 +591,7 @@
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.buildElf"
-                  label="Build SIWA ELF"
+                  label="Generar ELF de SIWA"
                   style="push">
 
                <visibleWhen>
@@ -791,7 +791,7 @@
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.addAssembly"
-                  label="Add SIWA Assembly Code..."
+                  label="Agregar código Assembly SIWA..."
                   style="push">
 
                <visibleWhen>
@@ -829,7 +829,7 @@
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.openUnsupportedElements"
-                  label="Open SIWA Compatibility"
+                  label="Abrir compatibilidad SIWA"
                   style="push">
 
                <visibleWhen>
@@ -857,7 +857,7 @@
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.openMemoryMap"
-                  label="Open SIWA Memory Map"
+                  label="Abrir mapa de memoria SIWA"
                   style="push">
 
                <visibleWhen>
@@ -885,7 +885,7 @@
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.openBreakpoints"
-                  label="Open SIWA Logical Breakpoints"
+                  label="Abrir puntos de interrupción lógicos SIWA"
                   style="push">
 
                <visibleWhen>
@@ -923,7 +923,7 @@
 
             <command
                   commandId="cr.ac.tec.siwa.eclipse.command.addBreakpoint"
-                  label="Add SIWA Logical Breakpoint / Test Point at Current Line"
+                  label="Agregar punto de interrupción lógico / punto de prueba SIWA en la línea actual"
                   style="push">
 
                <visibleWhen>
@@ -973,7 +973,7 @@
             category="cr.ac.tec.siwa.eclipse.views.category"
             class="cr.ac.tec.siwa.eclipse.memory.SiwaMemoryMapView"
             id="cr.ac.tec.siwa.eclipse.views.memoryMap"
-            name="SIWA Memory Map"
+            name="Mapa de memoria SIWA"
             restorable="true">
       </view>
 
@@ -983,7 +983,7 @@
             category="cr.ac.tec.siwa.eclipse.views.category"
             class="cr.ac.tec.siwa.eclipse.compatibility.SiwaUnsupportedElementsView"
             id="cr.ac.tec.siwa.eclipse.views.unsupportedElements"
-            name="SIWA Compatibility"
+            name="Compatibilidad SIWA"
             restorable="true">
       </view>
 
@@ -997,7 +997,7 @@
             category="cr.ac.tec.siwa.eclipse.views.category"
             class="cr.ac.tec.siwa.eclipse.breakpoints.SiwaBreakpointsView"
             id="cr.ac.tec.siwa.eclipse.views.breakpoints"
-            name="SIWA Logical Breakpoints"
+            name="Puntos de interrupción lógicos SIWA"
             restorable="true">
       </view>
 
@@ -1011,7 +1011,7 @@
             category="cr.ac.tec.siwa.eclipse.views.category"
             class="cr.ac.tec.siwa.eclipse.execution.minirv.SiwaMiniRvDebugView"
             id="cr.ac.tec.siwa.eclipse.views.minirvDebug"
-            name="SIWA MiniRV Debug"
+            name="Depuración SIWA MiniRV"
             restorable="true">
       </view>
 
@@ -1045,7 +1045,7 @@
             colorPreferenceKey="cr.ac.tec.siwa.eclipse.breakpoint.color"
             colorPreferenceValue="255,0,0"
             includeOnPreferencePage="true"
-            label="SIWA Logical Breakpoint / Test Point"
+            label="Punto de interrupción lógico / punto de prueba SIWA"
             overviewRulerPreferenceKey="cr.ac.tec.siwa.eclipse.breakpoint.overview"
             overviewRulerPreferenceValue="true"
             presentationLayer="4"
@@ -1065,7 +1065,7 @@
 
    <extension
          id="siwaCompletionProposalComputer"
-         name="SIWA Completion Proposals"
+         name="Propuestas de autocompletado SIWA"
          point="org.eclipse.cdt.ui.completionProposalComputer">
 
       <completionProposalComputer
