@@ -87,7 +87,7 @@ import cr.ac.tec.siwa.eclipse.validation.UnsupportedElementAnalyzer;
  * Los elementos se reconocen a nivel de proyecto.
  * Las ocurrencias conservan archivo y línea.
  *
- * Register, Edit y Remove mantienen los servicios
+ * Las acciones de registro, edición y eliminación conservan los servicios
  * de persistencia existentes.
  */
 public final class SiwaUnsupportedElementsView
@@ -103,10 +103,10 @@ public final class SiwaUnsupportedElementsView
      * Categorías principales de los árboles.
      */
     private static final String LIBRARIES =
-            "Libraries";
+            "Bibliotecas";
 
     private static final String FUNCTIONS =
-            "Functions";
+            "Funciones";
 
     // =========================================================
     // CABECERA DE LA VISTA
@@ -294,7 +294,7 @@ public final class SiwaUnsupportedElementsView
                         SWT.NONE);
 
         group.setText(
-                "Unrecognized Elements");
+                "Elementos no registrados");
 
         group.setLayoutData(
                 new GridData(
@@ -349,7 +349,7 @@ public final class SiwaUnsupportedElementsView
                         SWT.PUSH);
 
         registerButton.setText(
-                "Register as SIWA Compatible");
+                "Registrar como compatible con SIWA");
 
         registerButton.setLayoutData(
                 new GridData(
@@ -390,7 +390,7 @@ public final class SiwaUnsupportedElementsView
 
     /**
      * Construye el árbol de registros
-     * y los botones Edit y Remove.
+     * y los botones de edición y eliminación.
      *
      * @param parent contenedor SWT
      */
@@ -403,7 +403,7 @@ public final class SiwaUnsupportedElementsView
                         SWT.NONE);
 
         group.setText(
-                "Project Registered Elements");
+                "Elementos registrados del proyecto");
 
         group.setLayoutData(
                 new GridData(
@@ -467,25 +467,25 @@ public final class SiwaUnsupportedElementsView
                         false));
 
         /*
-         * Botón Edit.
+         * Botón de edición.
          */
         editButton =
                 new Button(
                         buttonBar,
                         SWT.PUSH);
 
-        editButton.setText("Edit...");
+        editButton.setText("Editar...");
         editButton.setEnabled(false);
 
         /*
-         * Botón Remove.
+         * Botón de eliminación.
          */
         removeButton =
                 new Button(
                         buttonBar,
                         SWT.PUSH);
 
-        removeButton.setText("Remove");
+        removeButton.setText("Eliminar");
         removeButton.setEnabled(false);
 
         /*
@@ -1125,11 +1125,11 @@ public final class SiwaUnsupportedElementsView
     }
 
     // =========================================================
-    // REGISTER
+    // REGISTRO
     // =========================================================
 
     /**
-     * Habilita Register únicamente cuando
+     * Habilita el registro únicamente cuando
      * se selecciona una identidad completa.
      *
      * Las filas archivo/línea son ocurrencias,
@@ -1217,11 +1217,11 @@ public final class SiwaUnsupportedElementsView
     }
 
     // =========================================================
-    // EDIT
+    // EDICIÓN
     // =========================================================
 
     /**
-     * Habilita Edit y Remove únicamente
+     * Habilita edición y eliminación únicamente
      * cuando se selecciona un registro.
      */
     private void updateRegisteredButtons() {
@@ -1306,7 +1306,7 @@ public final class SiwaUnsupportedElementsView
     }
 
     // =========================================================
-    // REMOVE
+    // ELIMINACIÓN
     // =========================================================
 
     /**
@@ -1342,11 +1342,11 @@ public final class SiwaUnsupportedElementsView
         boolean confirmed =
                 MessageDialog.openQuestion(
                         getSite().getShell(),
-                        "Remove SIWA Compatibility",
-                        "Remove '"
+                        "Eliminar compatibilidad SIWA",
+                        "¿Eliminar '"
                         + element.name()
-                        + "' from this project's "
-                        + "SIWA compatibility configuration?");
+                        + "' de la configuración de "
+                        + "compatibilidad SIWA de este proyecto?");
 
         if (!confirmed) {
 
@@ -1442,7 +1442,7 @@ public final class SiwaUnsupportedElementsView
 
         MessageDialog.openError(
                 getSite().getShell(),
-                "SIWA Compatibility",
+                "Compatibilidad SIWA",
                 message
                 + "\n\n"
                 + (exception.getMessage() == null
@@ -1602,7 +1602,7 @@ public final class SiwaUnsupportedElementsView
      *
      * Jerarquía:
      *
-     * Libraries / Functions
+     * Bibliotecas / Funciones
      *     Elemento único
      *         Archivo y línea
      */
