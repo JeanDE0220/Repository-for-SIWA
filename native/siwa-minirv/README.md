@@ -1,154 +1,45 @@
 # SIWA MiniRV
 
-SIWA MiniRV is the local functional/architectural execution backend
-planned for the SIWA Eclipse Plugin.
+## 1. Descripción
 
-Its purpose is to provide a fast local execution environment for SIWA
-programs while preserving the SIWA architectural baseline already
-validated in the Eclipse plugin.
+SIWA MiniRV es el backend nativo de ejecución funcional y
+arquitectural utilizado por el complemento SIWA para Eclipse.
 
-SIWA MiniRV is not intended to replace the RTL implementation or the
-Synopsys VCS simulation environment used by the School of Electronics.
+Su propósito es proporcionar un entorno local para la ejecución
+de programas destinados a SIWA, utilizando los artefactos
+generados mediante GCC para RISC-V.
 
-The intended execution model is:
+El backend se basa en el proyecto mini-rv32ima y utiliza una
+adaptación externa para representar las características
+arquitecturales de SIWA.
 
-```text
-SIWA MiniRV
-= local functional / architectural backend
+SIWA MiniRV no sustituye la implementación RTL ni el entorno
+de simulación Synopsys VCS utilizado como referencia.
 
-VCS / RTL SIWA
-= hardware reference backend
-```
+## 2. Versión
 
-Both backends are intended to consume artifacts derived from the same
-authoritative GCC-generated ELF so that architectural differential
-testing can later be performed.
+| Componente | Identificación |
+|---|---|
+| Backend | SIWA MiniRV |
+| Versión | 0.6.0-protocol |
+| Etapa nativa | 20.15-F |
+| Protocolo | siwa-minirv-jsonl v1 |
+| Plataforma de distribución validada | Linux x86_64 |
+| Modelo de ejecución | Funcional y arquitectural |
 
----
+## 3. Dependencia original
 
-## Current Stage
+El núcleo original utilizado corresponde al proyecto:
 
-Current implementation stage:
-
-```text
-20.15-A - Incorporate mini-rv32ima as the controlled upstream base
-          for SIWA MiniRV
-```
-
-Current SIWA MiniRV version:
-
-```text
-0.1.0-bootstrap
-```
-
-This stage is intentionally bootstrap-only.
-
-The native executable does not execute SIWA programs yet.
-
----
-
-## Current Capabilities
-
-At this stage, the native executable can:
-
-- report the SIWA MiniRV version;
-- report the imported mini-rv32ima upstream commit;
-- report upstream provenance information;
-- verify basic integration with the upstream processor state structure;
-- compile independently from Eclipse and Java.
-
-The current bootstrap executable does **not** yet:
-
-- load `program.bin`;
-- execute RISC-V instructions;
-- emulate the SIWA memory map;
-- emulate SIWA CSRs;
-- emulate SIWA traps;
-- emulate SIWA timers;
-- emulate SPI;
-- emulate UART;
-- emulate the Self-FETCH endpoint;
-- implement breakpoints;
-- implement Run/Pause/Continue/Step;
-- generate architectural traces;
-- communicate with Eclipse through JSON.
-
-These capabilities will be introduced incrementally in later stages.
-
----
-
-## Architecture
-
-The planned execution architecture is:
-
-```text
-                         GCC
-                          |
-                          v
-                    program.elf
-              authoritative artifact
-                          |
-                          v
-               SiwaExecutableArtifacts
-                 |                 |
-                 |                 |
-                 v                 v
-             program.bin      VCS-specific image
-                 |                 |
-                 v                 v
-          +-------------+     +-------------+
-          | SIWA MiniRV |     |   VCS/RTL   |
-          | functional  |     |  reference  |
-          |   backend   |     |   backend   |
-          +------+------+     +------+------+
-                 |                   |
-                 +---------+---------+
-                           |
-                           v
-                   Differential Test
-```
-
-SIWA MiniRV will operate as a functional architectural model.
-
-It will not initially attempt to reproduce:
-
-- RTL cycle timing;
-- pipeline stages;
-- stalls;
-- bus latency;
-- internal RTL waveforms.
-
-Future comparison with VCS will initially focus on architectural state.
-
----
-
-## Upstream Core
-
-SIWA MiniRV is based on the upstream project:
-
-```text
-mini-rv32ima
-```
-
-Repository:
-
-```text
 https://github.com/cnlohr/mini-rv32ima
-```
 
-The exact upstream commit imported into this project is stored in:
-
-```text
-third_party/mini-rv32ima/UPSTREAM_COMMIT
-```
-
-The provenance record is stored in:
+Revisión exacta:
 
 ```text
-third_party/mini-rv32ima/UPSTREAM.md
+84858f58cb41899705e2ff2d6ee3b2d5c0795bfe
 ```
 
-The imported upstream files are:
+Los archivos originales incorporados al repositorio son:
 
 ```text
 third_party/mini-rv32ima/
@@ -159,610 +50,347 @@ third_party/mini-rv32ima/
 └── UPSTREAM_COMMIT
 ```
 
-The upstream header was imported without modification during stage
-20.15-A.
+El núcleo upstream se conserva sin modificaciones.
 
-Its integrity can be checked using the stored SHA-256 hashes.
+Las adaptaciones correspondientes a SIWA se implementan
+mediante módulos externos al núcleo original.
 
----
+## 4. Descarga independiente de mini-rv32ima
 
-## Licensing
-
-The imported mini-rv32ima source remains subject to its original MIT
-license.
-
-The original upstream license is preserved at:
-
-```text
-third_party/mini-rv32ima/LICENSE
-```
-
-The upstream license and attribution must remain preserved when the
-vendored upstream source is distributed.
-
-SIWA-specific source code is maintained separately from the imported
-upstream baseline.
-
-Future modifications required to reproduce SIWA behavior must be clearly
-identified as SIWA-specific adaptations rather than represented as
-unmodified upstream behavior.
-
----
-
-## Directory Structure
-
-The current native backend structure is:
-
-```text
-native/
-└── siwa-minirv/
-    ├── Makefile
-    ├── README.md
-    ├── VERSION
-    │
-    ├── src/
-    │   └── siwa_minirv_main.c
-    │
-    ├── third_party/
-    │   └── mini-rv32ima/
-    │       ├── mini-rv32ima.h
-    │       ├── LICENSE
-    │       ├── SHA256SUMS
-    │       ├── UPSTREAM.md
-    │       └── UPSTREAM_COMMIT
-    │
-    └── build/
-        └── siwa-minirv
-```
-
-The `build/` directory contains generated native binaries and must not
-be committed to Git.
-
----
-
-## Build Requirements
-
-The current bootstrap requires:
-
-- a C compiler compatible with GNU C11;
-- GNU Make;
-- a Linux host environment.
-
-Typical tools:
-
-```text
-cc
-make
-sha256sum
-```
-
-On Ubuntu, verify availability with:
+Si se requiere consultar u obtener el proyecto original,
+puede descargarse mediante:
 
 ```bash
-cc --version
-make --version
+git clone https://github.com/cnlohr/mini-rv32ima.git
+cd mini-rv32ima
+git checkout --detach 84858f58cb41899705e2ff2d6ee3b2d5c0795bfe
+git rev-parse HEAD
 ```
 
-No Eclipse installation is required to build SIWA MiniRV.
+La revisión obtenida debe coincidir con la indicada anteriormente.
 
-No Java runtime is required to build the native executable.
+Esta descarga debe realizarse en un directorio independiente,
+sin sustituir automáticamente los archivos de third_party.
 
----
+Si se clona el repositorio completo del complemento SIWA,
+los archivos upstream necesarios ya están incluidos.
 
-## Build
+No es obligatorio descargar nuevamente la dependencia si
+los archivos incorporados superan la verificación de integridad.
 
-From:
+## 5. Verificación de integridad
 
-```text
-native/siwa-minirv/
-```
-
-run:
-
-```bash
-make
-```
-
-From the root of the Eclipse plugin repository, the equivalent command is:
-
-```bash
-make -C native/siwa-minirv
-```
-
-The resulting executable is generated at:
-
-```text
-native/siwa-minirv/build/siwa-minirv
-```
-
----
-
-## Test
-
-Run all current bootstrap tests with:
-
-```bash
-make test
-```
-
-From the root repository:
-
-```bash
-make -C native/siwa-minirv test
-```
-
-The bootstrap test currently checks:
-
-- SIWA MiniRV version information;
-- imported upstream provenance;
-- `uint32_t` width;
-- upstream general-purpose register count;
-- zero-initialized processor PC;
-- successful native integration of the upstream state structure.
-
-A successful bootstrap test should end with:
-
-```text
-RESULT: SUCCESS
-```
-
-This test does not validate SIWA instruction execution.
-
----
-
-## Clean
-
-Remove generated native build files with:
-
-```bash
-make clean
-```
-
-From the repository root:
-
-```bash
-make -C native/siwa-minirv clean
-```
-
-Only generated files inside:
-
-```text
-native/siwa-minirv/build/
-```
-
-should be removed.
-
-Vendored upstream files must not be deleted by `make clean`.
-
----
-
-## Verify Upstream Integrity
-
-To verify that the imported upstream files still match their original
-stage 20.15-A baseline:
-
-```bash
-make verify-upstream
-```
-
-From the repository root:
+Desde la raíz del repositorio SIWA:
 
 ```bash
 make -C native/siwa-minirv verify-upstream
 ```
 
-Expected result:
+Resultado esperado:
 
 ```text
 mini-rv32ima.h: OK
 LICENSE: OK
 ```
 
-If this verification fails, the imported upstream baseline has changed
-and the difference must be reviewed explicitly.
+Si la comprobación falla, debe revisarse la diferencia antes
+de construir el backend.
 
----
+## 6. Requisitos de construcción
 
-## Command-Line Interface
+- Sistema operativo Linux.
+- Compilador C compatible con GNU C11.
+- GNU Make.
+- Utilidad sha256sum.
+- Git, cuando se requiera obtener el código fuente.
 
-The current bootstrap executable provides:
+En Ubuntu y distribuciones compatibles:
 
-```text
---help
---version
---upstream
---self-test
+```bash
+sudo apt update
+sudo apt install build-essential git
 ```
 
-Example:
+No se requiere Eclipse ni Java para construir el ejecutable
+nativo SIWA MiniRV.
+
+El compilador GCC para RISC-V se utiliza para construir los
+programas destinados a SIWA, no para construir el backend
+nativo que se ejecuta en la computadora anfitriona.
+
+## 7. Construcción
+
+Desde la raíz del repositorio:
+
+```bash
+make -C native/siwa-minirv
+```
+
+El ejecutable generado se encuentra en:
+
+```text
+native/siwa-minirv/build/siwa-minirv
+```
+
+Verificar la versión:
 
 ```bash
 native/siwa-minirv/build/siwa-minirv --version
 ```
 
-Expected format:
+Resultado esperado:
 
 ```text
-SIWA MiniRV 0.1.0-bootstrap
-mini-rv32ima upstream: <upstream commit>
-backend status: bootstrap-only
+SIWA MiniRV 0.6.0-protocol
+mini-rv32ima upstream: 84858f58cb41899705e2ff2d6ee3b2d5c0795bfe
+backend status: siwa-native-protocol-active
 ```
 
-Display upstream provenance:
+## 8. Pruebas del backend
+
+Ejecutar:
 
 ```bash
-native/siwa-minirv/build/siwa-minirv --upstream
+make -C native/siwa-minirv test
 ```
 
-Run bootstrap validation:
+El objetivo test del Makefile ejecuta las comprobaciones:
+
+- --version
+- --upstream
+- --self-test
+- --protocol-self-test
+
+Estas pruebas verifican aspectos del backend nativo y su
+protocolo de comunicación.
+
+No sustituyen las pruebas de integración con Eclipse ni
+las comparaciones específicas con RTL/VCS.
+
+## 9. Interfaz de línea de comandos
+
+| Argumento | Función |
+|---|---|
+| --help | Mostrar los comandos y capacidades disponibles |
+| --version | Mostrar la versión del backend |
+| --upstream | Mostrar la procedencia del núcleo original |
+| --self-test | Ejecutar las pruebas internas |
+| --protocol-self-test | Ejecutar las pruebas del protocolo |
+| --protocol | Iniciar el protocolo JSON Lines |
+| --run-bin | Ejecutar una imagen binaria de programa |
+
+Ejemplo de ejecución:
 
 ```bash
-native/siwa-minirv/build/siwa-minirv --self-test
+native/siwa-minirv/build/siwa-minirv \
+    --run-bin /ruta/al/program.bin 1000
 ```
 
----
+El segundo argumento establece el límite de pasos solicitado.
 
-## SIWA Architectural Adaptation Plan
+El archivo program.bin debe corresponder a un programa
+construido para la arquitectura y el mapa de memoria de SIWA.
 
-The upstream mini-rv32ima implementation is not considered directly
-compatible with SIWA.
-
-Future stages will adapt the core to the validated SIWA baseline.
-
-### ISA
-
-SIWA MiniRV must eventually support only the SIWA baseline instruction
-set.
-
-Support that exists in upstream but is not part of current SIWA must be
-disabled or rejected, including:
+## 10. Arquitectura de integración
 
 ```text
-RV32M
-RV32A
-FENCE
-FENCE.I
+Código C / Assembly
+        |
+        v
+GCC para RISC-V
+        |
+        v
+    program.elf
+        |
+        v
+Artefactos de ejecución
+        |
+        +----------------------+
+        |                      |
+        v                      v
+   program.bin            Paquete VCS
+        |                      |
+        v                      v
+   SIWA MiniRV              VCS / RTL
+        |                      |
+        +----------+-----------+
+                   |
+                   v
+        Comparación arquitectural
 ```
 
-The following SIWA-specific behavior must also be reproduced:
+El archivo ELF constituye el artefacto de construcción
+del cual se derivan los archivos utilizados en los
+flujos de ejecución.
+
+La ejecución VCS requiere un entorno externo autorizado.
+
+El complemento prepara los artefactos e importa los
+resultados correspondientes, sin ejecutar automáticamente
+Synopsys VCS mediante una conexión remota.
+
+## 11. Mapa de memoria
+
+| Región | Dirección inicial | Dirección final |
+|---|---|---|
+| FETCH | 0x00000000 | 0x000007FF |
+| DATA | 0x00000800 | 0x00001FFF |
+| SPI | 0x00800000 | 0x00FFFFFF |
+| UART | 0x01000000 | 0x017FFFFF |
+| Self-FETCH | 0x01800000 | 0x01FFFFFF |
+
+El contador de programa se inicializa en 0x00000000.
+
+El backend realiza comprobaciones de alineación y
+accesos a memoria conforme a las políticas implementadas
+para SIWA.
+
+## 12. Capacidades del backend nativo
+
+La versión 0.6.0-protocol incorpora:
+
+- Ejecución funcional de programas SIWA.
+- Reinicio del contador de programa.
+- Validación de accesos FETCH y DATA.
+- Validación de alineación BYTE, HALF y WORD.
+- Detección de fallos de acceso LOAD y STORE.
+- Operaciones Zicsr y lista de CSR admitidos por SIWA.
+- Manejo de ECALL, EBREAK y MRET.
+- Entrada a traps mediante mtvec.
+- Temporizador funcional e interrupciones de máquina.
+- Operaciones funcionales del periférico SPI.
+- Transporte funcional de paquetes UART.
+- Estado WAITING_IO cuando no existe respuesta UART.
+- Enrutamiento funcional de Self-FETCH.
+- Rechazo de destinos correspondientes a núcleos externos.
+- Rechazo de instrucciones RV32M, RV32A y FENCE.
+- Tratamiento funcional de WFI como NOP.
+- Comunicación mediante JSON Lines.
+
+## 13. Protocolo nativo
+
+La comunicación entre Eclipse y SIWA MiniRV utiliza
+mensajes JSON Lines mediante la entrada y salida estándar.
+
+Para iniciar el proceso:
+
+```bash
+native/siwa-minirv/build/siwa-minirv --protocol
+```
+
+El protocolo admite operaciones de identificación,
+carga, reinicio, ejecución acotada, ejecución paso a paso
+e inspección del estado arquitectural.
+
+También proporciona mecanismos de inyección de datos
+UART RX e inspección de la última transmisión UART.
+
+El backend nativo declara explícitamente que no admite
+directamente las capacidades pause, continue y breakpoints.
+
+Estas capacidades deben distinguirse de los mecanismos
+de control de ejecución y puntos de interrupción lógicos
+gestionados por el complemento Eclipse.
+
+## 14. Limitaciones
+
+SIWA MiniRV es un modelo funcional y arquitectural.
+
+No pretende reproducir:
+
+- Temporización exacta por ciclos del RTL.
+- Etapas internas del pipeline.
+- Stalls y latencias internas del hardware.
+- Formas de onda RTL.
+- Temporización serial exacta de UART.
+- Comportamiento de múltiples núcleos externos.
+
+Los eventos del temporizador y de los periféricos
+corresponden al modelo funcional implementado.
+
+Las comparaciones con VCS deben realizarse considerando
+el programa, las condiciones de ejecución y los campos
+arquitecturales que sean comparables entre ambos modelos.
+
+## 15. Estructura del código fuente
 
 ```text
-WFI    -> functional NOP
-EBREAK -> BREAKPOINT trap
-ECALL  -> machine trap
-MRET   -> SIWA machine trap return semantics
+native/siwa-minirv/
+├── Makefile
+├── README.md
+├── VERSION
+├── src/
+│   ├── siwa_minirv_main.c
+│   ├── siwa_minirv_core.c
+│   ├── siwa_minirv_core.h
+│   ├── siwa_minirv_memory.c
+│   ├── siwa_minirv_memory.h
+│   ├── siwa_minirv_csr.c
+│   ├── siwa_minirv_csr.h
+│   ├── siwa_minirv_peripherals.c
+│   ├── siwa_minirv_peripherals.h
+│   ├── siwa_minirv_protocol.c
+│   └── siwa_minirv_protocol.h
+├── third_party/
+│   └── mini-rv32ima/
+└── build/
+    └── siwa-minirv
 ```
 
----
+El directorio build contiene archivos generados durante
+la construcción y no forma parte del código fuente
+versionado.
 
-## Reset and Fetch
+Los ejecutables destinados a distribución se proporcionan
+mediante los paquetes correspondientes del proyecto.
 
-The SIWA baseline uses:
+## 16. Limpieza
+
+Para eliminar los archivos generados durante la construcción:
+
+```bash
+make -C native/siwa-minirv clean
+```
+
+Este comando elimina el directorio build.
+
+Antes de ejecutarlo sobre una versión validada, deben
+conservarse los ejecutables y las evidencias correspondientes.
+
+## 17. Licencias y procedencia
+
+El núcleo original mini-rv32ima está sujeto a su licencia MIT.
+
+La licencia original se conserva en:
 
 ```text
-Initial PC:
-0x00000000
-
-Valid instruction/fetch region:
-0x00000000 - 0x000007FF
-
-Instruction alignment:
-4 bytes
+third_party/mini-rv32ima/LICENSE
 ```
 
-The upstream default RAM offset around `0x80000000` must not be used by
-the SIWA backend.
-
----
-
-## Data Memory
-
-Declared SIWA data memory:
+La procedencia del núcleo se documenta en:
 
 ```text
-0x00000800 - 0x00001FFF
+third_party/mini-rv32ima/UPSTREAM.md
+third_party/mini-rv32ima/UPSTREAM_COMMIT
 ```
 
-Required access alignment:
+La licencia MIT del núcleo upstream no establece por sí
+misma la licencia de los componentes específicos de SIWA.
 
-```text
-BYTE      1 byte
-HALFWORD  2 bytes
-WORD      4 bytes
-```
+La distribución de los componentes propios de SIWA debe
+respetar las condiciones de autorización correspondientes.
 
-The known RTL behavior associated with the upper data-memory boundary
-must remain explicitly documented and must not be silently normalized by
-the functional backend.
+El código RTL privado de SIWA y el entorno institucional
+de Verification no forman parte de esta distribución.
 
----
+## 18. Información del proyecto
 
-## SPI Endpoint
+**Proyecto:** Complemento SIWA para Eclipse.
 
-SIWA routing window:
+**Autor del complemento:** Jean Paul Dobrosky Espinoza.
 
-```text
-0x00800000 - 0x00FFFFFF
-```
+**Institución:** Tecnológico de Costa Rica.
 
-Planned access semantics:
+**Escuela:** Ingeniería Electrónica.
 
-```text
-LW      -> READ_4BYTE
-LB/LBU  -> ERASE_4KB
-LH/LHU  -> MEM_POINTER
-
-SW      -> WRITE_4BYTE
-SB      -> ERASE_64KB
-SH      -> ERASE_FULL_CHIP
-```
-
-The upstream generic MMIO hook is not sufficient to represent these
-semantics because access width/type information is required.
-
-A SIWA-specific memory-access interface will therefore be introduced in
-a later stage.
-
----
-
-## UART Endpoint
-
-SIWA UART routing window:
-
-```text
-0x01000000 - 0x017FFFFF
-```
-
-The first SIWA MiniRV implementation will provide a functional endpoint.
-
-Exact equivalence with the RTL UART serialization behavior must not be
-claimed until it has been validated against VCS.
-
----
-
-## Self-FETCH Endpoint
-
-SIWA Self-FETCH routing window:
-
-```text
-0x01800000 - 0x01FFFFFF
-```
-
-The endpoint will not be fully modeled until its exact observable
-software behavior has been confirmed against the SIWA RTL/VCS reference.
-
----
-
-## SIWA CSR Baseline
-
-Planned machine CSRs:
-
-```text
-mstatus   0x300
-misa      0x301
-mie       0x304
-mtvec     0x305
-mscratch  0x340
-mepc      0x341
-mcause    0x342
-mtval     0x343
-mip       0x344
-```
-
-Current SIWA custom CSRs:
-
-```text
-GPIO           0x004
-mtimecmp_low   0x006
-mtime_low      0x007
-mtimecmp_high  0x011
-mtime_high     0x012
-```
-
-Important baseline values include:
-
-```text
-misa reset:
-0x40000100
-
-mtvec alignment:
-16 bytes
-
-mepc alignment:
-4 bytes
-
-mtimecmp reset:
-0x80000000_00000000
-```
-
-The upstream CLINT MMIO timer model must not be presented as the SIWA
-timer implementation.
-
----
-
-## Architectural Confidence Classification
-
-Future SIWA MiniRV behavior will be classified using:
-
-```text
-CONFIRMED_SIWA
-RTL_COMPAT_QUIRK
-NEEDS_VCS
-```
-
-### CONFIRMED_SIWA
-
-Behavior sufficiently established by the validated SIWA baseline.
-
-### RTL_COMPAT_QUIRK
-
-Behavior intentionally reproduced because it reflects the current RTL,
-even when it differs from a cleaner architectural interpretation.
-
-### NEEDS_VCS
-
-Behavior that must not be modeled as authoritative until it has been
-confirmed using the RTL/VCS reference environment.
-
----
-
-## Future Native Protocol
-
-SIWA MiniRV is planned to run as a native process separate from Eclipse.
-
-The Eclipse plugin must not depend directly on the internal C structures
-of mini-rv32ima.
-
-The planned architecture is:
-
-```text
-Eclipse / Java
-      |
-      | machine-readable protocol
-      v
-siwa-minirv native process
-      |
-      v
-SIWA architectural execution model
-```
-
-The preferred control protocol is structured JSON/JSON Lines rather than
-human-readable text parsing.
-
-Planned operations include:
-
-```text
-load
-run
-reset
-stop
-pause
-continue
-step
-registers
-readMemory
-setBreakpoint
-removeBreakpoint
-traceStart
-traceStop
-shutdown
-```
-
-Operations will only be advertised when they are actually implemented.
-
----
-
-## Differential Testing
-
-SIWA MiniRV will eventually be compared against the SIWA RTL/VCS
-reference backend using the same GCC-generated program.
-
-Initial comparison will focus on architectural state rather than timing.
-
-Planned comparison fields include:
-
-```text
-PC
-instruction
-x0-x31
-register writes
-memory accesses
-final memory
-CSR writes
-traps
-mcause
-mepc
-mtval
-```
-
-The following are explicitly outside the initial comparison:
-
-```text
-cycle count
-pipeline stages
-stalls
-bus latency
-internal RTL waveform timing
-```
-
-A normalized architectural trace format will be introduced in a later
-stage.
-
----
-
-## Development Methodology
-
-SIWA MiniRV follows the same development workflow as the rest of the
-SIWA Eclipse Plugin:
-
-```text
-Issue
-  ↓
-Implementation
-  ↓
-Tests
-  ↓
-Evidence
-  ↓
-Commit
-  ↓
-Issue closure
-```
-
-Each architectural adaptation must be introduced and tested
-incrementally.
-
-The private SIWA RTL source must not be copied into this repository or
-published as project evidence.
-
----
-
-## Roadmap
-
-Planned stages after this bootstrap include:
-
-```text
-20.15-B
-Adapt SIWA ISA, reset and instruction fetch
-
-20.15-C
-Implement SIWA memory bus and traps
-
-20.15-D
-Implement SIWA CSR and timer behavior
-
-20.15-E
-Implement SPI, UART and remaining SIWA endpoints
-
-20.15-F
-Implement structured native control protocol
-
-20.15-G
-Integrate SIWA MiniRV with Eclipse
-
-20.15-H
-Add breakpoint, step, pause and continue support
-
-20.16
-VCS export/import reference backend
-
-20.17
-Architectural differential testing
-```
-
----
-
-## Status
-
-Current status:
-
-```text
-SIWA MiniRV
-Version: 0.1.0-bootstrap
-
-Upstream imported: YES
-Native build infrastructure: IN PROGRESS
-SIWA execution: NOT IMPLEMENTED
-Cycle accuracy: NOT A GOAL
-VCS replacement: NO
-```
+**Contexto:** Trabajo Final de Graduación (TFG).
