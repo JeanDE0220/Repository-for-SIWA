@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feature
+      id="cr.ac.tec.siwa.feature"
+      label="SIWA - Complemento para Eclipse"
+      version="1.0.0.qualifier"
+      provider-name="Jean Paul Dobrosky Espinoza"
+      os="linux"
+      ws="gtk"
+      arch="x86_64">
+
+   <description>
+      Complemento para Eclipse IDE orientado al desarrollo,
+      validación, compilación, ejecución y depuración de
+      programas destinados a la arquitectura SIWA.
+      Incluye integración con GCC para RISC-V, ejecución
+      funcional mediante SIWA MiniRV y mecanismos de
+      intercambio y comparación de resultados con Synopsys VCS.
+   </description>
+
+   <copyright>
+      Complemento SIWA desarrollado en el contexto del
+      Trabajo Final de Graduación de Jean Paul Dobrosky
+      Espinoza, Escuela de Ingeniería Electrónica,
+      Tecnológico de Costa Rica.
+   </copyright>
+
+   <license>
+      La licencia de los componentes propios de SIWA
+      se encuentra pendiente de definición.
+
+      Este texto no concede derechos adicionales de
+      modificación, publicación o redistribución.
+
+      El núcleo original mini-rv32ima conserva su
+      licencia MIT, incluida en la distribución.
+
+      Los componentes de terceros mantienen sus
+      respectivas licencias.
+   </license>
+
+   <plugin
+         id="cr.ac.tec.siwa.eclipse"
+         version="0.0.0"/>
+
+</feature>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<site>
+
+    <feature
+        id="cr.ac.tec.siwa.feature"
+        version="0.0.0">
+
+        <category
+            name="cr.ac.tec.siwa.category"/>
+
+    </feature>
+
+    <category-def
+        name="cr.ac.tec.siwa.category"
+        label="SIWA - Herramientas de desarrollo">
+
+        <description>
+            Complemento SIWA para el desarrollo,
+            compilación y ejecución de programas
+            desde Eclipse.
+        </description>
+
+    </category-def>
+
+</site>

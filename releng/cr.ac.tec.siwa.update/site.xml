@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<site>
+   <feature url="features/cr.ac.tec.siwa.feature_1.0.0.qualifier.jar" id="cr.ac.tec.siwa.feature" version="1.0.0.qualifier" os="linux" ws="gtk" arch="x86_64"/>
+   <category-def name="cr.ac.tec.siwa.category" label="SIWA - Herramientas de desarrollo">
+      <description>
+         Complemento SIWA para el desarrollo, compilación y ejecución de programas mediante Eclipse.
+      </description>
+   </category-def>
+</site>
