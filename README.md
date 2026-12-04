@@ -2,18 +2,46 @@
 
 Complemento para la edición, validación, compilación, ejecución y depuración de programas destinados a la arquitectura SIWA. Integra GCC para RISC-V, el backend funcional local SIWA MiniRV y un flujo manual de intercambio y comparación de resultados con el entorno RTL de Synopsys VCS.
 
-## 1. Modalidades de distribución
+## 1. Modalidades de distribución — SIWA v1.0.0
 
-El [repositorio de código fuente](https://github.com/JeanDE0220/Repository-for-SIWA) contiene el complemento Java, sus recursos de arquitectura y el código del backend nativo SIWA MiniRV. Los paquetes binarios se distribuyen por separado en [Releases](https://github.com/JeanDE0220/Repository-for-SIWA/releases), cuando estén publicados.
+La versión [SIWA v1.0.0](https://github.com/JeanDE0220/Repository-for-SIWA/releases/tag/v1.0.0) está publicada. Los cuatro paquetes se descargan de forma independiente, según las necesidades del usuario.
 
-| Archivo | Uso |
+| Distribución | Contenido y uso | Descarga |
+| --- | --- | --- |
+| Eclipse preinstalado | Eclipse IDE, CDT, Java 21, complemento SIWA y MiniRV. Recomendado para comenzar a utilizar SIWA. | [siwa-eclipse-linux-x86_64.tar.gz](https://github.com/JeanDE0220/Repository-for-SIWA/releases/download/v1.0.0/siwa-eclipse-linux-x86_64.tar.gz) |
+| Complemento independiente | Repositorio p2 para instalar SIWA y su backend MiniRV en un Eclipse compatible existente. | [siwa-p2-linux-x86_64.zip](https://github.com/JeanDE0220/Repository-for-SIWA/releases/download/v1.0.0/siwa-p2-linux-x86_64.zip) |
+| Código fuente | Implementación Java, recursos, código nativo, documentación y proyectos de distribución PDE. | [siwa-source-v1.0.0.zip](https://github.com/JeanDE0220/Repository-for-SIWA/releases/download/v1.0.0/siwa-source-v1.0.0.zip) |
+| MiniRV independiente | Ejecutable del backend funcional y arquitectónico, documentación y procedencia, sin necesidad de Eclipse. | [siwa-minirv-linux-x86_64.tar.gz](https://github.com/JeanDE0220/Repository-for-SIWA/releases/download/v1.0.0/siwa-minirv-linux-x86_64.tar.gz) |
+| Manual de distribución | Requisitos e instrucciones de instalación y uso. | [README.md](https://github.com/JeanDE0220/Repository-for-SIWA/releases/download/v1.0.0/README.md) |
+| Integridad | Sumas SHA-256 de los paquetes y del manual de distribución. | [SHA256SUMS.txt](https://github.com/JeanDE0220/Repository-for-SIWA/releases/download/v1.0.0/SHA256SUMS.txt) |
+
+**Importante:** el paquete Eclipse incluye Java, CDT y MiniRV, pero GCC y Binutils para RISC-V deben instalarse por separado. No incluye Synopsys VCS ni el entorno RTL.
+
+### Versiones de la distribución
+
+| Componente | Versión |
 | --- | --- |
-| `siwa-p2-linux-x86_64.zip` | Instalar SIWA en un Eclipse compatible existente. |
-| `siwa-eclipse-linux-x86_64.tar.gz` | Distribución independiente de Eclipse con SIWA instalado; utilizar cuando esté disponible en Releases. |
-| `SHA256SUMS.txt` | Verificar la integridad de los paquetes de la versión descargada. |
-| Código fuente del repositorio | Desarrollar, reconstruir y mantener el complemento y su backend nativo. |
+| Distribución SIWA | 1.0.0 |
+| Complemento y feature SIWA | 1.0.0.202612032232 |
+| Eclipse IDE | 4.40.0 (2026-06) |
+| CDT | 12.5.0 |
+| Java incluido | OpenJDK 21.0.12 |
+| SIWA MiniRV | 0.6.0-protocol |
+| Protocolo nativo | siwa-minirv-jsonl v1 |
+| Perfil de compilación | RV32I con Zicsr, ABI ILP32 |
+| Plataforma validada | Ubuntu 26.04 LTS, Linux x86-64 |
 
-La distribución p2 validada contiene el ejecutable `siwa-minirv`. Para reconstruir el backend desde el código fuente se utiliza el proyecto externo `mini-rv32ima` en la revisión fijada en el repositorio. No debe confundirse el núcleo upstream con el ejecutable SIWA MiniRV adaptado a SIWA.
+El [código fuente de v1.0.0](https://github.com/JeanDE0220/Repository-for-SIWA/tree/v1.0.0) corresponde al commit `04935510217c10f0ce1876aa6a159f130e8158cc`. La documentación de la rama predeterminada `revision-final-siwa` puede actualizarse sin modificar los archivos publicados de esa versión.
+
+Para verificar los archivos descargados, colocar `SHA256SUMS.txt` en el mismo directorio y ejecutar:
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS.txt
+```
+
+Confirmar que cada archivo descargado figure como verificado correctamente.
+
+La distribución p2 contiene el ejecutable `siwa-minirv`. Para reconstruir el backend desde el código fuente se utiliza el proyecto externo `mini-rv32ima` en la revisión fijada en el repositorio. No debe confundirse el núcleo upstream con el ejecutable SIWA MiniRV adaptado a SIWA.
 
 ## 2. Requisitos
 
@@ -72,23 +100,42 @@ El perfil de compilación de SIWA utiliza `-march=rv32i_zicsr -mabi=ilp32`. El p
 10. Reiniciar Eclipse cuando lo solicite.
 11. En **Help > About Eclipse IDE > Installation Details**, comprobar la feature en **Installed Software** y el complemento `cr.ac.tec.siwa.eclipse` en **Plug-ins**.
 
-El paquete p2 probado el 22 de noviembre de 2026 corresponde a la versión `1.0.0.202611162040`. El ejecutable SIWA MiniRV se encuentra dentro del complemento. No es necesario instalar un simulador upstream adicional para utilizar ese paquete validado.
+El paquete p2 publicado en SIWA v1.0.0 corresponde a la versión `1.0.0.202612032232`. El ejecutable SIWA MiniRV se encuentra dentro del complemento. No es necesario instalar un simulador upstream adicional. La instalación p2 requiere las dependencias compatibles indicadas en el apartado 2.
 
 ## 4. Eclipse independiente con SIWA
 
-Esta modalidad evita instalar manualmente el complemento p2 sobre otro Eclipse. Utilizarla cuando el paquete independiente haya sido publicado y validado como distribución reubicable.
+Esta modalidad evita instalar manualmente el complemento p2 sobre otro Eclipse. El paquete publicado incluye Eclipse, CDT, Java y SIWA MiniRV. Se comprobó la ejecución del complemento en una instalación reubicada en el sistema Linux de prueba.
 
 Descargar `siwa-eclipse-linux-x86_64.tar.gz` y verificar su hash con `SHA256SUMS.txt` de la misma versión. Descomprimir en un directorio de usuario y ejecutar Eclipse con un workspace nuevo:
 
 ```bash
 mkdir -p "$HOME/siwa"
 tar -xzf siwa-eclipse-linux-x86_64.tar.gz -C "$HOME/siwa"
-"$HOME/siwa/eclipse/eclipse" -data "$HOME/siwa/workspace"
+"$HOME/siwa/eclipse/eclipse" -clean -data "$HOME/siwa/workspace"
 ```
 
 Comprobar el complemento en **Help > About Eclipse IDE > Installation Details**. Instalar el toolchain RISC-V del apartado 2 aunque Eclipse y MiniRV ya estén incluidos en el paquete.
 
-No es necesario importar el código fuente del complemento para utilizar esta modalidad.
+No es necesario importar el código fuente del complemento para utilizar esta modalidad. En los siguientes arranques puede omitirse `-clean`.
+
+### 4.1. MiniRV independiente
+
+Descargar `siwa-minirv-linux-x86_64.tar.gz` y verificar su hash según el apartado 1. Extraer el paquete:
+
+```bash
+tar -xzf siwa-minirv-linux-x86_64.tar.gz
+cd siwa-minirv-linux-x86_64
+./siwa-minirv --version
+./siwa-minirv --help
+```
+
+Para ejecutar un binario compatible con el mapa de memoria de SIWA:
+
+```bash
+./siwa-minirv --run-bin /ruta/al/program.bin 1000
+```
+
+El último argumento establece el límite de instrucciones. Consultar el README incluido para conocer las opciones, las pruebas internas y el protocolo JSONL. El backend nativo no requiere Eclipse ni Java; sí requiere un sistema Linux x86-64 compatible con el ejecutable. El paquete conserva la licencia y procedencia de mini-rv32ima.
 
 ## 5. Construcción desde el código fuente
 
@@ -101,7 +148,7 @@ git clone https://github.com/JeanDE0220/Repository-for-SIWA.git
 cd Repository-for-SIWA
 ```
 
-Si el repositorio es privado, se requiere autorización de acceso. Para reproducir una distribución concreta, seleccionar el tag o commit de código fuente asociado a esa versión publicada.
+Para obtener exactamente el código fuente de la versión publicada, ejecutar `git checkout --detach v1.0.0` después de clonar. También puede descargarse el ZIP de código fuente del apartado 1.
 
 ### 5.2. Obtener la dependencia externa mini-rv32ima
 
@@ -160,7 +207,7 @@ Utilizar un Eclipse con Java 21, CDT, Gson y Plug-in Development Environment (PD
 4. Verificar que el ejecutable `native/siwa-minirv/build/siwa-minirv` exista y tenga permiso de ejecución.
 5. Seleccionar el proyecto y utilizar **Run As > Eclipse Application** para abrir una instancia de prueba del complemento.
 
-Para reconstruir el repositorio p2 se requieren, además, los proyectos PDE de feature `cr.ac.tec.siwa.feature` y de actualización `cr.ac.tec.siwa.update`, con `feature.xml`, `build.properties`, `site.xml` y `category.xml`. Importarlos desde la configuración de distribución incluida con la versión de código fuente, cuando esté disponible. Exportar mediante **File > Export... > Plug-in Development > Deployable features**, seleccionar la feature, habilitar **Generate p2 repository** y la categorización con `category.xml`. Auditar los JAR y probar el paquete en una instalación independiente antes de distribuirlo.
+Para reconstruir el repositorio p2 se requieren, además, los proyectos PDE de feature `cr.ac.tec.siwa.feature` y de actualización `cr.ac.tec.siwa.update`, con `feature.xml`, `build.properties`, `site.xml` y `category.xml`. Importarlos desde `releng/cr.ac.tec.siwa.feature/` y `releng/cr.ac.tec.siwa.update/`, incluidos en el repositorio y en el ZIP de código fuente de v1.0.0. Exportar mediante **File > Export... > Plug-in Development > Deployable features**, seleccionar la feature, habilitar **Generate p2 repository** y la categorización con `category.xml`. Auditar los JAR y probar el paquete en una instalación independiente antes de distribuirlo.
 
 ## 6. Crear un proyecto y habilitar SIWA
 
@@ -254,7 +301,7 @@ El complemento no incluye RTL ni Verification, no realiza conexiones SSH ni ejec
 
 ## 11. Validación y alcance
 
-La distribución p2 fue instalada en una instancia independiente de Eclipse y se comprobó la habilitación de SIWA, validación, GCC Check, construcción de objetos y ELF, ejecución MiniRV, integración C + Assembly, depuración, registro de compatibilidad, mapa de memoria y exportación VCS. Las comprobaciones de almacenamiento, puntos lógicos, importación y comparación VCS fueron confirmadas posteriormente como completadas. La validación no implica equivalencia universal con RTL ni certifica automáticamente una nueva exportación o un paquete Eclipse reubicado.
+La distribución p2 fue instalada en una instancia independiente de Eclipse y se comprobó la habilitación de SIWA, validación, GCC Check, construcción de objetos y ELF, ejecución MiniRV, integración C + Assembly, depuración, registro de compatibilidad, mapa de memoria y exportación VCS. Las comprobaciones de almacenamiento, puntos lógicos, importación y comparación VCS fueron confirmadas posteriormente como completadas. Para la distribución v1.0.0 se verificó la instalación p2 actualizada, la ejecución de C y C con Assembly externo, la ejecución de MiniRV desde una copia reubicada de Eclipse y la integridad y permisos de los archivos tras extraer el paquete Eclipse. Las pruebas internas de MiniRV extraído finalizaron correctamente. La validación no implica equivalencia universal con RTL ni garantiza compatibilidad con todas las distribuciones Linux.
 
 La versión de prueba utilizó SIWA MiniRV `0.6.0-protocol` y la revisión upstream fijada en el apartado 5. Los hashes de cada distribución publicada deben corresponder a sus archivos reales; una nueva compilación requiere una nueva verificación.
 
@@ -266,4 +313,4 @@ La versión de prueba utilizó SIWA MiniRV `0.6.0-protocol` y la revisión upstr
 
 **Proyecto:** Trabajo Final de Graduación.
 
-El núcleo `mini-rv32ima` es un proyecto externo. Su licencia original y atribución se conservan en `native/siwa-minirv/third_party/mini-rv32ima/LICENSE` y `UPSTREAM.md`. Eclipse y sus componentes mantienen sus respectivas licencias y avisos. El código y los recursos institucionales no autorizados para redistribución quedan fuera de esta entrega.
+El núcleo `mini-rv32ima` es un proyecto externo. Su licencia original y atribución se conservan en `native/siwa-minirv/third_party/mini-rv32ima/LICENSE` y `UPSTREAM.md`. Eclipse y sus componentes mantienen sus respectivas licencias y avisos. El código y los recursos institucionales no autorizados para redistribución quedan fuera de esta entrega. La licencia de los componentes propios de SIWA se encuentra pendiente de definición; la disponibilidad pública no implica por sí sola una licencia de código abierto ni concede derechos adicionales de modificación o redistribución. Consultar las condiciones aplicables a cada componente.
